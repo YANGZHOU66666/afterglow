@@ -1,0 +1,165 @@
+// @ts-check
+/**
+ * 图片处理失败时的提示（质检问题 4）：npm test
+ *
+ * 损坏、0 字节、不是图片、超大、坏掉的 HEIC：都要用中文说清楚原因和做法，
+ * 带上是哪个文件，不出现 sharp / libvips / sips 的英文原文，终端上也不能多出英文警告。
+ */
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, describe, it } from 'node:test';
+import sharp from 'sharp';
+import { hasSips } from '../lib/heic.mjs';
+import { MAX_INPUT_PIXELS } from '../lib/pipeline.mjs';
+import { PhotoProblem, explainPhotoError } from '../lib/photo-errors.mjs';
+import { syncGallery } from '../lib/sync-core.mjs';
+
+const SETTINGS = { maxEdge: 400, jpegQuality: 80, placeholderWidth: 16 };
+const noSips = hasSips() ? false : '这台电脑没有 sips';
+const SYNC_CORE = fileURLToPath(new URL('../lib/sync-core.mjs', import.meta.url));
+
+/** 一张有噪点的 JPEG（数据够多，截掉末尾一段一定会截到图像数据）。 */
+async function noisyJpeg() {
+  const w = 800;
+  const h = 600;
+  const raw = Buffer.alloc(w * h * 3);
+  for (let i = 0; i < raw.length; i++) raw[i] = (Math.imul(i, 2654435761) >>> 24) & 0xff;
+  return sharp(raw, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 90 }).toBuffer();
+}
+
+/** 文件头里写着 30000×9000 的 JPEG（约 2.7 亿像素，超过上限），文件本身很小。 */
+async function hugeJpeg() {
+  const jpg = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+  for (let i = 0; i < jpg.length - 9; i++) {
+    if (jpg[i] === 0xff && (jpg[i + 1] === 0xc0 || jpg[i + 1] === 0xc2)) {
+      jpg.writeUInt16BE(9000, i + 5);
+      jpg.writeUInt16BE(30000, i + 7);
+      return jpg;
+    }
+  }
+  throw new Error('找不到 SOF');
+}
+
+/** 提示里除了文件名和格式名（JPEG、HEIC）、「照片」App，不该有英文单词。 @param {string} message */
+function assertChinese(message) {
+  const withoutFile = message.replace(/^[^：]*：/, '').replace(/JPEG|HEIC|App/g, '');
+  assert.doesNotMatch(withoutFile, /[A-Za-z]{3,}/, `提示里有英文：${message}`);
+}
+
+describe('explainPhotoError：英文原文 → 中文说明', () => {
+  it('实测过的 sharp / libvips 报错都能认出来', () => {
+    const cases = [
+      ['VipsJpeg: premature end of JPEG image', /可能没拷完整或者已经损坏/],
+      ['Input buffer has corrupt header: VipsJpeg: premature end of JPEG image', /可能没拷完整或者已经损坏/],
+      ['Input Buffer is empty', /空文件/],
+      ['Input buffer contains unsupported image format', /不是能识别的图片/],
+      ['VipsPng: libpng read error', /可能没拷完整或者已经损坏/],
+      ['tiff2vips: TIFFReadDirectory: Invalid TIFF directory', /可能没拷完整或者已经损坏/],
+    ];
+    for (const [raw, expected] of cases) {
+      const text = explainPhotoError(new Error(String(raw)));
+      assert.match(text, /** @type {RegExp} */ (expected), String(raw));
+      assert.match(text, /移出这个文件夹/);
+      assertChinese(`x：${text}`);
+    }
+  });
+
+  it('中文说明原样保留；认不出来的错误也给出做法，原文放在「技术信息」里', () => {
+    assert.equal(explainPhotoError(new PhotoProblem('自己的说明')), '自己的说明');
+    const other = explainPhotoError(new Error('something odd'));
+    assert.match(other, /^处理失败，原因不明。请重新导出.*技术信息：something odd/);
+  });
+
+  it('文件读不到、没权限', () => {
+    assert.match(explainPhotoError(Object.assign(new Error('x'), { code: 'ENOENT' })), /不见了/);
+    assert.match(explainPhotoError(Object.assign(new Error('x'), { code: 'EACCES' })), /没有权限/);
+  });
+});
+
+describe('同步时遇到有问题的图片', () => {
+  /** @type {string} */ let tmp;
+  /** @type {string} */ let root;
+  /** @type {string} */ let originals;
+
+  /** @param {string} rel @param {string | Buffer} data */
+  const put = async (rel, data) => {
+    await mkdir(path.dirname(path.join(originals, rel)), { recursive: true });
+    await writeFile(path.join(originals, rel), data);
+  };
+  const sync = () => syncGallery({ root, originalsDir: originals, settings: SETTINGS, heicConverter: undefined });
+  /** @param {string[]} errors @param {string} file */
+  const errorFor = (errors, file) => {
+    const found = errors.find((e) => e.startsWith(`s/${file}：`));
+    assert.ok(found, `没有 ${file} 的提示：\n${errors.join('\n')}`);
+    assertChinese(found);
+    return found;
+  };
+
+  before(async () => {
+    tmp = await mkdtemp(path.join(os.tmpdir(), 'afterglow-errors-'));
+    root = path.join(tmp, 'repo');
+    originals = path.join(tmp, 'originals');
+    await mkdir(root, { recursive: true });
+    const good = await noisyJpeg();
+    await put('s/ok.jpg', good);
+    await put('s/half.jpg', good.subarray(0, Math.floor(good.length / 2)));
+    await put('s/tail.jpg', good.subarray(0, good.length - 200));
+    await put('s/empty.jpg', '');
+    await put('s/text.jpg', '这其实是一个文本文件');
+    await put('s/pano.jpg', await hugeJpeg());
+    if (!noSips) {
+      await put('s/fake.heic', '不是 HEIC');
+      const src = path.join(tmp, 'src.jpg');
+      await writeFile(src, good);
+      execFileSync('sips', ['-s', 'format', 'heic', src, '--out', path.join(tmp, 'src.heic')], { stdio: 'pipe' });
+      const heic = await readFile(path.join(tmp, 'src.heic'));
+      await put('s/cut.heic', heic.subarray(0, Math.floor(heic.length * 0.6)));
+    }
+  });
+
+  after(async () => {
+    await rm(tmp, { recursive: true, force: true });
+  });
+
+  it('每个坏文件一条中文提示：原因 + 做法，好的照片照常处理', async () => {
+    const r = await sync();
+    assert.deepEqual(r.changes.added, ['s/ok.jpg']);
+    assert.match(errorFor(r.errors, 'half.jpg'), /打不开，可能没拷完整或者已经损坏。请重新导出一份放进来，或者先把它移出这个文件夹/);
+    assert.match(errorFor(r.errors, 'tail.jpg'), /可能没拷完整或者已经损坏/);
+    assert.match(errorFor(r.errors, 'empty.jpg'), /是空文件（0 字节）/);
+    assert.match(errorFor(r.errors, 'text.jpg'), /不是能识别的图片/);
+    const pano = errorFor(r.errors, 'pano.jpg');
+    assert.match(pano, /图片太大：30000×9000，约 2\.70 亿像素，超过了能处理的上限（约 2\.68 亿像素）/);
+    assert.match(pano, /先把它缩小/);
+    assert.equal(MAX_INPUT_PIXELS, 268402689, '和 sharp 的默认上限一致');
+    if (!noSips) {
+      assert.match(errorFor(r.errors, 'fake.heic'), /^s\/fake\.heic：HEIC 转换失败：这张照片打不开/);
+      assert.match(errorFor(r.errors, 'cut.heic'), /可能没拷完整或者已经损坏/);
+    }
+    assert.equal(r.errors.length, noSips ? 5 : 7);
+  });
+
+  it('改过的照片处理失败：提示里说明网站上先保留旧版本', async () => {
+    const good = await noisyJpeg();
+    await put('s/ok.jpg', good.subarray(0, 1000));
+    const r = await sync();
+    assert.match(errorFor(r.errors, 'ok.jpg'), /可能没拷完整或者已经损坏.*（网站上先保留旧版本）$/);
+    await put('s/ok.jpg', good);
+  });
+
+  it('终端上不会多出 libvips / sips 的英文警告', () => {
+    const script = `
+      const { syncGallery } = await import(${JSON.stringify(SYNC_CORE)});
+      const r = await syncGallery({ root: ${JSON.stringify(root)}, originalsDir: ${JSON.stringify(originals)}, settings: ${JSON.stringify(SETTINGS)}, force: true });
+      console.log(r.errors.length);
+    `;
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stderr, '', `stderr 应该是空的，实际：\n${out.stderr}`);
+    assert.equal(out.stdout.trim(), noSips ? '5' : '7');
+  });
+});

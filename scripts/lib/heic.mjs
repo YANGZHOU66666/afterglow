@@ -14,6 +14,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { PROBLEMS, PhotoProblem } from './photo-errors.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -46,9 +47,9 @@ export function sipsConverter(tmpDir) {
       // 用最高质量转，避免后面再压一次时损失叠加
       await execFileAsync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', 'best', sourcePath, '--out', out]);
       return await readFile(out);
-    } catch (error) {
-      const detail = /** @type {{ stderr?: string }} */ (error).stderr?.trim();
-      throw new Error(`HEIC 转换失败${detail ? `：${detail}` : ''}`);
+    } catch {
+      // sips 的报错是英文、而且很笼统（「Error 13: an unknown error occurred」），换成中文说明
+      throw new PhotoProblem(PROBLEMS.heic);
     } finally {
       await rm(out, { force: true });
     }

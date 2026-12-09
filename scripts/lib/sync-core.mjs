@@ -22,6 +22,7 @@ import {
 } from '../../src/lib/content-model.mjs';
 import { extractExif } from './exif.mjs';
 import { findHeicConverter, isHeic } from './heic.mjs';
+import { PROBLEMS, PhotoProblem, explainPhotoError } from './photo-errors.mjs';
 import { renderMaster, settingsKey } from './pipeline.mjs';
 import { scanOriginals } from './scan.mjs';
 
@@ -186,6 +187,7 @@ export async function syncGallery({
       try {
         // 原图指纹和 EXIF：大小和修改时间都没变就用缓存
         const st = await stat(sourcePath);
+        if (st.size === 0) throw new PhotoProblem(PROBLEMS.empty);
         let info = cache[photo.source];
         /** @type {Buffer | undefined} */
         let input;
@@ -246,9 +248,10 @@ export async function syncGallery({
           summary: photo.summary,
         });
       } catch (error) {
-        report.errors.push(`${photo.source}：处理失败：${error instanceof Error ? error.message : error}`);
         // 改过但处理失败：先保留旧版本，网站上不会突然少一张
-        if (old && old.file === file && existsSync(path.join(assetDir, file))) records.push(old);
+        const keepOld = Boolean(old && old.file === file && existsSync(path.join(assetDir, file)));
+        report.errors.push(`${photo.source}：${explainPhotoError(error)}${keepOld ? '（网站上先保留旧版本）' : ''}`);
+        if (old && keepOld) records.push(old);
       }
     }
     if (records.length === 0) continue;

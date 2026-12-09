@@ -198,7 +198,7 @@ describe('npm run sync 的同步规则', () => {
     await put('bay-area-dusk/4-ok.jpg', await jpeg('#00aa00'));
     const r = await sync();
     assert.equal(r.errors.length, 1);
-    assert.match(r.errors[0], /3-broken\.jpg：处理失败/);
+    assert.match(r.errors[0], /3-broken\.jpg：打不开/);
     assert.deepEqual(r.changes.added, ['bay-area-dusk/4-ok.jpg']);
     const ids = (await gallery()).series[0].photos.map((/** @type {any} */ p) => p.id);
     assert.deepEqual(ids, ['2-pink', '4-ok']);
