@@ -19,11 +19,10 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_PATH, SITE_URL } from '../site.config.mjs';
-import { GALLERY_FILE, PHOTO_ASSET_DIR } from '../src/lib/content-model.mjs';
 import { envWithoutSwallowedFlags, readOptions } from './lib/cli-options.mjs';
+import { explainLoadFailure, preflight } from './lib/preflight.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CONTENT_PATHS = [PHOTO_ASSET_DIR, GALLERY_FILE];
 const RELEASE_BRANCH = 'main';
 
 /** @type {Record<string, import('./lib/cli-options.mjs').Option>} */
@@ -43,14 +42,18 @@ function git(...gitArgs) {
   return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
 }
 
-/** @param {string} message */
+/** @param {string} message @returns {never} */
 function stop(message) {
   console.error(`\n✗ ${message}`);
   process.exit(1);
 }
 
-/** 根据这次改动的文件，写一句提交说明。 @param {string} nameStatus */
-function describeChanges(nameStatus) {
+/**
+ * 根据这次改动的文件，写一句提交说明。
+ * @param {string} nameStatus
+ * @param {{ GALLERY_FILE: string, PHOTO_ASSET_DIR: string }} paths
+ */
+function describeChanges(nameStatus, { GALLERY_FILE, PHOTO_ASSET_DIR }) {
   const count = { A: 0, D: 0, M: 0 };
   let text = false;
   for (const line of nameStatus.split('\n').filter(Boolean)) {
@@ -71,7 +74,7 @@ function describeChanges(nameStatus) {
   return text ? '内容更新：文字和排序' : '内容更新';
 }
 
-function main() {
+async function main() {
   if (options.error) stop(options.error);
   for (const note of options.notes) console.log(note);
   if (args.help) {
@@ -87,7 +90,12 @@ function main() {
     return;
   }
 
-  // 1. 发布前检查：在仓库里、在 main 分支上
+  // 1. 发布前检查：依赖装好了、有 git、在仓库里、在 main 分支上
+  const problems = preflight(ROOT, { git: true });
+  if (problems.length) stop(problems.join('\n✗ '));
+  // 依赖检查过了，再加载用到 astro 的模块
+  const model = await import('../src/lib/content-model.mjs').catch((error) => stop(explainLoadFailure(error, ROOT)));
+  const CONTENT_PATHS = [model.PHOTO_ASSET_DIR, model.GALLERY_FILE];
   const top = git('rev-parse', '--show-toplevel');
   if (!top.ok || path.resolve(top.out) !== ROOT) stop(`${ROOT} 不是 git 仓库的根目录`);
   const branch = git('branch', '--show-current').out;
@@ -111,7 +119,7 @@ function main() {
   if (!git('add', '-A', '--', ...CONTENT_PATHS).ok) stop('git add 失败');
   const staged = git('diff', '--cached', '--name-status', '--', ...CONTENT_PATHS).out;
   if (staged) {
-    const message = describeChanges(staged);
+    const message = describeChanges(staged, model);
     const committed = git('commit', '-m', message, '--', ...CONTENT_PATHS);
     if (!committed.ok) stop(`提交失败：${committed.err || committed.out}`);
     console.log(`✓ 已提交：${message}`);
@@ -146,4 +154,4 @@ function main() {
   console.log(`\n✓ 已推送。GitHub 会在几分钟内自动更新网站：${SITE_URL}${BASE_PATH}/`);
 }
 
-main();
+main().catch((error) => stop(error instanceof Error ? error.message : String(error)));

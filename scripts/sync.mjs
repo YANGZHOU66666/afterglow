@@ -18,7 +18,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTO_PIPELINE } from '../site.config.mjs';
 import { envWithoutSwallowedFlags, readOptions } from './lib/cli-options.mjs';
-import { syncGallery } from './lib/sync-core.mjs';
+import { explainLoadFailure, preflight } from './lib/preflight.mjs';
+// 用到依赖（sharp、astro……）的模块在 main() 里检查过依赖之后再加载，见 lib/preflight.mjs
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -105,10 +106,26 @@ async function main() {
     );
     return;
   }
+  const problems = preflight(ROOT);
+  if (problems.length) {
+    for (const p of problems) console.error(`✗ ${p}`);
+    process.exitCode = 1;
+    return;
+  }
+  /** @type {typeof import('./lib/sync-core.mjs')} */
+  let core;
+  try {
+    core = await import('./lib/sync-core.mjs');
+  } catch (error) {
+    console.error(`✗ ${explainLoadFailure(error, ROOT)}`);
+    process.exitCode = 1;
+    return;
+  }
+
   const originalsDir = resolveOriginalsDir();
   console.log(`── 同步 originals → 网站 ──\n原图目录：${originalsDir}`);
 
-  const report = await syncGallery({
+  const report = await core.syncGallery({
     root: ROOT,
     originalsDir,
     settings: PHOTO_PIPELINE,
