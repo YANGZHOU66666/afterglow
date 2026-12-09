@@ -1,0 +1,12 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.astro/
+
+# 系统与编辑器
+.DS_Store
+*.log
+
+# 环境变量与密钥
+.env
+.env.*
