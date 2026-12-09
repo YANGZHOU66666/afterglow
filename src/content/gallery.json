@@ -1,0 +1,157 @@
+{
+  "site": {
+    "title": "Afterglow",
+    "body": "",
+    "summary": ""
+  },
+  "series": [
+    {
+      "id": "bay-area-dusk",
+      "title": "Bay Area Dusk",
+      "cover": "01-sf-golden-gate-pink-dusk",
+      "body": "",
+      "summary": "",
+      "photos": [
+        {
+          "id": "01-sf-golden-gate-pink-dusk",
+          "source": "bay-area-dusk/01-sf-golden-gate-pink-dusk.jpg",
+          "sourceHash": "sha256:33a20f40417362118f4235b04809e8a05bb4b742a9ac70c685441f369931e6f2",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "bay-area-dusk/01-sf-golden-gate-pink-dusk.jpg",
+          "width": 2000,
+          "height": 1333,
+          "placeholder": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoQAAsAAoBCJYwCdAEOvFq61QAA/vgIvi0dbh+CxlG+l3/mB4A51Rt6rL9yBMP5og7bAmOh53izz3HsoZE9ssrSXHgCAAAA",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "02-sf-skyline-lavender-dusk",
+          "source": "bay-area-dusk/02-sf-skyline-lavender-dusk.jpg",
+          "sourceHash": "sha256:7eee41b7eaa13199823a774599fe608872dfd7eaad609e015f03e64bc39d3e0d",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "bay-area-dusk/02-sf-skyline-lavender-dusk.jpg",
+          "width": 2000,
+          "height": 1333,
+          "placeholder": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADQAQCdASoQAAsAAoBCJQBOgCHcT4NgAAD+yPyVOd82QxVqpKnXlB1i7Thm+Lv6+QGb1rz+A2q0Ce8Abjl4AA==",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "03-sf-bay-crepuscular-rays",
+          "source": "bay-area-dusk/03-sf-bay-crepuscular-rays.jpg",
+          "sourceHash": "sha256:794dec89439914edb10e02a42e722d08e1e3e83aff0a282ac1671c19cb1e4305",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "bay-area-dusk/03-sf-bay-crepuscular-rays.jpg",
+          "width": 2000,
+          "height": 1333,
+          "placeholder": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoQAAsAAoBCJZQCdAD0NHsYgAAA4lCmzpe5BQFSloZIYYUWyb3OcMLj6fXv++OvtqKwL8miVYAAAA==",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "04-pacific-sunset-purple",
+          "source": "bay-area-dusk/04-pacific-sunset-purple.jpg",
+          "sourceHash": "sha256:81a2e078e52edcb18b8e6c76014a38fe9d3dc4db66c47f2196c58d22208fedca",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "bay-area-dusk/04-pacific-sunset-purple.jpg",
+          "width": 2000,
+          "height": 1333,
+          "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAsAAoBCJYwCdAELTK9SioAAzi0puX4vi6nKBounh8897senOesUJhEWO+9X5Lye96pyetO95B+0BMqUAAAA",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "05-sf-skyline-golden-hour",
+          "source": "bay-area-dusk/05-sf-skyline-golden-hour.jpg",
+          "sourceHash": "sha256:308faeacda19812caddf09c2b388561e95a5253aede358d666584f7257d63739",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "bay-area-dusk/05-sf-skyline-golden-hour.jpg",
+          "width": 2000,
+          "height": 1333,
+          "placeholder": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoQAAsAAoBCJbACdAEOu1XSAAD+3q/6MYPea++sG+dXi9M//Er42/wn7tsqvWLSPZuWS8SgAAA=",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        }
+      ]
+    },
+    {
+      "id": "new-york-autumn",
+      "title": "New York Autumn",
+      "cover": "06-nyc-f-train-skyline",
+      "body": "",
+      "summary": "",
+      "photos": [
+        {
+          "id": "06-nyc-f-train-skyline",
+          "source": "new-york-autumn/06-nyc-f-train-skyline.jpg",
+          "sourceHash": "sha256:4d8d0a13f8c40d03fce818ee9c72c1d3398b5e092d623dd26d4747de5e92d637",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "new-york-autumn/06-nyc-f-train-skyline.jpg",
+          "width": 1334,
+          "height": 2000,
+          "placeholder": "data:image/webp;base64,UklGRqQAAABXRUJQVlA4IJgAAABwBACdASoQABgAPrVInkmnJCKhMAgA4BaJZQC2yYww50mpZreyLyGXgdtOgAD++E+7Rf6o+C4MtS1oolOk0ctlpLH1ASI/vIdJh9izyLJsar6oRIPLxTvWIMpunppMYYnuwsMxMqrDGkvtXp/KUTTc66/AFMHF73FcpBqz7Yvn0Fd4uS8TG2DlvfqbhyT89KH6+eh4ZxIQAA==",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "07-nyc-washington-square-autumn",
+          "source": "new-york-autumn/07-nyc-washington-square-autumn.jpg",
+          "sourceHash": "sha256:aee3326de8032ced2cc5241fec28904d3d5ac155a0e5c78fdf8192fd7f4e7b22",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "new-york-autumn/07-nyc-washington-square-autumn.jpg",
+          "width": 2000,
+          "height": 1333,
+          "placeholder": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAADQAQCdASoQAAsAAoBCJQBOgCE8CKwe8AD+T4DMgnl/0fXh5dc4pR106CKYqT9tNZRwYLbaNYOb7WIcrT0l1PqYx1DcDRNzbtFbbRUMEUgZ9wSLPGG2SJUbBAAAAA==",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "08-nyc-brooklyn-bridge-blue-hour",
+          "source": "new-york-autumn/08-nyc-brooklyn-bridge-blue-hour.jpg",
+          "sourceHash": "sha256:16c54f15125b3bf76d561acc838e632db2367adc96811c16b1f13c056d0997b2",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "new-york-autumn/08-nyc-brooklyn-bridge-blue-hour.jpg",
+          "width": 1600,
+          "height": 2000,
+          "placeholder": "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAABwAwCdASoQABQAPrVInkmnJCKhMAgA4BaJZQC7ACGIpHtr8WAA/tpuFIsDI/vQMUassDdntmKZBHUM0lE63Lt+t9sj9Yr8X0bTNDO9kHBZZXL/ZimwiHT2yC/1LQwDsX83RSbr6QAAAA==",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "09-nyc-seagull",
+          "source": "new-york-autumn/09-nyc-seagull.jpg",
+          "sourceHash": "sha256:efe9756675faa1a28b157ce96a92d37379bca549ec76e7c721742c74fb817a85",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "new-york-autumn/09-nyc-seagull.jpg",
+          "width": 2000,
+          "height": 1333,
+          "placeholder": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoQAAsAAoBCJZwAAeY+UZGwAAD+W/zIbnuxxzDdmFvqMAFVmyqK5wewrVI0Q97bdJMUIY2d7D7oUNd9760NRK1phsVaKDBjb90ZQHAA",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        },
+        {
+          "id": "10-nyc-street-poet",
+          "source": "new-york-autumn/10-nyc-street-poet.jpg",
+          "sourceHash": "sha256:da908cedd4228cab0841d3f8e3bc841d55a4bd9d94eb740df7ba74724a338131",
+          "settings": "v1;edge=2400;q=85;ph=16",
+          "file": "new-york-autumn/10-nyc-street-poet.jpg",
+          "width": 1333,
+          "height": 2000,
+          "placeholder": "data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAABwBACdASoQABgAPrVInkmnJCKhMAgA4BaJQBhQtQI/kSf3Gv7LcbZcOXJwYAD2IpTc6KtBBdJ7nqv2RH0IiK4btvZWb4XXH+TcEdUNGaOjrOEKhwuR1VRmplDOvWGH6a4hZ5Kv7G+u6n7bf4NwL8TZH4Jt8U6x5f4YG+707IJeg5O3jM0vqpBJ2aij49nRLwJ4EBt5IErUQtNKlw0G9rFqAAA=",
+          "featured": false,
+          "body": "",
+          "summary": ""
+        }
+      ]
+    }
+  ]
+}
