@@ -113,6 +113,21 @@ describe('renderMaster：生成母版图', () => {
     for (const secret of SECRETS) assert.ok(!bytes.includes(secret), `图片里出现了 ${secret}`);
   });
 
+  it('P3 色彩按配置文件真正换算成 sRGB（iPhone 照片都是 P3）', async () => {
+    // 把 sRGB (200,100,50) 存成 P3：文件里实际的数值会变成约 (187,106,63)
+    const p3 = await sharp({ create: { width: 32, height: 32, channels: 3, background: { r: 200, g: 100, b: 50 } } })
+      .withIccProfile('p3')
+      .jpeg({ quality: 100, chromaSubsampling: '4:4:4' })
+      .toBuffer();
+    const stored = await sharp(p3).keepIccProfile().raw().toBuffer();
+    assert.ok(Math.abs(stored[0] - 200) > 8, '测试图里存的应该是 P3 数值，和 sRGB 明显不同');
+    const out = await renderMaster(p3, { ...SETTINGS, jpegQuality: 100 });
+    const px = await sharp(out.data).raw().toBuffer();
+    for (const [got, want] of [[px[0], 200], [px[1], 100], [px[2], 50]]) {
+      assert.ok(Math.abs(got - want) <= 4, `输出 ${[px[0], px[1], px[2]]} 应该接近 sRGB (200,100,50)`);
+    }
+  });
+
   it('P3 色彩转成 sRGB 后去掉配置文件', async () => {
     const out = await renderMaster(await makeFixture({ width: 400, height: 300 }), SETTINGS);
     const meta = await sharp(out.data).metadata();

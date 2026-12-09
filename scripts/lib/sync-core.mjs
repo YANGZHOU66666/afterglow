@@ -21,11 +21,14 @@ import {
   readGallery,
 } from '../../src/lib/content-model.mjs';
 import { extractExif } from './exif.mjs';
+import { findHeicConverter, isHeic } from './heic.mjs';
 import { renderMaster, settingsKey } from './pipeline.mjs';
 import { scanOriginals } from './scan.mjs';
 
 /** 本机缓存：原图的大小、修改时间 → 指纹和 EXIF。省得每次都把原图整个读一遍。不进仓库。 */
 const CACHE_FILE = '.cache/originals.json';
+/** HEIC 转换用的临时目录，用完即删。 */
+const HEIC_TMP_DIR = '.cache/heic';
 
 /** 一次删掉超过一半（且至少 5 张）时，要求确认，防止原图目录没挂上之类的意外清空网站。 */
 const MASS_DELETE_MIN = 5;
@@ -37,6 +40,8 @@ const MASS_DELETE_MIN = 5;
  * @property {import('./pipeline.mjs').PipelineSettings} settings
  * @property {boolean} [force]       全部重新生成
  * @property {boolean} [allowMassDelete]
+ * @property {import('./heic.mjs').HeicConverter | null} [heicConverter]
+ *   HEIC 转换。不传就自动找 sips；传 null 表示不转换（HEIC 照片跳过并提示）
  * @property {(line: string) => void} [log]
  */
 
@@ -106,11 +111,27 @@ function textChangedBetween(a, b) {
  * @param {SyncOptions} options
  * @returns {Promise<SyncReport>}
  */
-export async function syncGallery({ root, originalsDir, settings, force = false, allowMassDelete = false, log = () => {} }) {
+export async function syncGallery({
+  root,
+  originalsDir,
+  settings,
+  force = false,
+  allowMassDelete = false,
+  heicConverter,
+  log = () => {},
+}) {
   const assetDir = path.join(root, PHOTO_ASSET_DIR);
   const galleryPath = path.join(root, GALLERY_FILE);
   const cachePath = path.join(root, CACHE_FILE);
+  const heicTmpDir = path.join(root, HEIC_TMP_DIR);
   const key = settingsKey(settings);
+
+  // 临时文件绝不能写进原图目录
+  const tmpRel = path.relative(originalsDir, heicTmpDir);
+  if (!tmpRel.startsWith('..') && !path.isAbsolute(tmpRel)) {
+    throw new Error(`临时目录 ${heicTmpDir} 在原图目录里面，拒绝运行`);
+  }
+  const convertHeic = heicConverter === undefined ? findHeicConverter(heicTmpDir) : heicConverter;
 
   const scan = await scanOriginals(originalsDir);
   /** @type {SyncReport} */
@@ -176,15 +197,32 @@ export async function syncGallery({ root, originalsDir, settings, force = false,
         nextCache[photo.source] = info;
 
         let image;
-        const reusable =
-          !force && old && old.sourceHash === info.hash && old.settings === key && old.file === file &&
-          existsSync(path.join(assetDir, file));
-        if (reusable) {
+        // 写进记录的指纹和参数。沿用旧图时保持旧值，这样以后能处理时还会发现它变了
+        let recordHash = info.hash;
+        let recordSettings = key;
+        const masterExists = Boolean(old && old.file === file && existsSync(path.join(assetDir, file)));
+        const reusable = !force && old && old.sourceHash === info.hash && old.settings === key && masterExists;
+        if (old && reusable) {
           image = { width: old.width, height: old.height, placeholder: old.placeholder };
           report.changes.unchanged += 1;
+        } else if (isHeic(photo.source) && !convertHeic) {
+          // 这台电脑转换不了 HEIC：已经有的照片保留旧版本，新加的跳过
+          const why = '这台电脑上没有 sips（Mac 自带），HEIC 不能自动转换';
+          if (old && masterExists) {
+            image = { width: old.width, height: old.height, placeholder: old.placeholder };
+            recordHash = old.sourceHash;
+            recordSettings = old.settings;
+            report.changes.unchanged += 1;
+            report.warnings.push(`${photo.source}：改过了，但${why}，网站上先保留旧版本`);
+          } else {
+            report.warnings.push(`${photo.source}：${why}，已跳过。请在 Mac 上同步，或先导出成 JPEG`);
+            continue;
+          }
         } else {
           input ??= await readFile(sourcePath);
-          const master = await renderMaster(input, settings);
+          // HEIC 先转成临时 JPEG（拍摄参数上面已经从 HEIC 原图读过了）
+          const decodable = isHeic(photo.source) && convertHeic ? await convertHeic(sourcePath) : input;
+          const master = await renderMaster(decodable, settings);
           await writeAtomic(path.join(assetDir, file), master.data);
           image = { width: master.width, height: master.height, placeholder: master.placeholder };
           report.changes[old ? 'updated' : 'added'].push(photo.source);
@@ -196,8 +234,8 @@ export async function syncGallery({ root, originalsDir, settings, force = false,
         records.push({
           id: photo.id,
           source: photo.source,
-          sourceHash: info.hash,
-          settings: key,
+          sourceHash: recordHash,
+          settings: recordSettings,
           file,
           ...image,
           ...(photo.title ? { title: photo.title } : {}),

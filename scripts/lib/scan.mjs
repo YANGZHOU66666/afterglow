@@ -6,7 +6,7 @@
  *   ├── _site.md              可选：站名、首页介绍
  *   ├── bay-area-dusk/        一个文件夹 = 一个系列，文件夹名就是网址
  *   │   ├── _series.md        可选：系列标题、排序、封面、介绍
- *   │   ├── 01-xxx.jpg        照片，默认按文件名排序
+ *   │   ├── 01-xxx.jpg        照片，默认按文件名排序（iPhone 的 HEIC 在 Mac 上自动转换）
  *   │   └── 01-xxx.md         可选：这张照片的标题、说明、是否精选……
  *   └── _模板/                以 _ 或 . 开头的文件和文件夹都不处理
  *
@@ -17,12 +17,13 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { SITE_NAME } from '../../site.config.mjs';
 import { SLUG_RE } from '../../src/lib/content-model.mjs';
+import { HEIC_EXTENSIONS } from './heic.mjs';
 import { parseTextFile, summarize } from './text-file.mjs';
 
-/** 能处理的照片格式。 */
-export const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.avif'];
-/** 认得但处理不了的格式，会提醒用户先导出成 JPEG。 */
-const NEEDS_EXPORT = /\.(heic|heif|dng|cr2|cr3|nef|arw|raf|orf|rw2|pef|srw)$/i;
+/** 照片格式。HEIC/HEIF 在 Mac 上自动转换；别的电脑上转换不了时，由 sync-core 跳过并提示（见 heic.mjs）。 */
+export const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.avif', ...HEIC_EXTENSIONS];
+/** RAW 格式：认得但处理不了，会提醒用户先导出成 JPEG。 */
+const RAW = /\.(dng|cr2|cr3|nef|arw|raf|orf|rw2|pef|srw)$/i;
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
@@ -111,6 +112,9 @@ async function readText(file, label, kind, errors) {
  * @returns {Promise<ScanResult>}
  */
 export async function scanOriginals(originalsDir) {
+  /** @param {string} name */
+  const isPhoto = (name) => !isHidden(name) && PHOTO_EXTENSIONS.includes(path.extname(name).toLowerCase());
+
   /** @type {string[]} */
   const errors = [];
   /** @type {string[]} */
@@ -129,7 +133,7 @@ export async function scanOriginals(originalsDir) {
   };
 
   for (const e of top) {
-    if (e.isFile() && !isHidden(e.name) && PHOTO_EXTENSIONS.includes(path.extname(e.name).toLowerCase())) {
+    if (e.isFile() && isPhoto(e.name)) {
       warnings.push(`${e.name} 直接放在 originals/ 下面，不属于任何系列，已跳过。请放进一个系列文件夹`);
     }
   }
@@ -156,9 +160,8 @@ export async function scanOriginals(originalsDir) {
       }
     }
     for (const name of files) {
-      if (!isHidden(name) && NEEDS_EXPORT.test(name)) {
-        warnings.push(`${folder}/${name}：这种格式不能直接处理，请先导出成 JPEG 再放进来`);
-      }
+      if (isHidden(name)) continue;
+      if (RAW.test(name)) warnings.push(`${folder}/${name}：RAW 格式不能直接处理，请先导出成 JPEG 再放进来`);
     }
 
     const seriesText = files.includes('_series.md')
@@ -169,9 +172,7 @@ export async function scanOriginals(originalsDir) {
     const photos = [];
     /** @type {Map<string, string>} */
     const idOwner = new Map();
-    const photoFiles = files.filter(
-      (name) => !isHidden(name) && PHOTO_EXTENSIONS.includes(path.extname(name).toLowerCase()),
-    );
+    const photoFiles = files.filter(isPhoto);
     const textFiles = new Set(files.filter((name) => !isHidden(name) && name.toLowerCase().endsWith('.md')));
 
     for (const filename of photoFiles.sort(collator.compare)) {
