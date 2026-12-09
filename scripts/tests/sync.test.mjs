@@ -216,4 +216,21 @@ describe('npm run sync 的同步规则', () => {
     assert.deepEqual(allowed.errors, []);
     assert.equal((await gallery()).series.length, 1);
   });
+
+  it('问题 9：网站原来只有几张照片，同步完一张不剩时也要求确认', async () => {
+    const before = await readFile(path.join(root, GALLERY_FILE), 'utf8');
+    const count = JSON.parse(before).series.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.photos.length, 0);
+    assert.ok(count > 0 && count < 5, `前提：网站上少于 5 张（现在 ${count} 张）`);
+    // 模拟外接硬盘没插好、选错了目录：指向一个空文件夹
+    const empty = path.join(tmp, 'empty-originals');
+    await mkdir(empty, { recursive: true });
+    const blocked = await syncGallery({ root, originalsDir: empty, settings: SETTINGS });
+    assert.equal(blocked.errors.length, 1);
+    assert.match(blocked.errors[0], new RegExp(`^这次同步完，网站上一张照片都不剩了（原来有 ${count} 张）。.*npm run sync -- --allow-delete$`));
+    assert.equal(await readFile(path.join(root, GALLERY_FILE), 'utf8'), before, '被拦下时什么都没改');
+    assert.ok(master(JSON.parse(before).series[0].photos[0].file), '母版图还在');
+    const allowed = await syncGallery({ root, originalsDir: empty, settings: SETTINGS, allowMassDelete: true });
+    assert.deepEqual(allowed.errors, []);
+    assert.equal(allowed.totals.photos, 0);
+  });
 });

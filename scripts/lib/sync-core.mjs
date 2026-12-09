@@ -31,7 +31,10 @@ const CACHE_FILE = '.cache/originals.json';
 /** HEIC 转换用的临时目录，用完即删。 */
 const HEIC_TMP_DIR = '.cache/heic';
 
-/** 一次删掉超过一半（且至少 5 张）时，要求确认，防止原图目录没挂上之类的意外清空网站。 */
+/**
+ * 删除保险：一次删掉超过一半（且至少 5 张），或者同步完一张照片都不剩时，要求确认。
+ * 防止原图目录没挂上、选错目录之类的意外清空网站。
+ */
 const MASS_DELETE_MIN = 5;
 
 /**
@@ -153,14 +156,14 @@ export async function syncGallery({
 
   const currentSources = new Set(scan.series.flatMap((s) => s.photos.map((p) => p.source)));
   const removed = [...prevBySource.keys()].filter((src) => !currentSources.has(src));
-  if (
-    !allowMassDelete &&
-    removed.length >= MASS_DELETE_MIN &&
-    removed.length > prevBySource.size / 2
-  ) {
+  const emptiesSite = prevBySource.size > 0 && currentSources.size === 0;
+  const massDelete = removed.length >= MASS_DELETE_MIN && removed.length > prevBySource.size / 2;
+  if (!allowMassDelete && (emptiesSite || massDelete)) {
     report.errors.push(
-      `这次会从网站上删掉 ${removed.length} 张照片（原来共 ${prevBySource.size} 张）。` +
-        `请先确认原图目录 ${originalsDir} 是对的（改了系列文件夹的名字也会这样）。` +
+      (emptiesSite
+        ? `这次同步完，网站上一张照片都不剩了（原来有 ${prevBySource.size} 张）。`
+        : `这次会从网站上删掉 ${removed.length} 张照片（原来共 ${prevBySource.size} 张）。`) +
+        `请先确认原图目录 ${originalsDir} 是对的（外接硬盘插好了吗？改了系列文件夹的名字也会这样）。` +
         `确实要删的话，这样再运行一次：npm run ${command} -- --allow-delete`,
     );
     return report;

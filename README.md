@@ -53,7 +53,7 @@ originals/
 命令的参数要写在 `--` 后面，例如 `npm run release -- --no-push`。少写了中间的 `--`，npm 会把参数当成它自己的设置；脚本会认出来、照你的意思办，并提醒下次的完整写法（`--no-push` 被吞掉时也绝不会推送）。
 
 `sync` 和 `release` 会自动往上找名叫 `originals` 的文件夹，也可以用 `npm run sync -- --originals <目录>` 或环境变量 `AFTERGLOW_ORIGINALS` 指定。
-一次要删掉一半以上（且至少 5 张）照片时，`sync` 会停下来，确认无误后运行 `npm run release -- --allow-delete`（或 `npm run sync -- --allow-delete`）。
+一次要删掉一半以上（且至少 5 张）照片、或者同步完网站上一张照片都不剩时，`sync` 会停下来，确认无误后运行 `npm run release -- --allow-delete`（或 `npm run sync -- --allow-delete`）。
 
 ### 加一张新照片
 
