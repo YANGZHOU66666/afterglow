@@ -1,0 +1,50 @@
+// @ts-check
+/**
+ * 扫描原图目录时的提示：npm test
+ * 网址重名（质检问题 6）、不支持的格式（问题 10）、文件夹名的建议（问题 14）。
+ */
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { after, beforeEach, describe, it } from 'node:test';
+import { scanOriginals } from '../lib/scan.mjs';
+
+/** @type {string} */ let originals;
+/** @param {string} rel @param {string} [data] */
+const put = async (rel, data = 'x') => {
+  await mkdir(path.dirname(path.join(originals, rel)), { recursive: true });
+  await writeFile(path.join(originals, rel), data);
+};
+
+beforeEach(async () => {
+  originals = await mkdtemp(path.join(os.tmpdir(), 'afterglow-scan-'));
+});
+after(async () => {
+  if (originals) await rm(originals, { recursive: true, force: true });
+});
+
+describe('问题 6：网址重名的提示', () => {
+  it('中文文件名：说明网址只保留英文和数字，给出改法', async () => {
+    await put('s/金门-1.jpg');
+    await put('s/海湾-1.jpg');
+    const { errors } = await scanOriginals(originals);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /^s\/：「海湾-1\.jpg」和「金门-1\.jpg」在网址里都会变成「1」：网址只保留文件名里的英文字母和数字（不分大小写），中文和其他符号会被去掉。/);
+    assert.match(errors[0], /比如在前面加上编号：「01-海湾-1\.jpg」「02-金门-1\.jpg」/);
+  });
+
+  it('同一张照片两种格式：直接说留一个', async () => {
+    await put('s/01.heic');
+    await put('s/01.jpg');
+    const { errors } = await scanOriginals(originals);
+    assert.deepEqual(errors, ['s/：「01.heic」和「01.jpg」是同一张照片的两种格式，留一个就好（另一个移出这个文件夹）']);
+  });
+
+  it('只差大小写或符号', async () => {
+    await put('s/DSC_1.jpg');
+    await put('s/dsc 1.png');
+    const { errors } = await scanOriginals(originals);
+    assert.match(errors[0], /在网址里都会变成「dsc-1」.*（不分大小写），其他符号都会变成连字符/);
+  });
+});

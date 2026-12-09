@@ -63,6 +63,26 @@ function suggestSlug(name) {
 /** @param {string} name */
 const isHidden = (name) => name.startsWith('_') || name.startsWith('.');
 
+/** 去掉扩展名。 @param {string} filename */
+const baseName = (filename) => filename.replace(/\.[^.]+$/, '');
+
+/**
+ * 两张照片的网址名一样时，说明为什么、怎么改。
+ * @param {string} a 先出现的文件名
+ * @param {string} b
+ * @param {string} id 两个都会变成的网址名
+ */
+export function describeIdClash(a, b, id) {
+  if (baseName(a).normalize('NFC').toLowerCase() === baseName(b).normalize('NFC').toLowerCase()) {
+    return `「${a}」和「${b}」是同一张照片的两种格式，留一个就好（另一个移出这个文件夹）`;
+  }
+  const dropped = /[^\p{ASCII}]/u.test(a + b) ? '，中文和其他符号会被去掉' : '，其他符号都会变成连字符';
+  return (
+    `「${a}」和「${b}」在网址里都会变成「${id}」：网址只保留文件名里的英文字母和数字（不分大小写）${dropped}。` +
+    `请改一下文件名，让两个名字里的英文或数字不一样，比如在前面加上编号：「01-${a}」「02-${b}」`
+  );
+}
+
 /**
  * @typedef {object} ScannedPhoto
  * @property {string} id          网址里的名字
@@ -186,12 +206,12 @@ export async function scanOriginals(originalsDir) {
       const id = photoIdFromFilename(filename);
       const clash = idOwner.get(id);
       if (clash) {
-        errors.push(`${folder}/：「${clash}」和「${filename}」的文件名太像，网址会重复。请改掉其中一个的名字`);
+        errors.push(`${folder}/：${describeIdClash(clash, filename, id)}`);
         continue;
       }
       idOwner.set(id, filename);
 
-      const base = filename.replace(/\.[^.]+$/, '');
+      const base = baseName(filename);
       const textName = [...textFiles].find((t) => t.slice(0, -3) === base);
       if (textName) textFiles.delete(textName);
       const t = textName
