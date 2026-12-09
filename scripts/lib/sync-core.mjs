@@ -28,8 +28,11 @@ import { scanOriginals } from './scan.mjs';
 
 /** 本机缓存：原图的大小、修改时间 → 指纹和 EXIF。省得每次都把原图整个读一遍。不进仓库。 */
 const CACHE_FILE = '.cache/originals.json';
-/** HEIC 转换用的临时目录，用完即删。 */
-const HEIC_TMP_DIR = '.cache/heic';
+/**
+ * HEIC 转换用的临时目录。每张用完即删；每次同步开始时先清空（上次被 Ctrl+C 打断时可能留下
+ * 带 GPS 的临时 JPEG），结束时连文件夹一起删掉。
+ */
+export const HEIC_TMP_DIR = '.cache/heic';
 
 /**
  * 删除保险：一次删掉超过一半（且至少 5 张），或者同步完一张照片都不剩时，要求确认。
@@ -116,27 +119,34 @@ function textChangedBetween(a, b) {
  * @param {SyncOptions} options
  * @returns {Promise<SyncReport>}
  */
-export async function syncGallery({
-  root,
-  originalsDir,
-  settings,
-  force = false,
-  allowMassDelete = false,
-  heicConverter,
-  log = () => {},
-  command = 'sync',
-}) {
-  const assetDir = path.join(root, PHOTO_ASSET_DIR);
-  const galleryPath = path.join(root, GALLERY_FILE);
-  const cachePath = path.join(root, CACHE_FILE);
-  const heicTmpDir = path.join(root, HEIC_TMP_DIR);
-  const key = settingsKey(settings);
-
+export async function syncGallery(options) {
+  const heicTmpDir = path.join(options.root, HEIC_TMP_DIR);
   // 临时文件绝不能写进原图目录
-  const tmpRel = path.relative(originalsDir, heicTmpDir);
+  const tmpRel = path.relative(options.originalsDir, heicTmpDir);
   if (!tmpRel.startsWith('..') && !path.isAbsolute(tmpRel)) {
     throw new Error(`临时目录 ${heicTmpDir} 在原图目录里面，拒绝运行`);
   }
+  await rm(heicTmpDir, { recursive: true, force: true });
+  try {
+    return await syncOnce(options, heicTmpDir);
+  } finally {
+    await rm(heicTmpDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * @param {SyncOptions} options
+ * @param {string} heicTmpDir
+ * @returns {Promise<SyncReport>}
+ */
+async function syncOnce(
+  { root, originalsDir, settings, force = false, allowMassDelete = false, heicConverter, log = () => {}, command = 'sync' },
+  heicTmpDir,
+) {
+  const assetDir = path.join(root, PHOTO_ASSET_DIR);
+  const galleryPath = path.join(root, GALLERY_FILE);
+  const cachePath = path.join(root, CACHE_FILE);
+  const key = settingsKey(settings);
   const convertHeic = heicConverter === undefined ? findHeicConverter(heicTmpDir) : heicConverter;
 
   const scan = await scanOriginals(originalsDir);

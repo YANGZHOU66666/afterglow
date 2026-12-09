@@ -178,7 +178,7 @@ describe('同步里的 HEIC', () => {
     assert.deepEqual(await findMetadata(master), []);
     const json = await readFile(path.join(root, GALLERY_FILE), 'utf8');
     for (const s of SECRETS) assert.ok(!json.includes(s), `数据里出现了 ${s}`);
-    assert.deepEqual(await readdir(path.join(root, '.cache', 'heic')), [], '临时目录用完是空的');
+    assert.ok(!existsSync(path.join(root, '.cache', 'heic')), '临时目录用完连文件夹一起删掉');
 
     const again = await syncGallery({ root, originalsDir: originals, settings: SETTINGS });
     assert.equal(again.changes.unchanged, 2, '没变就不再转换');
@@ -215,5 +215,39 @@ describe('同步里的 HEIC', () => {
       syncGallery({ root: path.join(originals, 'inside'), originalsDir: originals, settings: SETTINGS }),
       /在原图目录里面/,
     );
+  });
+});
+
+describe('问题 12：上次同步被打断时留下的临时文件', () => {
+  it('同步开始时清空 .cache/heic/，结束后连文件夹一起删掉（出错提前结束也一样）', async () => {
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'afterglow-heic-left-'));
+    try {
+      const root = path.join(tmp, 'repo');
+      const originals = path.join(tmp, 'originals');
+      const leftover = path.join(root, '.cache', 'heic', 'heic-123-1.jpg');
+      await mkdir(path.dirname(leftover), { recursive: true });
+      await mkdir(path.join(originals, 's'), { recursive: true });
+      await writeFile(
+        path.join(originals, 's', '01.jpg'),
+        await sharp({ create: { width: 60, height: 40, channels: 3, background: '#808080' } }).jpeg().toBuffer(),
+      );
+
+      // 模拟上次被 Ctrl+C 打断：留下一张带 GPS 的临时 JPEG
+      await writeFile(leftover, await makeJpegFixture());
+      const ok = await syncGallery({ root, originalsDir: originals, settings: SETTINGS, heicConverter: null });
+      assert.deepEqual(ok.errors, []);
+      assert.ok(!existsSync(path.join(root, '.cache', 'heic')), '正常结束：文件夹删掉了');
+      assert.ok(existsSync(path.join(root, '.cache', 'originals.json')), '.cache 里的其他东西不受影响');
+
+      // 文字写错、同步提前结束：一样清理
+      await mkdir(path.dirname(leftover), { recursive: true });
+      await writeFile(leftover, await makeJpegFixture());
+      await writeFile(path.join(originals, 's', '01.md'), '---\n标提: x\n---\n');
+      const bad = await syncGallery({ root, originalsDir: originals, settings: SETTINGS, heicConverter: null });
+      assert.equal(bad.errors.length, 1);
+      assert.ok(!existsSync(path.join(root, '.cache', 'heic')), '出错提前结束：也删掉了');
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
   });
 });
