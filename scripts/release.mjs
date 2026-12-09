@@ -9,29 +9,33 @@
  *   npm run release -- --allow-delete    这次确实要删掉大量照片（同 npm run sync）
  *   npm run release -- --originals <目录>
  *
+ * 参数要写在 -- 后面。少写了 --（npm run release --no-push），npm 会吞掉参数；
+ * 这里会找回来照办并提醒，绝不会因为参数被吞掉而推送（见 lib/cli-options.mjs）。
+ *
  * 只提交同步生成的文件（src/assets/photos/ 和 src/content/gallery.json），不碰其他改动。
  * 同步、构建或检查有任何问题，就停下，不提交也不推送。
  */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 import { BASE_PATH, SITE_URL } from '../site.config.mjs';
 import { GALLERY_FILE, PHOTO_ASSET_DIR } from '../src/lib/content-model.mjs';
+import { envWithoutSwallowedFlags, readOptions } from './lib/cli-options.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONTENT_PATHS = [PHOTO_ASSET_DIR, GALLERY_FILE];
 const RELEASE_BRANCH = 'main';
 
-const { values: args } = parseArgs({
-  options: {
-    'no-push': { type: 'boolean', default: false },
-    originals: { type: 'string' },
-    force: { type: 'boolean', default: false },
-    'allow-delete': { type: 'boolean', default: false },
-    help: { type: 'boolean', short: 'h', default: false },
-  },
-});
+/** @type {Record<string, import('./lib/cli-options.mjs').Option>} */
+const OPTIONS = {
+  'no-push': { type: 'boolean' },
+  originals: { type: 'string' },
+  force: { type: 'boolean' },
+  'allow-delete': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+};
+const options = readOptions('release', OPTIONS);
+const args = options.values;
 
 /** @param {string[]} gitArgs */
 function git(...gitArgs) {
@@ -68,8 +72,18 @@ function describeChanges(nameStatus) {
 }
 
 function main() {
+  if (options.error) stop(options.error);
+  for (const note of options.notes) console.log(note);
   if (args.help) {
-    console.log('用法：npm run release [-- --no-push] [--allow-delete] [--originals <目录>]');
+    console.log(
+      [
+        '用法：npm run release -- [参数]（参数写在 -- 后面）',
+        '  --no-push           只同步、检查、提交，不推送',
+        '  --allow-delete      确认这次要删掉大量照片',
+        '  --originals <目录>   指定原图目录',
+        '  --force             全部图片重新生成',
+      ].join('\n'),
+    );
     return;
   }
 
@@ -81,10 +95,15 @@ function main() {
 
   // 2. 同步 + 构建 + 检查
   const syncArgs = ['scripts/sync.mjs'];
-  if (args.originals) syncArgs.push('--originals', args.originals);
+  if (args.originals) syncArgs.push('--originals', String(args.originals));
   if (args.force) syncArgs.push('--force');
   if (args['allow-delete']) syncArgs.push('--allow-delete');
-  const synced = spawnSync('node', syncArgs, { cwd: ROOT, stdio: 'inherit' });
+  const synced = spawnSync(process.execPath, syncArgs, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    // 参数已经明确传给 sync；npm 吞参数留下的环境变量不再往下传
+    env: { ...envWithoutSwallowedFlags(), AFTERGLOW_COMMAND: 'release' },
+  });
   if (synced.status !== 0) stop('同步或检查没通过，这次不发布。按上面的提示改好后再运行 npm run release');
 
   // 3. 提交（只提交同步生成的文件）

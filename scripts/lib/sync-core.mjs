@@ -44,6 +44,7 @@ const MASS_DELETE_MIN = 5;
  * @property {import('./heic.mjs').HeicConverter | null} [heicConverter]
  *   HEIC 转换。不传就自动找 sips；传 null 表示不转换（HEIC 照片跳过并提示）
  * @property {(line: string) => void} [log]
+ * @property {'sync' | 'release'} [command]  用户运行的命令，用在提示里
  */
 
 /**
@@ -120,6 +121,7 @@ export async function syncGallery({
   allowMassDelete = false,
   heicConverter,
   log = () => {},
+  command = 'sync',
 }) {
   const assetDir = path.join(root, PHOTO_ASSET_DIR);
   const galleryPath = path.join(root, GALLERY_FILE);
@@ -158,7 +160,8 @@ export async function syncGallery({
   ) {
     report.errors.push(
       `这次会从网站上删掉 ${removed.length} 张照片（原来共 ${prevBySource.size} 张）。` +
-        `请先确认原图目录 ${originalsDir} 是对的（改了系列文件夹的名字也会这样）。确实要删的话，加上 --allow-delete 再运行一次`,
+        `请先确认原图目录 ${originalsDir} 是对的（改了系列文件夹的名字也会这样）。` +
+        `确实要删的话，这样再运行一次：npm run ${command} -- --allow-delete`,
     );
     return report;
   }

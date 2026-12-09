@@ -9,27 +9,31 @@
  *   npm run sync -- --allow-delete            确认这次要删掉大量照片
  *   npm run sync -- --no-build                只同步，不构建
  *
+ * 参数要写在 -- 后面。少写了 --，npm 会吞掉参数；这里会找回来并提醒（见 lib/cli-options.mjs）。
  * 退出码：0 成功；1 有错误（这时不要发布）。
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 import { PHOTO_PIPELINE } from '../site.config.mjs';
+import { envWithoutSwallowedFlags, readOptions } from './lib/cli-options.mjs';
 import { syncGallery } from './lib/sync-core.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const { values: args } = parseArgs({
-  options: {
-    originals: { type: 'string' },
-    force: { type: 'boolean', default: false },
-    'allow-delete': { type: 'boolean', default: false },
-    'no-build': { type: 'boolean', default: false },
-    help: { type: 'boolean', short: 'h', default: false },
-  },
-});
+/** @type {Record<string, import('./lib/cli-options.mjs').Option>} */
+const OPTIONS = {
+  originals: { type: 'string' },
+  force: { type: 'boolean' },
+  'allow-delete': { type: 'boolean' },
+  'no-build': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+};
+/** 被 release 调用时，提示里的命令写 release。 */
+const COMMAND = process.env.AFTERGLOW_COMMAND === 'release' ? 'release' : 'sync';
+const options = readOptions(COMMAND, OPTIONS);
+const args = options.values;
 
 /** @param {string} child @param {string} parent */
 function isInside(child, parent) {
@@ -41,7 +45,7 @@ function isInside(child, parent) {
  * 原图目录：--originals > 环境变量 AFTERGLOW_ORIGINALS > 从仓库往上逐级找名叫 originals 的文件夹。
  * 往上找是因为仓库可能在 photo gallery/photos，也可能在 photo gallery/work/m0。
  */
-function resolveOriginalsDir(explicit = args.originals ?? process.env.AFTERGLOW_ORIGINALS) {
+function resolveOriginalsDir(explicit = /** @type {string | undefined} */ (args.originals) ?? process.env.AFTERGLOW_ORIGINALS) {
   let dir;
   if (explicit) {
     dir = path.resolve(explicit);
@@ -56,7 +60,9 @@ function resolveOriginalsDir(explicit = args.originals ?? process.env.AFTERGLOW_
     }
   }
   if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) {
-    throw new Error(`找不到原图目录${dir ? `：${dir}` : ''}。用 --originals <目录> 或环境变量 AFTERGLOW_ORIGINALS 指定。`);
+    throw new Error(
+      `找不到原图目录${dir ? `：${dir}` : ''}。用 npm run ${COMMAND} -- --originals <目录> 或环境变量 AFTERGLOW_ORIGINALS 指定`,
+    );
   }
   if (isInside(dir, ROOT)) throw new Error(`原图目录 ${dir} 在仓库里面。原图不能进仓库，请放在仓库外。`);
   return dir;
@@ -68,8 +74,9 @@ function resolveOriginalsDir(explicit = args.originals ?? process.env.AFTERGLOW_
  */
 function run(title, cmd, quiet = false) {
   console.log(`\n── ${title} ──`);
-  if (!quiet) return spawnSync(cmd[0], cmd.slice(1), { cwd: ROOT, stdio: 'inherit' }).status === 0;
-  const result = spawnSync(cmd[0], cmd.slice(1), { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const env = envWithoutSwallowedFlags();
+  if (!quiet) return spawnSync(cmd[0], cmd.slice(1), { cwd: ROOT, env, stdio: 'inherit' }).status === 0;
+  const result = spawnSync(cmd[0], cmd.slice(1), { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.replace(/npm notice.*\n/g, '').trimEnd();
   if (result.status === 0) {
     console.log(output.split('\n').slice(-3).join('\n'));
@@ -80,9 +87,21 @@ function run(title, cmd, quiet = false) {
 }
 
 async function main() {
+  if (options.error) {
+    console.error(`✗ ${options.error}`);
+    process.exitCode = 1;
+    return;
+  }
+  for (const note of options.notes) console.log(note);
   if (args.help) {
     console.log(
-      '用法：npm run sync [-- --originals <目录>] [--force] [--allow-delete] [--no-build]',
+      [
+        '用法：npm run sync -- [参数]（参数写在 -- 后面）',
+        '  --originals <目录>   指定原图目录',
+        '  --force             全部图片重新生成',
+        '  --allow-delete      确认这次要删掉大量照片',
+        '  --no-build          只同步，不构建',
+      ].join('\n'),
     );
     return;
   }
@@ -93,8 +112,9 @@ async function main() {
     root: ROOT,
     originalsDir,
     settings: PHOTO_PIPELINE,
-    force: args.force,
-    allowMassDelete: args['allow-delete'],
+    force: Boolean(args.force),
+    allowMassDelete: Boolean(args['allow-delete']),
+    command: COMMAND,
     log: (line) => console.log(line),
   });
 

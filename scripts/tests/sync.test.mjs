@@ -210,7 +210,7 @@ describe('npm run sync 的同步规则', () => {
     await sync();
     await del('big');
     const blocked = await sync();
-    assert.match(blocked.errors[0], /会从网站上删掉 5 张照片.*--allow-delete/);
+    assert.match(blocked.errors[0], /会从网站上删掉 5 张照片.*这样再运行一次：npm run sync -- --allow-delete/);
     assert.equal((await gallery()).series.length, 2, '被拦下时什么都没删');
     const allowed = await sync({ allowMassDelete: true });
     assert.deepEqual(allowed.errors, []);
