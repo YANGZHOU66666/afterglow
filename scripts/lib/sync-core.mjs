@@ -1,0 +1,261 @@
+// @ts-check
+/**
+ * 同步的核心：originals/ → src/assets/photos/ + src/content/gallery.json。
+ *
+ * - 新增的照片：处理并加进数据。
+ * - 改过的照片（内容变了）：重新处理。没变的跳过。
+ * - 删掉的照片、系列：母版图和数据一起删。
+ * - 文字每次都整个重新读，所以文字的增删改自然同步。
+ *
+ * 扫描阶段发现任何错误（文件夹名不合规、字段写错……），一个文件都不改。
+ */
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  GALLERY_FILE,
+  PHOTO_ASSET_DIR,
+  assetFileFor,
+  gallerySchema,
+  readGallery,
+} from '../../src/lib/content-model.mjs';
+import { extractExif } from './exif.mjs';
+import { renderMaster, settingsKey } from './pipeline.mjs';
+import { scanOriginals } from './scan.mjs';
+
+/** 本机缓存：原图的大小、修改时间 → 指纹和 EXIF。省得每次都把原图整个读一遍。不进仓库。 */
+const CACHE_FILE = '.cache/originals.json';
+
+/** 一次删掉超过一半（且至少 5 张）时，要求确认，防止原图目录没挂上之类的意外清空网站。 */
+const MASS_DELETE_MIN = 5;
+
+/**
+ * @typedef {object} SyncOptions
+ * @property {string} root           项目根目录
+ * @property {string} originalsDir   原图目录
+ * @property {import('./pipeline.mjs').PipelineSettings} settings
+ * @property {boolean} [force]       全部重新生成
+ * @property {boolean} [allowMassDelete]
+ * @property {(line: string) => void} [log]
+ */
+
+/**
+ * @typedef {object} SyncReport
+ * @property {string[]} errors
+ * @property {string[]} warnings
+ * @property {{ added: string[], updated: string[], removed: string[], unchanged: number, textChanged: boolean, written: boolean }} changes
+ * @property {{ series: number, photos: number }} totals
+ */
+
+/** @param {Buffer} buffer */
+const sha256 = (buffer) => `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
+
+/** @param {string} file @param {Buffer | string} data */
+async function writeAtomic(file, data) {
+  await mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}`;
+  await writeFile(tmp, data);
+  await rename(tmp, file);
+}
+
+/** @param {string} dir @returns {Promise<string[]>} 相对路径，用 / 分隔 */
+async function listFiles(dir) {
+  if (!existsSync(dir)) return [];
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+/** @param {string} dir */
+async function removeEmptyDirs(dir) {
+  if (!existsSync(dir)) return;
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const sub = path.join(dir, entry.name);
+    await removeEmptyDirs(sub);
+    if ((await readdir(sub)).length === 0) await rmdir(sub);
+  }
+}
+
+/**
+ * 文字部分的快照：站点文字、系列标题/封面/介绍/照片顺序、每张照片的文字字段。
+ * @param {import('../../src/lib/content-model.mjs').Gallery} g
+ */
+function textSnapshot(g) {
+  /** @type {Map<string, string>} */
+  const snap = new Map([['site', JSON.stringify(g.site)]]);
+  for (const s of g.series) {
+    snap.set(`series:${s.id}`, JSON.stringify([s.title, s.cover, s.body, s.photos.map((p) => p.id)]));
+    for (const p of s.photos) {
+      snap.set(`photo:${p.source}`, JSON.stringify([p.title, p.alt, p.featured, p.body, p.exif]));
+    }
+  }
+  return snap;
+}
+
+/** 两次之间，同时存在的条目里有没有文字改动。 @param {Map<string, string>} a @param {Map<string, string>} b */
+function textChangedBetween(a, b) {
+  for (const [k, v] of b) if (a.has(k) && a.get(k) !== v) return true;
+  return false;
+}
+
+/**
+ * @param {SyncOptions} options
+ * @returns {Promise<SyncReport>}
+ */
+export async function syncGallery({ root, originalsDir, settings, force = false, allowMassDelete = false, log = () => {} }) {
+  const assetDir = path.join(root, PHOTO_ASSET_DIR);
+  const galleryPath = path.join(root, GALLERY_FILE);
+  const cachePath = path.join(root, CACHE_FILE);
+  const key = settingsKey(settings);
+
+  const scan = await scanOriginals(originalsDir);
+  /** @type {SyncReport} */
+  const report = {
+    errors: [...scan.errors],
+    warnings: [...scan.warnings],
+    changes: { added: [], updated: [], removed: [], unchanged: 0, textChanged: false, written: false },
+    totals: { series: scan.series.length, photos: scan.series.reduce((n, s) => n + s.photos.length, 0) },
+  };
+  if (report.errors.length) return report;
+
+  const previous = await readGallery(root);
+  /** @type {Map<string, import('../../src/lib/content-model.mjs').PhotoRecord>} */
+  const prevBySource = new Map();
+  for (const s of previous?.series ?? []) for (const p of s.photos) prevBySource.set(p.source, p);
+
+  const currentSources = new Set(scan.series.flatMap((s) => s.photos.map((p) => p.source)));
+  const removed = [...prevBySource.keys()].filter((src) => !currentSources.has(src));
+  if (
+    !allowMassDelete &&
+    removed.length >= MASS_DELETE_MIN &&
+    removed.length > prevBySource.size / 2
+  ) {
+    report.errors.push(
+      `这次会从网站上删掉 ${removed.length} 张照片（原来共 ${prevBySource.size} 张）。` +
+        `请先确认原图目录 ${originalsDir} 是对的（改了系列文件夹的名字也会这样）。确实要删的话，加上 --allow-delete 再运行一次`,
+    );
+    return report;
+  }
+
+  /** @type {Record<string, { size: number, mtimeMs: number, hash: string, exif?: object }>} */
+  let cache = {};
+  try {
+    cache = JSON.parse(await readFile(cachePath, 'utf8'));
+  } catch {
+    cache = {};
+  }
+  /** @type {typeof cache} */
+  const nextCache = {};
+
+  /** @type {import('../../src/lib/content-model.mjs').Gallery} */
+  const gallery = { site: scan.site, series: [] };
+
+  for (const series of scan.series) {
+    /** @type {import('../../src/lib/content-model.mjs').PhotoRecord[]} */
+    const records = [];
+    for (const photo of series.photos) {
+      const sourcePath = path.join(originalsDir, photo.source);
+      const file = assetFileFor(series.id, photo.id);
+      const old = prevBySource.get(photo.source);
+
+      try {
+        // 原图指纹和 EXIF：大小和修改时间都没变就用缓存
+        const st = await stat(sourcePath);
+        let info = cache[photo.source];
+        /** @type {Buffer | undefined} */
+        let input;
+        if (!info || info.size !== st.size || info.mtimeMs !== st.mtimeMs) {
+          input = await readFile(sourcePath);
+          // 拍摄参数必须在去掉元数据之前读（白名单，不含 GPS 和序列号）
+          info = { size: st.size, mtimeMs: st.mtimeMs, hash: sha256(input), exif: await extractExif(input) };
+        }
+        nextCache[photo.source] = info;
+
+        let image;
+        const reusable =
+          !force && old && old.sourceHash === info.hash && old.settings === key && old.file === file &&
+          existsSync(path.join(assetDir, file));
+        if (reusable) {
+          image = { width: old.width, height: old.height, placeholder: old.placeholder };
+          report.changes.unchanged += 1;
+        } else {
+          input ??= await readFile(sourcePath);
+          const master = await renderMaster(input, settings);
+          await writeAtomic(path.join(assetDir, file), master.data);
+          image = { width: master.width, height: master.height, placeholder: master.placeholder };
+          report.changes[old ? 'updated' : 'added'].push(photo.source);
+          log(`  ✓ ${photo.source}  ${master.width}×${master.height}  ${Math.round(master.data.length / 1024)} KB`);
+        }
+
+        // 手写的拍摄参数覆盖 EXIF 里的同名字段
+        const exif = { ...info.exif, ...photo.exif };
+        records.push({
+          id: photo.id,
+          source: photo.source,
+          sourceHash: info.hash,
+          settings: key,
+          file,
+          ...image,
+          ...(photo.title ? { title: photo.title } : {}),
+          ...(photo.alt ? { alt: photo.alt } : {}),
+          featured: photo.featured,
+          ...(Object.keys(exif).length ? { exif } : {}),
+          body: photo.body,
+          summary: photo.summary,
+        });
+      } catch (error) {
+        report.errors.push(`${photo.source}：处理失败：${error instanceof Error ? error.message : error}`);
+        // 改过但处理失败：先保留旧版本，网站上不会突然少一张
+        if (old && old.file === file && existsSync(path.join(assetDir, file))) records.push(old);
+      }
+    }
+    if (records.length === 0) continue;
+    const cover = records.some((r) => r.id === series.cover) ? series.cover : records[0].id;
+    gallery.series.push({
+      id: series.id,
+      title: series.title,
+      cover,
+      body: series.body,
+      summary: series.summary,
+      photos: records,
+    });
+  }
+
+  // 写之前再按格式检查一遍，保证构建时读得进去
+  const checked = gallerySchema.safeParse(gallery);
+  if (!checked.success) {
+    report.errors.push(
+      `生成的数据格式不对（这是脚本的问题，请告诉工程）：${checked.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('；')}`,
+    );
+    return report;
+  }
+
+  // 删掉不再使用的母版图
+  const keep = new Set(gallery.series.flatMap((s) => s.photos.map((p) => p.file)));
+  for (const rel of await listFiles(assetDir)) {
+    if (keep.has(rel)) continue;
+    await rm(path.join(assetDir, rel));
+    log(`  - 删除 ${PHOTO_ASSET_DIR}/${rel}`);
+  }
+  await removeEmptyDirs(assetDir);
+  report.changes.removed = removed;
+
+  const json = `${JSON.stringify(gallery, null, 2)}\n`;
+  const oldJson = existsSync(galleryPath) ? await readFile(galleryPath, 'utf8') : '';
+  if (json !== oldJson) {
+    await writeAtomic(galleryPath, json);
+    report.changes.written = true;
+  }
+  report.changes.textChanged = previous ? textChangedBetween(textSnapshot(previous), textSnapshot(gallery)) : false;
+
+  await writeAtomic(cachePath, `${JSON.stringify(nextCache, null, 2)}\n`);
+  report.totals = {
+    series: gallery.series.length,
+    photos: gallery.series.reduce((n, s) => n + s.photos.length, 0),
+  };
+  return report;
+}

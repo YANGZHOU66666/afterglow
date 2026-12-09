@@ -1,0 +1,254 @@
+// @ts-check
+/**
+ * 扫描 originals/ 文件夹，得到「有哪些系列、每个系列有哪些照片、写了哪些文字」。
+ *
+ *   originals/
+ *   ├── _site.md              可选：站名、首页介绍
+ *   ├── bay-area-dusk/        一个文件夹 = 一个系列，文件夹名就是网址
+ *   │   ├── _series.md        可选：系列标题、排序、封面、介绍
+ *   │   ├── 01-xxx.jpg        照片，默认按文件名排序
+ *   │   └── 01-xxx.md         可选：这张照片的标题、说明、是否精选……
+ *   └── _模板/                以 _ 或 . 开头的文件和文件夹都不处理
+ *
+ * 这一步只读文件，不改任何东西。
+ */
+import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { SITE_NAME } from '../../site.config.mjs';
+import { SLUG_RE } from '../../src/lib/content-model.mjs';
+import { parseTextFile, summarize } from './text-file.mjs';
+
+/** 能处理的照片格式。 */
+export const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.avif'];
+/** 认得但处理不了的格式，会提醒用户先导出成 JPEG。 */
+const NEEDS_EXPORT = /\.(heic|heif|dng|cr2|cr3|nef|arw|raf|orf|rw2|pef|srw)$/i;
+
+const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/**
+ * 文件名 → 网址里用的名字："DSC_1234.JPG" → "dsc-1234"。
+ * 文件名里没有英文和数字（例如「金门大桥.jpg」）时，用文件名算一个固定的短码。
+ * @param {string} filename
+ */
+export function photoIdFromFilename(filename) {
+  const base = filename.replace(/\.[^.]+$/, '');
+  const slug = base
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (slug) return slug;
+  return `p-${createHash('sha1').update(base.normalize('NFC')).digest('hex').slice(0, 8)}`;
+}
+
+/** 文件夹名 → 默认标题："bay-area-dusk" → "Bay Area Dusk"。 @param {string} name */
+export function titleFromFolder(name) {
+  return name
+    .split('-')
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(' ');
+}
+
+/** 不合规的文件夹名 → 建议的写法。 @param {string} name */
+function suggestSlug(name) {
+  return name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** @param {string} name */
+const isHidden = (name) => name.startsWith('_') || name.startsWith('.');
+
+/**
+ * @typedef {object} ScannedPhoto
+ * @property {string} id          网址里的名字
+ * @property {string} filename
+ * @property {string} source      相对 originals/ 的路径
+ * @property {string} [title]
+ * @property {string} [alt]
+ * @property {boolean} featured
+ * @property {import('../../src/lib/content-model.mjs').Exif} [exif]  手写的拍摄参数
+ * @property {string} body
+ * @property {string} summary
+ */
+
+/**
+ * @typedef {object} ScannedSeries
+ * @property {string} id
+ * @property {string} title
+ * @property {string} cover
+ * @property {string} body
+ * @property {string} summary
+ * @property {ScannedPhoto[]} photos
+ */
+
+/**
+ * @typedef {object} ScanResult
+ * @property {{ title: string, body: string, summary: string }} site
+ * @property {ScannedSeries[]} series
+ * @property {string[]} errors    有错误时不应该写入任何东西
+ * @property {string[]} warnings  不影响生成，但要告诉用户
+ */
+
+/**
+ * 读一个文字文件，错误信息前面加上文件位置。
+ * @param {string} file
+ * @param {string} label
+ * @param {import('./text-file.mjs').TextKind} kind
+ * @param {string[]} errors
+ */
+async function readText(file, label, kind, errors) {
+  const parsed = parseTextFile(await readFile(file, 'utf8'), kind);
+  for (const e of parsed.errors) errors.push(`${label}：${e}`);
+  return parsed;
+}
+
+/**
+ * @param {string} originalsDir
+ * @returns {Promise<ScanResult>}
+ */
+export async function scanOriginals(originalsDir) {
+  /** @type {string[]} */
+  const errors = [];
+  /** @type {string[]} */
+  const warnings = [];
+
+  const top = await readdir(originalsDir, { withFileTypes: true });
+
+  // 站点文字
+  const siteText = top.some((e) => e.isFile() && e.name === '_site.md')
+    ? await readText(path.join(originalsDir, '_site.md'), '_site.md', 'site', errors)
+    : undefined;
+  const site = {
+    title: /** @type {string | undefined} */ (siteText?.fields.title) ?? SITE_NAME,
+    body: siteText?.body ?? '',
+    summary: summarize(siteText?.body ?? ''),
+  };
+
+  for (const e of top) {
+    if (e.isFile() && !isHidden(e.name) && PHOTO_EXTENSIONS.includes(path.extname(e.name).toLowerCase())) {
+      warnings.push(`${e.name} 直接放在 originals/ 下面，不属于任何系列，已跳过。请放进一个系列文件夹`);
+    }
+  }
+
+  /** @type {(ScannedSeries & { order?: number })[]} */
+  const series = [];
+  const folders = top.filter((e) => e.isDirectory() && !isHidden(e.name)).map((e) => e.name);
+
+  for (const folder of folders.sort(collator.compare)) {
+    if (!SLUG_RE.test(folder)) {
+      const hint = suggestSlug(folder);
+      errors.push(
+        `文件夹「${folder}」的名字会成为网址，只能用英文小写字母、数字和连字符${hint ? `，比如改成「${hint}」` : '，比如「kyoto-2025」'}`,
+      );
+      continue;
+    }
+    const dir = path.join(originalsDir, folder);
+    const entries = await readdir(dir, { withFileTypes: true });
+    const files = entries.filter((e) => e.isFile()).map((e) => e.name);
+
+    for (const e of entries) {
+      if (e.isDirectory() && !isHidden(e.name)) {
+        warnings.push(`${folder}/${e.name}/：系列里不支持再分文件夹，里面的照片不会显示`);
+      }
+    }
+    for (const name of files) {
+      if (!isHidden(name) && NEEDS_EXPORT.test(name)) {
+        warnings.push(`${folder}/${name}：这种格式不能直接处理，请先导出成 JPEG 再放进来`);
+      }
+    }
+
+    const seriesText = files.includes('_series.md')
+      ? await readText(path.join(dir, '_series.md'), `${folder}/_series.md`, 'series', errors)
+      : undefined;
+
+    /** @type {(ScannedPhoto & { order?: number })[]} */
+    const photos = [];
+    /** @type {Map<string, string>} */
+    const idOwner = new Map();
+    const photoFiles = files.filter(
+      (name) => !isHidden(name) && PHOTO_EXTENSIONS.includes(path.extname(name).toLowerCase()),
+    );
+    const textFiles = new Set(files.filter((name) => !isHidden(name) && name.toLowerCase().endsWith('.md')));
+
+    for (const filename of photoFiles.sort(collator.compare)) {
+      const id = photoIdFromFilename(filename);
+      const clash = idOwner.get(id);
+      if (clash) {
+        errors.push(`${folder}/：「${clash}」和「${filename}」的文件名太像，网址会重复。请改掉其中一个的名字`);
+        continue;
+      }
+      idOwner.set(id, filename);
+
+      const base = filename.replace(/\.[^.]+$/, '');
+      const textName = [...textFiles].find((t) => t.slice(0, -3) === base);
+      if (textName) textFiles.delete(textName);
+      const t = textName
+        ? await readText(path.join(dir, textName), `${folder}/${textName}`, 'photo', errors)
+        : undefined;
+      const f = t?.fields ?? {};
+
+      /** @type {Record<string, unknown>} */
+      const exif = {};
+      for (const key of ['camera', 'lens', 'focalLength', 'aperture', 'shutter', 'iso', 'takenAt']) {
+        if (f[key] !== undefined) exif[key] = f[key];
+      }
+
+      photos.push({
+        id,
+        filename,
+        source: `${folder}/${filename}`,
+        title: /** @type {string | undefined} */ (f.title),
+        alt: /** @type {string | undefined} */ (f.alt),
+        featured: f.featured === true,
+        exif: Object.keys(exif).length ? exif : undefined,
+        order: /** @type {number | undefined} */ (f.order),
+        body: t?.body ?? '',
+        summary: summarize(t?.body ?? ''),
+      });
+    }
+
+    for (const orphan of textFiles) {
+      warnings.push(`${folder}/${orphan}：找不到同名的照片，这段文字不会显示`);
+    }
+
+    if (photos.length === 0) {
+      warnings.push(`${folder}/：里面还没有照片，这个系列先不显示`);
+      continue;
+    }
+
+    // 写了「排序」的照片排在前面（按数字从小到大），其余按文件名
+    photos.sort(
+      (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || collator.compare(a.filename, b.filename),
+    );
+
+    const sf = seriesText?.fields ?? {};
+    let cover = photos[0].id;
+    if (typeof sf.cover === 'string') {
+      const wanted = sf.cover;
+      const match = photos.find(
+        (p) => p.filename === wanted || p.filename.replace(/\.[^.]+$/, '') === wanted || p.id === wanted,
+      );
+      if (match) cover = match.id;
+      else warnings.push(`${folder}/_series.md：封面「${wanted}」不在这个文件夹里，改用第一张`);
+    }
+
+    series.push({
+      id: folder,
+      title: /** @type {string | undefined} */ (sf.title) ?? titleFromFolder(folder),
+      cover,
+      order: /** @type {number | undefined} */ (sf.order),
+      body: seriesText?.body ?? '',
+      summary: summarize(seriesText?.body ?? ''),
+      photos: photos.map(({ order: _order, ...p }) => p),
+    });
+  }
+
+  // 写了「排序」的系列排在前面，其余按文件夹名
+  series.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || collator.compare(a.id, b.id));
+
+  return { site, series: series.map(({ order: _order, ...s }) => s), errors, warnings };
+}
