@@ -10,10 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 默认只给读代码的权限。部署用的权限只给 deploy 这一步：
+# build 会安装第三方依赖、运行它们的安装脚本，不让它拿到发布网站的权限。
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # 同一时间只部署一个版本；正在进行的部署不取消，让它跑完
 concurrency:
@@ -37,6 +37,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write # 发布到 GitHub Pages
+      id-token: write # 向 GitHub Pages 证明「这次部署来自本仓库的流程」
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
