@@ -23,7 +23,11 @@ import { parseTextFile, summarize } from './text-file.mjs';
 /** 照片格式。HEIC/HEIF 在 Mac 上自动转换；别的电脑上转换不了时，由 sync-core 跳过并提示（见 heic.mjs）。 */
 export const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.avif', ...HEIC_EXTENSIONS];
 /** RAW 格式：认得但处理不了，会提醒用户先导出成 JPEG。 */
-const RAW = /\.(dng|cr2|cr3|nef|arw|raf|orf|rw2|pef|srw)$/i;
+const RAW = /\.(dng|cr2|cr3|nef|nrw|arw|srf|sr2|raf|orf|rw2|pef|srw|x3f|3fr|iiq|erf|kdc|mrw|raw)$/i;
+/** 其他图片格式：不支持，提醒用户导出成 JPEG（不再悄悄跳过）。 */
+const OTHER_IMAGE = /\.(gif|bmp|dib|svg|psd|psb|jxl|jp2|j2k|jpx|ico|icns|heics|heifs|avifs|apng|exr|hdr|pcx|tga|xcf|eps|ai)$/i;
+/** 视频：网站只放照片。 */
+const VIDEO = /\.(mov|mp4|m4v|avi|mkv|webm|3gp|mts|m2ts)$/i;
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
@@ -186,9 +190,12 @@ export async function scanOriginals(originalsDir) {
         warnings.push(`${folder}/${e.name}/：系列里不支持再分文件夹，里面的照片不会显示`);
       }
     }
-    for (const name of files) {
+    for (const name of [...files].sort(collator.compare)) {
       if (isHidden(name)) continue;
-      if (RAW.test(name)) warnings.push(`${folder}/${name}：RAW 格式不能直接处理，请先导出成 JPEG 再放进来`);
+      const format = path.extname(name).slice(1).toUpperCase();
+      if (RAW.test(name)) warnings.push(`${folder}/${name}：RAW 格式不能直接处理，已跳过。请先导出成 JPEG 再放进来`);
+      else if (OTHER_IMAGE.test(name)) warnings.push(`${folder}/${name}：不支持 ${format} 格式，已跳过。请先导出成 JPEG 再放进来`);
+      else if (VIDEO.test(name)) warnings.push(`${folder}/${name}：这是视频，网站只放照片，已跳过`);
     }
 
     const seriesText = files.includes('_series.md')

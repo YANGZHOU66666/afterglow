@@ -36,7 +36,7 @@ originals/
 
 - 以 `_` 或 `.` 开头的文件和文件夹都不处理。
 - 系列文件夹名只能用英文小写字母、数字和连字符。
-- 照片格式：JPEG、PNG、TIFF、WebP、AVIF。iPhone 的 HEIC/HEIF 在 Mac 上会自动转换（用系统自带的 `sips`，临时文件放在 `.cache/`，用完即删）；在没有 `sips` 的电脑上会跳过并提示。RAW 要先导出成 JPEG。
+- 照片格式：JPEG、PNG、TIFF、WebP、AVIF。iPhone 的 HEIC/HEIF 在 Mac 上会自动转换（用系统自带的 `sips`，临时文件放在 `.cache/`，用完即删）；在没有 `sips` 的电脑上会跳过并提示。RAW、GIF、BMP、PSD 等其他格式不支持，同步时会提示并跳过，请先导出成 JPEG；视频也会跳过。
 - 所有文字文件都可以不写：系列标题会用文件夹名，照片按文件名排序，封面用第一张。
 
 ## 常用命令

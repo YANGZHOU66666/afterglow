@@ -48,3 +48,27 @@ describe('问题 6：网址重名的提示', () => {
     assert.match(errors[0], /在网址里都会变成「dsc-1」.*（不分大小写），其他符号都会变成连字符/);
   });
 });
+
+describe('问题 10：不支持的格式要提示，不能悄悄跳过', () => {
+  it('GIF、BMP、PSD、RAW、视频：各一条提示；照片、文字、隐藏文件、其他文件不提示', async () => {
+    await put('s/01.jpg');
+    await put('s/02.gif');
+    await put('s/03.BMP');
+    await put('s/04.psd');
+    await put('s/05.CR3');
+    await put('s/06.mov');
+    await put('s/01.md', '说明');
+    await put('s/.DS_Store');
+    await put('s/_草稿.gif');
+    await put('s/notes.txt');
+    const { warnings, series } = await scanOriginals(originals);
+    assert.deepEqual(warnings, [
+      's/02.gif：不支持 GIF 格式，已跳过。请先导出成 JPEG 再放进来',
+      's/03.BMP：不支持 BMP 格式，已跳过。请先导出成 JPEG 再放进来',
+      's/04.psd：不支持 PSD 格式，已跳过。请先导出成 JPEG 再放进来',
+      's/05.CR3：RAW 格式不能直接处理，已跳过。请先导出成 JPEG 再放进来',
+      's/06.mov：这是视频，网站只放照片，已跳过',
+    ]);
+    assert.deepEqual(series[0].photos.map((p) => p.filename), ['01.jpg']);
+  });
+});
