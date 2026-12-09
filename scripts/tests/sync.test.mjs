@@ -186,7 +186,7 @@ describe('npm run sync 的同步规则', () => {
     const r = await sync();
     assert.equal(r.errors.length, 2);
     assert.match(r.errors.join('\n'), /文件夹「Kyoto 2025」.*kyoto-2025/);
-    assert.match(r.errors.join('\n'), /2-pink\.md：不认识的字段「精先」/);
+    assert.match(r.errors.join('\n'), /2-pink\.md 第 \d+ 行：不认识的字段「精先」/);
     assert.equal(await readFile(path.join(root, GALLERY_FILE), 'utf8'), before);
     assert.ok(!master('kyoto-2025/a.jpg'));
     await del('Kyoto 2025');

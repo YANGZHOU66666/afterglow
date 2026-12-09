@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 读用户手写的文字文件：Markdown 正文 + 开头 --- 之间的头部字段。
+ * 读用户手写的文字文件：开头两行 --- 之间是头部字段，下面是 Markdown 正文。
  *
  *   ---
  *   标题: 金门大桥
@@ -8,10 +8,16 @@
  *   ---
  *   这里是正文，可以写多段。
  *
- * 字段名用中文，也接受对应的英文名。值的写法尽量宽松（「是/否」、「f/2.8」、「1/250 秒」都认）。
- * 写错字段名或值看不懂时报错，并说明正确写法；不会悄悄忽略。
+ * 头部的规则（逐行读，不用 YAML，免得冒号、#、* 这些符号出意外）：
+ * - 每行一个「字段名: 值」。冒号用中文「：」也行，冒号后面空不空格都行，行首多了空格或 Tab 也没关系。
+ * - 只在第一个冒号处分开，后面的内容原样当文字（「标题: 黄昏: 金门大桥」的标题就是「黄昏: 金门大桥」）。
+ * - 整段值被一对引号包住时（"…"、'…'、“…”），去掉这对引号；其他引号原样保留。
+ * - 以 # 开头的整行是注释；值中间的 # 原样保留。
+ * - 文件开头的空行不算数。
+ * 正文里的 <!-- … --> 是写给自己看的注释，不会发布。
+ *
+ * 写错了一律报错（带行号，和编辑器里看到的一致），不会悄悄忽略、也不会把写坏的头部当正文发布。
  */
-import { parseDocument } from 'yaml';
 import { formatShutter } from './exif.mjs';
 
 /** @typedef {'site' | 'series' | 'photo'} TextKind */
@@ -40,31 +46,28 @@ export const FIELDS = {
   },
 };
 
-/** @typedef {(value: unknown) => unknown} Normalizer 返回 undefined 表示「没写」；抛出 Error 表示写错了 */
+/** 所有文件里出现过的字段名（中文名和内部名），用来认出「忘了写 ---」的头部。 */
+const ANY_FIELD_NAME = new Set(Object.values(FIELDS).flatMap((f) => [...Object.keys(f), ...Object.values(f)]));
 
-/** @param {unknown} v */
-const isBlank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+/** @typedef {(value: string) => unknown} Normalizer 值已经去掉首尾空白，非空；抛出 Error 表示写错了 */
+
+/** 全角数字、全角符号转成半角，方便认数字。 @param {string} v */
+const half = (v) => v.normalize('NFKC').trim();
 
 /** @type {Normalizer} */
-function text(v) {
-  if (isBlank(v)) return undefined;
-  if (typeof v === 'string' || typeof v === 'number') return String(v).trim();
-  throw new Error('应该是一段文字');
-}
+const text = (v) => v;
 
 /** @type {Normalizer} */
 function number(v) {
-  if (isBlank(v)) return undefined;
-  const n = typeof v === 'number' ? v : Number(String(v).trim());
+  const s = half(v);
+  const n = /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN;
   if (!Number.isFinite(n)) throw new Error('应该是一个数字，例如 1、2、3');
   return n;
 }
 
 /** @type {Normalizer} */
 function yesNo(v) {
-  if (isBlank(v)) return undefined;
-  if (typeof v === 'boolean') return v;
-  const s = String(v).trim().toLowerCase();
+  const s = half(v).toLowerCase();
   if (['是', '对', 'yes', 'y', 'true', '1'].includes(s)) return true;
   if (['否', '不', '不是', 'no', 'n', 'false', '0'].includes(s)) return false;
   throw new Error('写「是」或「否」');
@@ -73,9 +76,7 @@ function yesNo(v) {
 /** 从「35mm」「f/2.8」「ISO 400」里取出数字。 @param {string} hint @returns {Normalizer} */
 function measured(hint) {
   return (v) => {
-    if (isBlank(v)) return undefined;
-    if (typeof v === 'number' && v > 0) return v;
-    const m = String(v).match(/(\d+(?:\.\d+)?)/);
+    const m = half(v).match(/(\d+(?:\.\d+)?)/);
     const n = m ? Number(m[1]) : NaN;
     if (!(n > 0)) throw new Error(`看不懂，写成 ${hint} 这样`);
     return n;
@@ -84,27 +85,21 @@ function measured(hint) {
 
 /** @type {Normalizer} */
 function shutter(v) {
-  if (isBlank(v)) return undefined;
-  if (typeof v === 'number' && v > 0) return formatShutter(v);
-  const s = String(v).replace(/\s|秒|s$/gi, '');
+  const s = half(v).replace(/\s|秒|s$/gi, '');
   const frac = s.match(/^1\/(\d+(?:\.\d+)?)$/);
   if (frac && Number(frac[1]) > 0) return `1/${frac[1]}`;
-  if (/^\d+(\.\d+)?$/.test(s) && Number(s) > 0) return s;
+  if (/^\d+(\.\d+)?$/.test(s) && Number(s) > 0) return Number(s) < 1 ? formatShutter(Number(s)) : s;
   throw new Error('写成 1/250 或 2（秒）这样');
 }
 
 /** @type {Normalizer} */
 function integer(v) {
-  const n = /** @type {number | undefined} */ (measured('400')(v));
-  return n === undefined ? undefined : Math.round(n);
+  return Math.round(/** @type {number} */ (measured('400')(v)));
 }
 
 /** @type {Normalizer} */
 function date(v) {
-  if (isBlank(v)) return undefined;
-  const m = String(v)
-    .trim()
-    .match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  const m = half(v).match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
   if (!m) throw new Error('写成 2025-10-12 或 2025-10-12 18:30 这样');
   const pad = (/** @type {string} */ s) => s.padStart(2, '0');
   const day = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
@@ -151,63 +146,172 @@ export function summarize(body) {
   return plain.length > 120 ? `${plain.slice(0, 118)}…` : plain;
 }
 
+/** 头部的分隔线：单独一行的 ---（三个或更多英文减号，前后可以有空格）。 @param {string} line */
+const isFence = (line) => /^-{3,}$/.test(line.trim());
+
+/** 用中文输入法打出来的「———」「－－－」之类，看起来像分隔线但不是。 @param {string} line */
+const looksLikeFence = (line) => !isFence(line) && /^[-‐‑‒–—―－ー─━﹣]{2,}$/.test(line.trim().replace(/\s+/g, ''));
+
+/** 第一个冒号（英文或中文）的位置。 @param {string} line */
+function colonAt(line) {
+  const m = line.match(/[:：]/);
+  return m?.index ?? -1;
+}
+
+/** 整段值被同一对引号包住时去掉这对引号。 @param {string} v */
+function unquote(v) {
+  for (const [open, close] of [['"', '"'], ["'", "'"], ['“', '”']]) {
+    if (v.length >= 2 && v.startsWith(open) && v.endsWith(close)) {
+      const inner = v.slice(1, -1);
+      if (!inner.includes(open) && !inner.includes(close)) return inner.trim();
+    }
+  }
+  return v;
+}
+
+/** 这一行像不像「字段名: 值」（字段名是认识的）。 @param {string} line */
+function looksLikeField(line) {
+  const at = colonAt(line);
+  return at > 0 && ANY_FIELD_NAME.has(line.slice(0, at).trim().normalize('NFKC'));
+}
+
+/** 太长的行在提示里截短。 @param {string} line */
+const quoteLine = (line) => {
+  const t = line.trim();
+  return t.length > 30 ? `${t.slice(0, 28)}…` : t;
+};
+
 /**
- * 手写时常见的两种写法也接受：全角冒号「标题：金门大桥」、冒号后不空格「标题:金门大桥」。
- * 只改每行第一个冒号，注释行不动。
- * @param {string} yaml
+ * 去掉正文里的 <!-- … --> 注释。没有结尾的 <!-- 报错（不然后面的内容在网页上会整段消失）。
+ * @param {string[]} lines 整个文件的行
+ * @param {number} from 正文从第几行开始（0 起）
+ * @param {string[]} errors
  */
-function normalizeColons(yaml) {
-  return yaml.replace(/^([ \t]*[^\s#:：][^:：\n]*?)[ \t]*[:：][ \t]*/gm, '$1: ');
+function bodyFrom(lines, from, errors) {
+  const raw = lines.slice(from).join('\n');
+  const body = raw.replace(/<!--[\s\S]*?-->/g, '');
+  const open = body.indexOf('<!--');
+  if (open >= 0) {
+    // 在原文里找这个没有结尾的 <!-- 在第几行
+    const stripped = raw.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
+    const line = from + stripped.slice(0, stripped.indexOf('<!--')).split('\n').length;
+    errors.push(`第 ${line} 行：<!-- 没有对应的 -->。注释要用 <!-- 开头、--> 结尾，中间的内容不会发布`);
+    return '';
+  }
+  return body.trim();
 }
 
 /**
- * 解析一个文字文件。
+ * 解析一个文字文件。报错一律以「第 N 行：」开头（N 和编辑器里的行号一致），由调用方在前面加上文件名。
+ * 有错误时 fields 和 body 不可信，调用方不应写入任何东西。
  * @param {string} source 文件内容
  * @param {TextKind} kind
  * @returns {{ fields: Record<string, unknown>, body: string, errors: string[] }}
  */
 export function parseTextFile(source, kind) {
-  const textContent = source.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const lines = source.replace(/^﻿/, '').split(/\r\n|\r|\n/);
   /** @type {string[]} */
   const errors = [];
   /** @type {Record<string, unknown>} */
   const fields = {};
 
-  // 头部字段在开头两条单独成行的 --- 之间
-  const fm = textContent.match(/^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
-  const body = (fm ? textContent.slice(fm[0].length) : textContent).trim();
-  if (!fm) return { fields, body, errors };
-
-  const doc = parseDocument(normalizeColons(fm[1] ?? ''), { prettyErrors: true, uniqueKeys: true });
-  if (doc.errors.length) {
-    for (const e of doc.errors) errors.push(`头部字段格式有误（第 ${(e.linePos?.[0].line ?? 0) + 1} 行）：${e.message.split('\n')[0]}`);
-    return { fields, body, errors };
+  if (source.includes('�')) {
+    errors.push('第 1 行：文件里有乱码，可能不是 UTF-8 编码。请用文本编辑器把它另存为「UTF-8」编码');
+    return { fields, body: '', errors };
   }
-  const raw = doc.toJS();
-  if (raw === null || raw === undefined) return { fields, body, errors };
-  if (typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push('头部字段要写成「字段名: 值」，每行一个');
-    return { fields, body, errors };
+
+  // 开头的空行不算数
+  let first = 0;
+  while (first < lines.length && lines[first].trim() === '') first++;
+  if (first === lines.length) return { fields, body: '', errors };
+
+  // 没有头部：整个文件都是正文。但如果第一行明显是头部字段（忘了写 ---），报错，不能当正文发布。
+  if (!isFence(lines[first])) {
+    const next = lines.slice(first + 1).find((l) => l.trim() !== '') ?? '';
+    if (looksLikeFence(lines[first]) && looksLikeField(next)) {
+      errors.push(
+        `第 ${first + 1} 行：头部的分隔线要写成三个英文减号 ---，现在写的是「${lines[first].trim()}」（可能是中文输入法打出来的）`,
+      );
+      return { fields, body: '', errors };
+    }
+    if (looksLikeField(lines[first])) {
+      errors.push(
+        `第 ${first + 1} 行：「${quoteLine(lines[first])}」看起来是头部字段，但上面少了一行 ---。` +
+          '头部字段要写在两行 --- 之间，下面才是正文（如果这一行本来就是说明文字，在它上面加两行 --- 就行）',
+      );
+      return { fields, body: '', errors };
+    }
+    return { fields, body: bodyFrom(lines, first, errors), errors };
+  }
+
+  // 找结尾的 ---
+  let close = first + 1;
+  while (close < lines.length && !isFence(lines[close])) close++;
+  if (close === lines.length) {
+    const lookalike = lines.findIndex((l, i) => i > first && looksLikeFence(l));
+    if (lookalike >= 0) {
+      errors.push(
+        `第 ${lookalike + 1} 行：头部结尾的分隔线要写成三个英文减号 ---，现在写的是「${lines[lookalike].trim()}」（可能是中文输入法打出来的）`,
+      );
+    } else {
+      // 猜一下头部在哪里结束：第一个空行，或第一行不是字段的地方
+      let end = first + 1;
+      while (end < lines.length && lines[end].trim() !== '' && (colonAt(lines[end]) > 0 || lines[end].trim().startsWith('#'))) end++;
+      const where = end < lines.length ? `，比如在第 ${end + 1} 行上面加一行 ---` : '';
+      errors.push(`第 ${first + 1} 行：头部开头有 ---，但下面少了结尾的 ---。头部字段写完以后要单独一行再写 ---，下面才是正文${where}`);
+    }
+    return { fields, body: '', errors };
   }
 
   const allowed = FIELDS[kind];
   const internalNames = new Set(Object.values(allowed));
-  for (const [key, value] of Object.entries(raw)) {
+  /** @type {Map<string, { line: number, key: string }>} */
+  const seen = new Map();
+
+  for (let i = first + 1; i < close; i++) {
+    const n = i + 1;
+    const line = lines[i].trim();
+    if (line === '' || line.startsWith('#')) continue;
+
+    const at = colonAt(line);
+    if (at < 0) {
+      errors.push(
+        `第 ${n} 行：「${quoteLine(line)}」不是「字段名: 值」的写法。` +
+          '头部（两行 --- 之间）每行写一个字段；如果这是说明文字，请把它挪到第二行 --- 的下面',
+      );
+      continue;
+    }
+    const key = line.slice(0, at).trim().normalize('NFKC');
+    const value = unquote(line.slice(at + 1).trim());
+    if (key === '') {
+      errors.push(`第 ${n} 行：冒号前面少了字段名，要写成「字段名: 值」`);
+      continue;
+    }
+
     const name = allowed[key] ?? (internalNames.has(key) ? key : undefined);
     if (!name) {
-      errors.push(`不认识的字段「${key}」。可以写的字段：${Object.keys(allowed).join('、')}`);
+      errors.push(`第 ${n} 行：不认识的字段「${key}」。这里可以写的字段：${Object.keys(allowed).join('、')}`);
       continue;
     }
-    if (name in fields) {
-      errors.push(`字段「${key}」写了两次`);
+    const earlier = seen.get(name);
+    if (earlier) {
+      errors.push(
+        earlier.key === key
+          ? `第 ${n} 行：「${key}」在第 ${earlier.line} 行已经写过了，只能写一次`
+          : `第 ${n} 行：「${key}」和第 ${earlier.line} 行的「${earlier.key}」是同一个字段，只能写一次`,
+      );
       continue;
     }
+    seen.set(name, { line: n, key });
+
+    if (value === '') continue; // 留空 = 没写
     try {
-      const normalized = NORMALIZE[name](value);
-      if (normalized !== undefined) fields[name] = normalized;
+      fields[name] = NORMALIZE[name](value);
     } catch (error) {
-      errors.push(`「${key}」${error instanceof Error ? error.message : error}`);
+      errors.push(`第 ${n} 行：「${key}」${error instanceof Error ? error.message : error}，现在写的是「${value}」`);
     }
   }
+
+  const body = bodyFrom(lines, close + 1, errors);
   return { fields, body, errors };
 }

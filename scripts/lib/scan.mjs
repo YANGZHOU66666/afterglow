@@ -95,15 +95,22 @@ const isHidden = (name) => name.startsWith('_') || name.startsWith('.');
  */
 
 /**
- * 读一个文字文件，错误信息前面加上文件位置。
+ * 读一个文字文件，错误信息前面加上文件名（parseTextFile 的错误自带「第 N 行：」）。
  * @param {string} file
  * @param {string} label
  * @param {import('./text-file.mjs').TextKind} kind
  * @param {string[]} errors
  */
 async function readText(file, label, kind, errors) {
-  const parsed = parseTextFile(await readFile(file, 'utf8'), kind);
-  for (const e of parsed.errors) errors.push(`${label}：${e}`);
+  let source;
+  try {
+    source = await readFile(file, 'utf8');
+  } catch (error) {
+    errors.push(`${label}：读不出来（${/** @type {NodeJS.ErrnoException} */ (error).code ?? '未知原因'}），请检查这个文件`);
+    return { fields: {}, body: '', errors: [] };
+  }
+  const parsed = parseTextFile(source, kind);
+  for (const e of parsed.errors) errors.push(`${label} ${e}`);
   return parsed;
 }
 
