@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+// @ts-check
+/**
+ * npm run release：一键发布 = 同步 + 构建检查 + 提交 + 推送。
+ * 推送到 GitHub 后，GitHub Actions 会自动构建并更新网站。
+ *
+ *   npm run release                      完整流程
+ *   npm run release -- --no-push         只同步、检查、提交，不推送
+ *   npm run release -- --allow-delete    这次确实要删掉大量照片（同 npm run sync）
+ *   npm run release -- --originals <目录>
+ *
+ * 只提交同步生成的文件（src/assets/photos/ 和 src/content/gallery.json），不碰其他改动。
+ * 同步、构建或检查有任何问题，就停下，不提交也不推送。
+ */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { BASE_PATH, SITE_URL } from '../site.config.mjs';
+import { GALLERY_FILE, PHOTO_ASSET_DIR } from '../src/lib/content-model.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CONTENT_PATHS = [PHOTO_ASSET_DIR, GALLERY_FILE];
+const RELEASE_BRANCH = 'main';
+
+const { values: args } = parseArgs({
+  options: {
+    'no-push': { type: 'boolean', default: false },
+    originals: { type: 'string' },
+    force: { type: 'boolean', default: false },
+    'allow-delete': { type: 'boolean', default: false },
+    help: { type: 'boolean', short: 'h', default: false },
+  },
+});
+
+/** @param {string[]} gitArgs */
+function git(...gitArgs) {
+  const r = spawnSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8' });
+  return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
+}
+
+/** @param {string} message */
+function stop(message) {
+  console.error(`\n✗ ${message}`);
+  process.exit(1);
+}
+
+/** 根据这次改动的文件，写一句提交说明。 @param {string} nameStatus */
+function describeChanges(nameStatus) {
+  const count = { A: 0, D: 0, M: 0 };
+  let text = false;
+  for (const line of nameStatus.split('\n').filter(Boolean)) {
+    const [status, ...rest] = line.split('\t');
+    const file = rest.at(-1) ?? '';
+    if (file === GALLERY_FILE) text = true;
+    else if (file.startsWith(`${PHOTO_ASSET_DIR}/`)) {
+      const kind = /** @type {'A' | 'D' | 'M'} */ (status[0] === 'R' ? 'M' : status[0]);
+      if (kind in count) count[kind] += 1;
+    }
+  }
+  const parts = [
+    count.A && `新增 ${count.A} 张`,
+    count.M && `更新 ${count.M} 张`,
+    count.D && `删除 ${count.D} 张`,
+  ].filter(Boolean);
+  if (parts.length) return `内容更新：${parts.join('、')}照片`;
+  return text ? '内容更新：文字和排序' : '内容更新';
+}
+
+function main() {
+  if (args.help) {
+    console.log('用法：npm run release [-- --no-push] [--allow-delete] [--originals <目录>]');
+    return;
+  }
+
+  // 1. 发布前检查：在仓库里、在 main 分支上
+  const top = git('rev-parse', '--show-toplevel');
+  if (!top.ok || path.resolve(top.out) !== ROOT) stop(`${ROOT} 不是 git 仓库的根目录`);
+  const branch = git('branch', '--show-current').out;
+  if (branch !== RELEASE_BRANCH) stop(`发布要在 ${RELEASE_BRANCH} 分支上进行，现在是「${branch || '没有分支'}」`);
+
+  // 2. 同步 + 构建 + 检查
+  const syncArgs = ['scripts/sync.mjs'];
+  if (args.originals) syncArgs.push('--originals', args.originals);
+  if (args.force) syncArgs.push('--force');
+  if (args['allow-delete']) syncArgs.push('--allow-delete');
+  const synced = spawnSync('node', syncArgs, { cwd: ROOT, stdio: 'inherit' });
+  if (synced.status !== 0) stop('同步或检查没通过，这次不发布。按上面的提示改好后再运行 npm run release');
+
+  // 3. 提交（只提交同步生成的文件）
+  console.log('\n── 提交 ──');
+  if (!git('add', '-A', '--', ...CONTENT_PATHS).ok) stop('git add 失败');
+  const staged = git('diff', '--cached', '--name-status', '--', ...CONTENT_PATHS).out;
+  if (staged) {
+    const message = describeChanges(staged);
+    const committed = git('commit', '-m', message, '--', ...CONTENT_PATHS);
+    if (!committed.ok) stop(`提交失败：${committed.err || committed.out}`);
+    console.log(`✓ 已提交：${message}`);
+  } else {
+    console.log('网站内容和上次发布时一样，没有新的提交');
+  }
+
+  // 4. 推送
+  console.log('\n── 推送 ──');
+  if (args['no-push']) {
+    console.log('按 --no-push 的要求，没有推送');
+    return;
+  }
+  const remotes = git('remote').out.split('\n').filter(Boolean);
+  if (remotes.length === 0) {
+    console.log('还没有设置远程仓库（GitHub），已经提交到本机，跳过推送');
+    return;
+  }
+  const upstream = git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}');
+  if (upstream.ok) {
+    const ahead = Number(git('rev-list', '--count', '@{u}..HEAD').out || '0');
+    if (ahead === 0) {
+      console.log('GitHub 上已经是最新的，不用推送');
+      return;
+    }
+  }
+  const remote = remotes.includes('origin') ? 'origin' : remotes[0];
+  const pushed = upstream.ok
+    ? spawnSync('git', ['push'], { cwd: ROOT, stdio: 'inherit' })
+    : spawnSync('git', ['push', '-u', remote, RELEASE_BRANCH], { cwd: ROOT, stdio: 'inherit' });
+  if (pushed.status !== 0) stop('推送失败。内容已经提交在本机，网络恢复后再运行一次 npm run release 即可');
+  console.log(`\n✓ 已推送。GitHub 会在几分钟内自动更新网站：${SITE_URL}${BASE_PATH}/`);
+}
+
+main();
