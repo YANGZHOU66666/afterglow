@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,6 +68,9 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
       path.join(originals, 'test-series', '01-a.jpg'),
       await sharp({ create: { width: 300, height: 200, channels: 3, background: '#a05030' } }).jpeg().toBuffer(),
     );
+    // 正文里的注释（问题 13）：不能出现在网站上，连网页源代码里都不能有
+    await writeFile(path.join(originals, '_site.md'), '---\n标题: 测试站\n---\n<!--\n这是写给自己看的注释甲\n-->\n首页介绍正文。<!-- 注释乙 -->\n');
+    await writeFile(path.join(originals, 'test-series', '01-a.md'), '---\n标题: 照片甲\n---\n照片说明正文。\n\n<!-- 注释丙 -->\n');
   });
 
   after(async () => {
@@ -90,6 +93,15 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     assert.match(r.output, /按 --no-push 的要求，没有推送/);
     assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '2', '本机多了一个提交');
     assert.equal(git(remote, 'rev-parse', 'main'), remoteBefore, '远程仓库没有收到任何东西');
+  });
+
+  it('问题 13：正文里的 <!-- --> 注释不会出现在构建出来的网页里', async () => {
+    const html = await readFile(path.join(repo, 'dist', 'index.html'), 'utf8');
+    assert.match(html, /首页介绍正文。/);
+    assert.match(html, /照片说明正文。/);
+    for (const secret of ['注释甲', '注释乙', '注释丙', '<!--']) assert.ok(!html.includes(secret), `网页里出现了「${secret}」`);
+    const json = await readFile(path.join(repo, 'src', 'content', 'gallery.json'), 'utf8');
+    for (const secret of ['注释甲', '注释乙', '注释丙']) assert.ok(!json.includes(secret), `数据里出现了「${secret}」`);
   });
 
   it('正确写法 npm run release -- --no-push 也不推送', () => {
