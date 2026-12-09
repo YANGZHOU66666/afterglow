@@ -207,6 +207,13 @@ describe('同步里的 HEIC', () => {
       await rm(path.join(originals, 'iphone', '03-new.heic'));
       const back = await syncGallery({ root, originalsDir: originals, settings: SETTINGS });
       assert.deepEqual(back.changes.updated, ['iphone/02-from-iphone.heic']);
+
+      // 问题 14：没有 sips 时加 --force，没改过的 HEIC 不能说成「改过了」
+      const forced = await syncGallery({ root, originalsDir: originals, settings: SETTINGS, heicConverter: null, force: true });
+      const w = forced.warnings.find((x) => x.includes('02-from-iphone.heic'));
+      assert.ok(w, forced.warnings.join('\n'));
+      assert.doesNotMatch(w, /改过了/);
+      assert.match(w, /这次要重新生成（用了 --force，或者图片参数改了），但这台电脑上没有 sips.*网站上先保留现有版本/);
     }
   });
 

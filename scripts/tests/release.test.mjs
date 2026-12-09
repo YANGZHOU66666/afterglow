@@ -104,6 +104,21 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     for (const secret of ['注释甲', '注释乙', '注释丙']) assert.ok(!json.includes(secret), `数据里出现了「${secret}」`);
   });
 
+  it('问题 14：没有远程仓库时，分清「已经提交到本机」和「这次没有新的提交」', async () => {
+    git(repo, 'remote', 'remove', 'origin');
+    const nothing = npmRun(['release']);
+    assert.equal(nothing.status, 0, nothing.output);
+    assert.match(nothing.output, /还没有设置远程仓库（GitHub），这次也没有新的提交，跳过推送/);
+    await writeFile(
+      path.join(originals, 'test-series', '02-b.jpg'),
+      await sharp({ create: { width: 300, height: 200, channels: 3, background: '#3050a0' } }).jpeg().toBuffer(),
+    );
+    const committed = npmRun(['release']);
+    assert.equal(committed.status, 0, committed.output);
+    assert.match(committed.output, /还没有设置远程仓库（GitHub），这次的改动已经提交到本机，跳过推送/);
+    git(repo, 'remote', 'add', 'origin', remote);
+  });
+
   it('正确写法 npm run release -- --no-push 也不推送', () => {
     const remoteBefore = git(remote, 'rev-parse', 'main');
     const r = npmRun(['release', '--', '--no-push']);

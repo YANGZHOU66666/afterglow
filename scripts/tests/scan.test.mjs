@@ -72,3 +72,17 @@ describe('问题 10：不支持的格式要提示，不能悄悄跳过', () => {
     assert.deepEqual(series[0].photos.map((p) => p.filename), ['01.jpg']);
   });
 });
+
+describe('问题 14：文件夹名的建议不能和已有的重复', () => {
+  it('「Tokyo!」建议的「tokyo」已经有了：改建议「tokyo-2」；两个文件夹的建议也不重复', async () => {
+    await put('tokyo/01.jpg');
+    await put('Tokyo!/01.jpg');
+    await put('Kyoto 2025/01.jpg');
+    await put('kyoto_2025/01.jpg');
+    const { errors } = await scanOriginals(originals);
+    const joined = errors.join('\n');
+    assert.match(joined, /文件夹「Tokyo!」.*比如改成「tokyo-2」（「tokyo」已经有了）/);
+    assert.match(joined, /文件夹「Kyoto 2025」.*比如改成「kyoto-2025」/);
+    assert.match(joined, /文件夹「kyoto_2025」.*比如改成「kyoto-2025-2」（「kyoto-2025」已经有了）/);
+  });
+});

@@ -211,10 +211,24 @@ describe('npm run sync 的同步规则', () => {
     await del('big');
     const blocked = await sync();
     assert.match(blocked.errors[0], /会从网站上删掉 5 张照片.*这样再运行一次：npm run sync -- --allow-delete/);
+    assert.match(blocked.errors[0], /要删掉的是：整个「big」系列（5 张）。/, '问题 14：列出要删的照片');
     assert.equal((await gallery()).series.length, 2, '被拦下时什么都没删');
     const allowed = await sync({ allowMassDelete: true });
     assert.deepEqual(allowed.errors, []);
     assert.equal((await gallery()).series.length, 1);
+  });
+
+  it('问题 14：只删了照片，不报「文字有改动」', async () => {
+    await put('new-york/02-extra.jpg', await jpeg('#405060'));
+    await put('new-york/00-first.jpg', await jpeg('#506070'));
+    const added = await sync();
+    assert.deepEqual(added.changes.added.sort(), ['new-york/00-first.jpg', 'new-york/02-extra.jpg']);
+    assert.equal(added.changes.textChanged, false, '加在最前面、默认封面跟着变，也不算文字改动');
+    await del('new-york/02-extra.jpg');
+    await del('new-york/00-first.jpg');
+    const r = await sync();
+    assert.deepEqual(r.changes.removed.sort(), ['new-york/00-first.jpg', 'new-york/02-extra.jpg']);
+    assert.equal(r.changes.textChanged, false);
   });
 
   it('问题 9：网站原来只有几张照片，同步完一张不剩时也要求确认', async () => {

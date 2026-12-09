@@ -173,11 +173,17 @@ export async function scanOriginals(originalsDir) {
   const series = [];
   const folders = top.filter((e) => e.isDirectory() && !isHidden(e.name)).map((e) => e.name);
 
+  // 建议的新名字不能和已有的文件夹（或者给别的文件夹的建议）重复
+  const taken = new Set(folders.filter((f) => SLUG_RE.test(f)));
   for (const folder of folders.sort(collator.compare)) {
     if (!SLUG_RE.test(folder)) {
-      const hint = suggestSlug(folder);
+      const base = suggestSlug(folder);
+      let hint = base;
+      for (let n = 2; hint && taken.has(hint); n++) hint = `${base}-${n}`;
+      if (hint) taken.add(hint);
+      const why = hint && hint !== base ? `（「${base}」已经有了）` : '';
       errors.push(
-        `文件夹「${folder}」的名字会成为网址，只能用英文小写字母、数字和连字符${hint ? `，比如改成「${hint}」` : '，比如「kyoto-2025」'}`,
+        `文件夹「${folder}」的名字会成为网址，只能用英文小写字母、数字和连字符${hint ? `，比如改成「${hint}」${why}` : '，比如「kyoto-2025」'}`,
       );
       continue;
     }

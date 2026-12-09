@@ -118,6 +118,7 @@ async function main() {
   console.log('\n── 提交 ──');
   if (!git('add', '-A', '--', ...CONTENT_PATHS).ok) stop('git add 失败');
   const staged = git('diff', '--cached', '--name-status', '--', ...CONTENT_PATHS).out;
+  const committedNow = Boolean(staged);
   if (staged) {
     const message = describeChanges(staged, model);
     const committed = git('commit', '-m', message, '--', ...CONTENT_PATHS);
@@ -135,7 +136,11 @@ async function main() {
   }
   const remotes = git('remote').out.split('\n').filter(Boolean);
   if (remotes.length === 0) {
-    console.log('还没有设置远程仓库（GitHub），已经提交到本机，跳过推送');
+    console.log(
+      committedNow
+        ? '还没有设置远程仓库（GitHub），这次的改动已经提交到本机，跳过推送'
+        : '还没有设置远程仓库（GitHub），这次也没有新的提交，跳过推送',
+    );
     return;
   }
   const upstream = git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}');

@@ -21,6 +21,7 @@ import {
   readGallery,
 } from '../../src/lib/content-model.mjs';
 import { extractExif } from './exif.mjs';
+import { textChangedBetween } from './gallery-diff.mjs';
 import { findHeicConverter, isHeic } from './heic.mjs';
 import { PROBLEMS, PhotoProblem, explainPhotoError } from './photo-errors.mjs';
 import { renderMaster, settingsKey } from './pipeline.mjs';
@@ -94,25 +95,26 @@ async function removeEmptyDirs(dir) {
 }
 
 /**
- * 文字部分的快照：站点文字、系列标题/封面/介绍/照片顺序、每张照片的文字字段。
- * @param {import('../../src/lib/content-model.mjs').Gallery} g
+ * 删除保险的提示里列出要删的照片：整个系列都没了就说系列，否则列文件；太多时只列前面几项。
+ * @param {string[]} removed  要删的照片（source，例如 big/11.jpg）
+ * @param {{ id: string }[]} currentSeries 这次扫描到的系列
  */
-function textSnapshot(g) {
-  /** @type {Map<string, string>} */
-  const snap = new Map([['site', JSON.stringify(g.site)]]);
-  for (const s of g.series) {
-    snap.set(`series:${s.id}`, JSON.stringify([s.title, s.cover, s.body, s.photos.map((p) => p.id)]));
-    for (const p of s.photos) {
-      snap.set(`photo:${p.source}`, JSON.stringify([p.title, p.alt, p.featured, p.body, p.exif]));
-    }
+export function describeRemoved(removed, currentSeries) {
+  const still = new Set(currentSeries.map((s) => s.id));
+  /** @type {Map<string, string[]>} */
+  const bySeries = new Map();
+  for (const src of removed) {
+    const series = src.split('/')[0];
+    bySeries.set(series, [...(bySeries.get(series) ?? []), src]);
   }
-  return snap;
-}
-
-/** 两次之间，同时存在的条目里有没有文字改动。 @param {Map<string, string>} a @param {Map<string, string>} b */
-function textChangedBetween(a, b) {
-  for (const [k, v] of b) if (a.has(k) && a.get(k) !== v) return true;
-  return false;
+  /** @type {string[]} */
+  const items = [];
+  for (const [series, list] of bySeries) {
+    if (still.has(series)) items.push(...list);
+    else items.push(`整个「${series}」系列（${list.length} 张）`);
+  }
+  const MAX = 8;
+  return items.length > MAX ? `${items.slice(0, MAX).join('、')}……等 ${removed.length} 张` : items.join('、');
 }
 
 /**
@@ -173,6 +175,7 @@ async function syncOnce(
       (emptiesSite
         ? `这次同步完，网站上一张照片都不剩了（原来有 ${prevBySource.size} 张）。`
         : `这次会从网站上删掉 ${removed.length} 张照片（原来共 ${prevBySource.size} 张）。`) +
+        `要删掉的是：${describeRemoved(removed, scan.series)}。` +
         `请先确认原图目录 ${originalsDir} 是对的（外接硬盘插好了吗？改了系列文件夹的名字也会这样）。` +
         `确实要删的话，这样再运行一次：npm run ${command} -- --allow-delete`,
     );
@@ -231,7 +234,11 @@ async function syncOnce(
             recordHash = old.sourceHash;
             recordSettings = old.settings;
             report.changes.unchanged += 1;
-            report.warnings.push(`${photo.source}：改过了，但${why}，网站上先保留旧版本`);
+            report.warnings.push(
+              old.sourceHash !== info.hash
+                ? `${photo.source}：改过了，但${why}，网站上先保留旧版本`
+                : `${photo.source}：这次要重新生成（用了 --force，或者图片参数改了），但${why}，网站上先保留现有版本`,
+            );
           } else {
             report.warnings.push(`${photo.source}：${why}，已跳过。请在 Mac 上同步，或先导出成 JPEG`);
             continue;
@@ -307,7 +314,9 @@ async function syncOnce(
     await writeAtomic(galleryPath, json);
     report.changes.written = true;
   }
-  report.changes.textChanged = previous ? textChangedBetween(textSnapshot(previous), textSnapshot(gallery)) : false;
+  report.changes.textChanged = previous
+    ? textChangedBetween(previous, gallery, new Set(report.changes.updated))
+    : false;
 
   await writeAtomic(cachePath, `${JSON.stringify(nextCache, null, 2)}\n`);
   report.totals = {
