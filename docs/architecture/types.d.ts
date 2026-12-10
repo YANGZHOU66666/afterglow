@@ -56,8 +56,8 @@ export interface LocaleInfo {
   ogLocale: string;
   /** 网址前缀："" 或 "en" */
   pathPrefix: string;
-  /** 语言按钮上显示这种语言时写什么，例如 "中文"、"EN"（按钮的样子由设计定） */
-  switchLabel: string;
+  /** 语言按钮「中 / EN」上这种语言写什么："中"、"EN"（决定 16，DESIGN 3.16） */
+  shortLabel: string;
 }
 export declare const LOCALES: Readonly<Record<Locale, LocaleInfo>>;
 export declare const DEFAULT_LOCALE: 'zh';
@@ -88,7 +88,10 @@ export interface UiStrings {
   dateUnknown: string;
   /** "2025 年 8 月" / "Aug 2025"：日期的显示由这里决定，dates.js 只负责校验和拆分 */
   formatDate(date: { year: number; month?: number; day?: number }): string;
-  /** 语言按钮读屏用的说明：在中文页上是「切换到英文」，英文页上是 "Switch to Chinese" */
+  /**
+   * 语言按钮后面那段视觉隐藏的读屏说明，用这一页的语言，连前面的标点一起写：
+   * 中文页「，切换到英文」，英文页 ", switch to Chinese"。读屏读出「中 EN，切换到英文」。
+   */
   switchToOther: string;
   notFoundTitle: string;
   notFoundMessage: string;
@@ -478,7 +481,7 @@ export interface PageMeta {
   /** 每种语言的同一页（含自己），给 hreflang 和站点地图用 */
   alternates: { locale: Locale; hreflang: string; href: string }[];
   /** 语言按钮：去另一种语言的同一页。只生成中文时没有 */
-  langSwitch?: { href: string; hreflang: string; label: string; ariaLabel: string };
+  langSwitch?: LangSwitchView;
   /**
    * 这一页叫什么，「返回」写「返回<名字>」时用（丁）。和页面同一种语言。
    * 精选第 N 页叫「首页」，全部照片第 N 页叫「全部照片」（DESIGN 第 9 节第 7 条）。
@@ -491,11 +494,43 @@ export interface PageMeta {
   back?: { href: string; label: string };
 }
 
+/**
+ * 语言按钮（决定 16，DESIGN 3.16）：写「中 / EN」，两种语言都写，当前语言亮；整个是一个普通链接。
+ * 不用 aria-label：看得见的字在最前面，后面跟一段视觉隐藏的说明，语音控制说「点 EN」也能点到。
+ */
+export interface LangSwitchView {
+  /** 去另一种语言的同一页（404：去另一种语言的首页，有脚本时原地换块，6.4） */
+  href: string;
+  /** 目标语言，例如 "en" */
+  hreflang: string;
+  /** 按 LOCALES 的顺序每种语言一项："中"（lang="zh-CN"）、"EN"（lang="en"）；这一页的语言 current 为 true */
+  items: { label: string; lang: string; current: boolean }[];
+  /** UiStrings.switchToOther：「，切换到英文」/ ", switch to Chinese" */
+  srText: string;
+}
+
+/** 文字槽里的一个词：叠在同一格里撑宽用，看不见、读屏也不读（aria-hidden），带自己的 lang */
+export interface SlotWord {
+  text: string;
+  lang: string;
+}
+
 /** 顶栏、目录抽屉、页脚：每页都一样，只有「正在看」不同。 */
 export interface ChromeView {
   siteTitle: string;
   homeHref: string;
   ui: UiStrings;
+  /**
+   * 文字槽（决定 13，DESIGN 3.1、3.2）：按钮里叠放所有语言的词，格子按最宽的词定宽，
+   * 所以切换语言、打开前后按钮都一样宽，两条杠和 ✕ 不挪位置。当前显示的词取 ui.contents / ui.close。
+   * 网站只开中文时只有中文的词。
+   */
+  slots: {
+    /** 「目录」按钮：目录、关闭、Contents、Close */
+    menu: SlotWord[];
+    /** 抽屉里的「关闭」：关闭、Close */
+    close: SlotWord[];
+  };
   drawer: {
     /** 前 drawerSeries 个系列；thumb 是缩略图（alt 为空，名字就在旁边） */
     series: { id: SeriesId; title: TextView; href: string; count: number; thumb: PictureView; current: boolean }[];
@@ -511,6 +546,8 @@ export interface ChromeView {
 /** 等高行里的一格：页面渲染格子、大图脚本读格子上的 data- 属性，都从这里来。 */
 export interface PhotoCellView extends PictureView {
   id: PhotoId;
+  /** 切换语言时认「同一块」用（6.5）：keyOf.photo(id)，例如 "p:01-sf-golden-gate-pink-dusk" */
+  key: string;
   /** 单张大图的网址（同一种语言）：没有脚本时直接打开它 */
   href: string;
   title?: TextView;
@@ -542,6 +579,8 @@ export interface HomeView extends PageMeta {
 
 export interface SeriesCardView {
   id: SeriesId;
+  /** keyOf.series(id)，例如 "s:bay-area-dusk"（6.5） */
+  key: string;
   title: TextView;
   href: string;
   count: number;
@@ -569,7 +608,8 @@ export interface PhotoView extends PageMeta {
 
 export interface AllPhotosView extends PageMeta {
   kind: 'all-photos';
-  years: { label: string; total: number; continued: boolean; cells: PhotoCellView[] }[];
+  /** key：keyOf.year(…)，例如 "y:2025"（6.5） */
+  years: { key: string; label: string; total: number; continued: boolean; cells: PhotoCellView[] }[];
   pager: PagerView;
 }
 
@@ -585,8 +625,9 @@ export interface AboutView extends PageMeta {
 }
 
 /**
- * 404：GitHub Pages 只有一个 404.html，所以每种语言一块都在这一页上，浏览器里按网址只显示一块。
- * 每块都有自己的顶栏、目录、页脚（和其他页面一样，只是没有当前项）。具体怎么排等设计第 7 版。
+ * 404：GitHub Pages 只有一个 404.html，所以每种语言一块都在这一页上，有脚本时按网址只显示一块。
+ * 每块都有自己的顶栏、目录、页脚（和其他页面一样，只是没有当前项）。
+ * 没有脚本时两块都显示：中文块完整，英文块只显示它的页头，顶栏、目录、页脚用 CSS 藏起来（DESIGN 3.14）。
  * 页面里所有地址都是 /photos/ 开头的绝对路径（第 6.4 节）。
  */
 export interface NotFoundView {
@@ -602,8 +643,8 @@ export interface NotFoundView {
     home: { href: string; label: string };
     /** 「也可以打开「目录」找找。」 */
     hint: string;
-    /** 语言按钮：去另一种语言的首页 */
-    langSwitch?: { href: string; hreflang: string; label: string; ariaLabel: string };
+    /** 语言按钮：没有脚本时去另一种语言的首页；有脚本时原地换成另一块（data-nf-swap，6.4、6.5） */
+    langSwitch?: LangSwitchView;
     chrome: ChromeView;
     /** 这一块里元素 id 的后缀，避免两块重名：中文 ""，英文 "-en"（目录是 #menu、#menu-en） */
     idSuffix: string;
@@ -632,6 +673,25 @@ export interface Views {
   notFound(site: Site): NotFoundView;
   allPages(site: Site): PageEntry[];
 }
+
+/**
+ * 切换语言时认「同一块」用的 key（src/views/keys.js，ARCHITECTURE.md 6.5）。
+ * 只从和语言无关的东西算出来，两种语言的同一页 key 一样；组件把它写在 data-key 上。
+ * 固定的块名（首屏、页头、精选、翻页、页脚……）完整的表实现时对照第 8 版原型认块的列表定。
+ */
+export type BlockName =
+  | 'hero' | 'head' | 'lede' | 'featured' | 'series' | 'by-date' | 'pager'
+  | 'about' | 'contact' | 'foot';
+export declare const keyOf: {
+  /** "p:<照片 id>" */
+  photo(id: PhotoId): string;
+  /** "s:<系列 id>" */
+  series(id: SeriesId): string;
+  /** "y:2025"；日期不明的那一组是 "y:unknown" */
+  year(year: number | 'unknown'): string;
+  /** 固定的块："head"；块里的第 n 项（从 1 数）："about:3"、"contact:2" */
+  block(name: BlockName, n?: number): string;
+};
 
 // ─────────────────────────────────────────────────────────────
 // 9. 流水线各步（scripts/lib）：sync = 读 → 校验 → 处理 → 发布，前一步有 error 就停
@@ -714,3 +774,27 @@ export declare function installRows(
   justify: typeof justifyRows,
   win: Window,
 ): (container: Element) => void;
+
+/**
+ * 切换语言（ARCHITECTURE.md 6.5）：离开时 lang-switch.js（打包）写这条记录，
+ * 到达时内联的 CarryRuntime（<head> 一段、<body> 最后一段）在第一次显示前用它恢复，用完就删。
+ * 存在 sessionStorage 里，由 client/lib/page-memory.js 读写。
+ */
+export interface CarryRecord {
+  /** 要去的网址的路径部分；和新页面的 location.pathname 对得上才用 */
+  to: string;
+  /** 写下的时间（毫秒）；超过 15 秒不用 */
+  at: number;
+  /** 用键盘按的语言按钮：新页面把焦点放到语言按钮上 */
+  keyboard: boolean;
+  /** 在最顶上：新页面也在最顶上，下面三项没有 */
+  atTop: boolean;
+  /** 屏幕上最上面那一块的 data-key */
+  key?: string;
+  /** 它所在大块的 data-key：新页面上找不到 key 时对齐这一块 */
+  blockKey?: string;
+  /** 那一块的上边离屏幕顶端多远（px） */
+  offset?: number;
+  /** 各个行为登记的状态，例如 { hero: { index: 2, paused: false }, series: { scrollLeft: 340 } }（M4） */
+  states: Record<string, unknown>;
+}
