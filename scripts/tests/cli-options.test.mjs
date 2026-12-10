@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
-import { envWithoutSwallowedFlags, readOptions } from '../lib/cli-options.mjs';
+import { envWithoutSwallowedFlags, formatCommand, readOptions, shellQuote } from '../lib/cli-options.mjs';
 
 /** @type {Record<string, import('../lib/cli-options.mjs').Option>} */
 const RELEASE = {
@@ -98,6 +98,24 @@ describe('用真的 npm 验证上面的假设', () => {
       assert.deepEqual(run([]), { values: {}, notes: [] });
     } finally {
       await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('formatCommand：删除保险提示里的命令（问题 16）', () => {
+  it('带上这次的其他参数，--allow-delete 放在最后，--help 不带', () => {
+    assert.equal(formatCommand('release', { 'no-push': true, 'allow-delete': true }, RELEASE), 'npm run release -- --no-push --allow-delete');
+    assert.equal(
+      formatCommand('release', { originals: '/Volumes/硬盘/原图', force: true, 'no-push': true, help: true, 'allow-delete': true }, RELEASE),
+      'npm run release -- --no-push --originals "/Volumes/硬盘/原图" --force --allow-delete',
+    );
+    assert.equal(formatCommand('release', { 'allow-delete': true }, RELEASE), 'npm run release -- --allow-delete');
+  });
+
+  it('加了引号的路径交给 shell 后原样还原（空格、中文、引号、$、反斜杠）', () => {
+    for (const value of ['/a/b', '/某个 空文件夹', '/x/"引号"/$HOME/`echo`/a\\b', "/it's"]) {
+      const out = spawnSync('/bin/sh', ['-c', `printf %s ${shellQuote(value)}`], { encoding: 'utf8' });
+      assert.equal(out.stdout, value);
     }
   });
 });

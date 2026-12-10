@@ -17,7 +17,7 @@ import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTO_PIPELINE } from '../site.config.mjs';
-import { envWithoutSwallowedFlags, readOptions } from './lib/cli-options.mjs';
+import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.mjs';
 import { explainLoadFailure, preflight } from './lib/preflight.mjs';
 // 用到依赖（sharp、astro……）的模块在 main() 里检查过依赖之后再加载，见 lib/preflight.mjs
 
@@ -131,7 +131,14 @@ async function main() {
     settings: PHOTO_PIPELINE,
     force: Boolean(args.force),
     allowMassDelete: Boolean(args['allow-delete']),
-    command: COMMAND,
+    // 被 release 调用时，release 把它自己的完整命令（带着 --no-push 等）传过来
+    allowDeleteCommand:
+      process.env.AFTERGLOW_ALLOW_DELETE_COMMAND ??
+      formatCommand(
+        'sync',
+        { ...args, originals: /** @type {string | undefined} */ (args.originals) ?? process.env.AFTERGLOW_ORIGINALS, 'allow-delete': true },
+        OPTIONS,
+      ),
     log: (line) => console.log(line),
   });
 

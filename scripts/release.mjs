@@ -19,7 +19,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_PATH, SITE_URL } from '../site.config.mjs';
-import { envWithoutSwallowedFlags, readOptions } from './lib/cli-options.mjs';
+import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.mjs';
 import { explainLoadFailure, preflight } from './lib/preflight.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -110,7 +110,17 @@ async function main() {
     cwd: ROOT,
     stdio: 'inherit',
     // 参数已经明确传给 sync；npm 吞参数留下的环境变量不再往下传
-    env: { ...envWithoutSwallowedFlags(), AFTERGLOW_COMMAND: 'release' },
+    env: {
+      ...envWithoutSwallowedFlags(),
+      AFTERGLOW_COMMAND: 'release',
+      // 删除保险拦下时提示的命令：这次的参数原样带上（--no-push 绝不能丢），再加 --allow-delete。
+      // 原图目录来自环境变量时也写进命令里，照着复制运行一定是同一个目录
+      AFTERGLOW_ALLOW_DELETE_COMMAND: formatCommand(
+        'release',
+        { ...args, originals: /** @type {string | undefined} */ (args.originals) ?? process.env.AFTERGLOW_ORIGINALS, 'allow-delete': true },
+        OPTIONS,
+      ),
+    },
   });
   if (synced.status !== 0) stop('同步或检查没通过，这次不发布。按上面的提示改好后再运行 npm run release');
 

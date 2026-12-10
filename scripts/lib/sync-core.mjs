@@ -51,7 +51,9 @@ const MASS_DELETE_MIN = 5;
  * @property {import('./heic.mjs').HeicConverter | null} [heicConverter]
  *   HEIC 转换。不传就自动找 sips；传 null 表示不转换（HEIC 照片跳过并提示）
  * @property {(line: string) => void} [log]
- * @property {'sync' | 'release'} [command]  用户运行的命令，用在提示里
+ * @property {string} [allowDeleteCommand]
+ *   删除保险拦下时，提示用户「确实要删就这样再运行一次」的完整命令。
+ *   要带上这次的其他参数（--no-push、--originals……），见 cli-options.mjs 的 formatCommand
  */
 
 /**
@@ -142,7 +144,7 @@ export async function syncGallery(options) {
  * @returns {Promise<SyncReport>}
  */
 async function syncOnce(
-  { root, originalsDir, settings, force = false, allowMassDelete = false, heicConverter, log = () => {}, command = 'sync' },
+  { root, originalsDir, settings, force = false, allowMassDelete = false, heicConverter, log = () => {}, allowDeleteCommand = 'npm run sync -- --allow-delete' },
   heicTmpDir,
 ) {
   const assetDir = path.join(root, PHOTO_ASSET_DIR);
@@ -177,7 +179,7 @@ async function syncOnce(
         : `这次会从网站上删掉 ${removed.length} 张照片（原来共 ${prevBySource.size} 张）。`) +
         `要删掉的是：${describeRemoved(removed, scan.series)}。` +
         `请先确认原图目录 ${originalsDir} 是对的（外接硬盘插好了吗？改了系列文件夹的名字也会这样）。` +
-        `确实要删的话，这样再运行一次：npm run ${command} -- --allow-delete`,
+        `确实要删的话，这样再运行一次：${allowDeleteCommand}`,
     );
     return report;
   }

@@ -84,6 +84,34 @@ export function readOptions(command, options, { argv = process.argv.slice(2), en
   return { values, notes };
 }
 
+/**
+ * 给命令行里的一个值加上引号（需要时）。路径里有空格、中文、引号都能原样复制运行。
+ * @param {string} value
+ */
+export function shellQuote(value) {
+  return /^[\w@%+=:,./-]+$/.test(value) ? value : `"${value.replace(/(["\\$`])/g, '\\$1')}"`;
+}
+
+/**
+ * 把参数拼回一条可以直接复制运行的命令（参数写在 -- 后面），--allow-delete 放在最后。
+ * 删除保险的提示用它：用户照着运行，除了放行删除，别的都和这次一样（例如 --no-push 不会丢）。
+ * @param {string} command 'sync' 或 'release'
+ * @param {Record<string, string | boolean | undefined>} values
+ * @param {Record<string, Option>} options
+ */
+export function formatCommand(command, values, options) {
+  /** @type {string[]} */
+  const parts = [];
+  for (const [name, option] of Object.entries(options)) {
+    if (name === 'help' || name === 'allow-delete') continue;
+    const value = values[name];
+    if (option.type === 'boolean' && value === true) parts.push(`--${name}`);
+    if (option.type === 'string' && typeof value === 'string') parts.push(`--${name}`, shellQuote(value));
+  }
+  if (values['allow-delete'] === true) parts.push('--allow-delete');
+  return parts.length ? `npm run ${command} -- ${parts.join(' ')}` : `npm run ${command}`;
+}
+
 /** sync 和 release 的参数被 npm 吞掉后可能留下的环境变量。 */
 const SWALLOWED = ['push', 'allow_delete', 'force', 'build', 'originals', 'help'].map((k) => `npm_config_${k}`);
 

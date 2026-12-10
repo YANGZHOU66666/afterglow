@@ -77,10 +77,13 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     if (tmp) await rm(tmp, { recursive: true, force: true });
   });
 
-  it('删除保险的提示里有完整命令 npm run release -- --allow-delete', () => {
+  it('删除保险的提示里有完整命令，并且带着这次的 --no-push 和原图目录（问题 5、16）', () => {
     const r = npmRun(['release', '--no-push']);
     assert.equal(r.status, 1, r.output);
-    assert.match(r.output, /这样再运行一次：npm run release -- --allow-delete/);
+    assert.ok(
+      r.output.includes(`这样再运行一次：npm run release -- --no-push --originals ${originals} --allow-delete`),
+      r.output,
+    );
     assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '1', '被拦下时没有提交');
   });
 
@@ -126,5 +129,60 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     assert.doesNotMatch(r.output, /下次请写成/);
     assert.match(r.output, /按 --no-push 的要求，没有推送/);
     assert.equal(git(remote, 'rev-parse', 'main'), remoteBefore);
+  });
+  /** 从输出里取出「这样再运行一次：」后面的命令 @param {string} output */
+  const suggested = (output) => {
+    const m = output.match(/这样再运行一次：(npm run .+)$/m);
+    assert.ok(m, output);
+    return m[1].trim();
+  };
+  /** 像用户一样把命令复制到终端运行（交给 sh 解析引号） @param {string} command */
+  const runInShell = (command) => {
+    const out = spawnSync('/bin/sh', ['-c', command], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, npm_config_cache: path.join(tmp, 'npm-cache'), npm_config_update_notifier: 'false' },
+    });
+    return { status: out.status, output: `${out.stdout}${out.stderr}` };
+  };
+
+  it('问题 16：照着删除保险的提示复制运行 release：放行删除，但仍然不推送', async () => {
+    await rm(path.join(originals, 'test-series'), { recursive: true });
+    await mkdir(path.join(originals, 'other'), { recursive: true });
+    const before = Number(git(repo, 'rev-list', '--count', 'HEAD'));
+    const remoteBefore = git(remote, 'rev-parse', 'main');
+    const blocked = npmRun(['release', '--', '--no-push']);
+    assert.equal(blocked.status, 1, blocked.output);
+    const command = suggested(blocked.output);
+    assert.match(command, /^npm run release -- --no-push --originals .* --allow-delete$/);
+
+    const r = runInShell(command);
+    assert.equal(r.status, 0, r.output);
+    assert.match(r.output, /按 --no-push 的要求，没有推送/);
+    assert.equal(Number(git(repo, 'rev-list', '--count', 'HEAD')), before + 1, '本机提交了');
+    assert.equal(git(remote, 'rev-parse', 'main'), remoteBefore, '远程仓库没有收到任何东西');
+  });
+
+  it('问题 16：sync 用 --originals 指定目录（路径带空格）时，提示的命令带着同一个目录', async () => {
+    // 先恢复一张照片，再指向一个空文件夹
+    await writeFile(
+      path.join(originals, 'other', '01.jpg'),
+      await sharp({ create: { width: 300, height: 200, channels: 3, background: '#208060' } }).jpeg().toBuffer(),
+    );
+    assert.equal(npmRun(['sync', '--', '--allow-delete', '--no-build']).status, 0);
+    const empty = path.join(tmp, '空的 原图目录');
+    await mkdir(empty, { recursive: true });
+    const blocked = spawnSync('npm', ['run', 'sync', '--', '--originals', empty, '--no-build'], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, AFTERGLOW_ORIGINALS: '', npm_config_cache: path.join(tmp, 'npm-cache'), npm_config_update_notifier: 'false' },
+    });
+    const output = `${blocked.stdout}${blocked.stderr}`;
+    assert.equal(blocked.status, 1, output);
+    const command = suggested(output);
+    assert.equal(command, `npm run sync -- --originals "${empty}" --no-build --allow-delete`);
+    const r = runInShell(command);
+    assert.equal(r.status, 0, r.output);
+    assert.ok(r.output.includes(`原图目录：${empty}`), '用的是同一个目录');
   });
 });
