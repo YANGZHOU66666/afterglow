@@ -164,8 +164,8 @@ export interface AfterglowConfig {
     date?: string;
     /** 照片在几个系列里时，大图里「来自 X」写哪个；不写就是排在最前面的那个系列 */
     mainSeries?: SeriesId;
-    /** 手写的拍摄参数，优先于照片里的（决定 2） */
-    exif?: Partial<Exif>;
+    /** 手写的拍摄参数，优先于照片里的（决定 2）。拍摄时间用上面的 date 写，这里不重复 */
+    exif?: Partial<Omit<Exif, 'takenAt'>>;
   }>;
   about?: {
     text?: ConfigText;
@@ -382,7 +382,8 @@ export interface Routes {
   /** 跨站链接原样返回（"/"、"/blog/"），不加任何前缀 */
   external(url: string): string;
 }
-export declare function createRoutes(basePath: string, locale: Locale): Routes;
+/** core 不能 import 语言表，所以语言的网址前缀（LOCALES[locale].pathPrefix）由调用方传入。 */
+export declare function createRoutes(basePath: string, locale: Locale, pathPrefix: string): Routes;
 
 /** routes 用到的顶层网址段：["p", "page", "all", "series", "about"]。加一种页面时在这里加，架构测试检查每个网址的第一段都在里面。 */
 export declare const TOP_SEGMENTS: readonly string[];
@@ -395,8 +396,8 @@ export declare const ASSET_DIRS: readonly string[];
 export declare const RESERVED_SERIES_IDS: readonly string[];
 /** 页面网址 → Astro 的 [...path] 参数（去掉 /photos 和首尾的斜杠；首页是 undefined）。 */
 export declare function toPathParam(basePath: string, href: string): string | undefined;
-/** 浏览器里用：从网址认出语言（看有没有 /en/ 前缀）。 */
-export declare function localeOfPath(basePath: string, pathname: string): Locale;
+/** 浏览器里用：从网址认出语言（看有没有 /en/ 前缀）。prefixes 是语言 → 网址前缀（PATH_PREFIXES），由调用方传入。 */
+export declare function localeOfPath(basePath: string, pathname: string, prefixes: Record<Locale, string>): Locale;
 
 // ─────────────────────────────────────────────────────────────
 // 8. 视图（src/views）：Catalog + 语言 → 每种页面要的数据。纯函数，可以单独测。

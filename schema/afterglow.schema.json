@@ -1,5 +1,5 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
     "$schema": {
@@ -34,6 +34,7 @@
                 },
                 "en": {
                   "title": "英文",
+                  "description": "还没写的话可以先不写，英文页上会先显示中文",
                   "type": "string"
                 }
               },
@@ -42,7 +43,8 @@
               ],
               "additionalProperties": false
             }
-          ]
+          ],
+          "description": "只有中文时直接写 \"…\"；有英文时写成 { \"zh\": \"中文\", \"en\": \"English\" }"
         },
         "languages": {
           "default": [
@@ -50,7 +52,7 @@
             "en"
           ],
           "title": "网站语言",
-          "description": "[\"zh\", \"en\"] 是中英双语；英文还没准备好时可以先写 [\"zh\"]",
+          "description": "[\"zh\", \"en\"] 是中英双语；英文还没准备好时可以先写 [\"zh\"]，就不生成英文页",
           "minItems": 1,
           "type": "array",
           "items": {
@@ -76,6 +78,7 @@
                 },
                 "en": {
                   "title": "英文",
+                  "description": "还没写的话可以先不写，英文页上会先显示中文",
                   "type": "string"
                 }
               },
@@ -84,10 +87,12 @@
               ],
               "additionalProperties": false
             }
-          ]
+          ],
+          "description": "只有中文时直接写 \"…\"；有英文时写成 { \"zh\": \"中文\", \"en\": \"English\" }"
         },
         "intro": {
           "title": "首页介绍",
+          "description": "首页大标题下面的一段",
           "anyOf": [
             {
               "anyOf": [
@@ -121,6 +126,7 @@
                 },
                 "en": {
                   "title": "英文",
+                  "description": "还没写的话可以先不写，英文页上会先显示中文",
                   "anyOf": [
                     {
                       "type": "string"
@@ -151,7 +157,7 @@
         "heroCount": {
           "default": 6,
           "title": "首图轮播张数",
-          "description": "首页最上面轮播放几张，默认 6",
+          "description": "首页最上面的轮播放几张，1–12，默认 6",
           "type": "integer",
           "minimum": 1,
           "maximum": 12
@@ -159,7 +165,7 @@
         "featuredPerPage": {
           "default": 24,
           "title": "精选每页几张",
-          "description": "首页精选每页放几张，默认 24；最后一页不到三分之一时并入前一页",
+          "description": "首页精选每页放几张，6–200，默认 24。最后一页不到三分之一时并入前一页",
           "type": "integer",
           "minimum": 6,
           "maximum": 200
@@ -167,7 +173,7 @@
         "allPhotosPerPage": {
           "default": 24,
           "title": "全部照片每页几张",
-          "description": "默认 24",
+          "description": "6–200，默认 24",
           "type": "integer",
           "minimum": 6,
           "maximum": 200
@@ -175,14 +181,15 @@
         "drawerSeries": {
           "default": 8,
           "title": "目录里列几个系列",
-          "description": "目录里列出前几个系列，默认 8；更多的在「全部系列」页",
+          "description": "目录里列出前几个系列，1–50，默认 8；更多的在「全部系列」页",
           "type": "integer",
           "minimum": 1,
           "maximum": 50
         }
       },
       "additionalProperties": false,
-      "title": "显示设置"
+      "title": "显示设置",
+      "description": "每页放几张、目录列几个系列。都可以不写，用默认值"
     },
     "home": {
       "title": "首页",
@@ -191,7 +198,7 @@
       "properties": {
         "hero": {
           "title": "首图轮播",
-          "description": "每张代表一个系列；不写 photo 就用系列封面；不写整项就从首页系列里各取封面",
+          "description": "每张代表一个系列；不写 photo 就用系列封面；整项不写就从首页系列里各取封面",
           "type": "array",
           "items": {
             "type": "object",
@@ -218,6 +225,7 @@
         "featured": {
           "default": [],
           "title": "精选",
+          "description": "首页精选的照片，按这个顺序",
           "type": "array",
           "items": {
             "type": "string",
@@ -250,7 +258,7 @@
             "type": "string",
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
             "title": "系列 id",
-            "description": "用在网址里：英文小写字母、数字和连字符，比如 bay-area-dusk"
+            "description": "用在网址里，两种语言共用：英文小写字母、数字和连字符，比如 bay-area-dusk"
           },
           "title": {
             "anyOf": [
@@ -266,6 +274,7 @@
                   },
                   "en": {
                     "title": "英文",
+                    "description": "还没写的话可以先不写，英文页上会先显示中文",
                     "type": "string"
                   }
                 },
@@ -275,7 +284,8 @@
                 "additionalProperties": false
               }
             ],
-            "title": "系列名称"
+            "title": "系列名称",
+            "description": "只有中文时直接写 \"…\"；有英文时写成 { \"zh\": \"中文\", \"en\": \"English\" }"
           },
           "intro": {
             "title": "系列介绍",
@@ -312,6 +322,7 @@
                   },
                   "en": {
                     "title": "英文",
+                    "description": "还没写的话可以先不写，英文页上会先显示中文",
                     "anyOf": [
                       {
                         "type": "string"
@@ -330,7 +341,8 @@
                 ],
                 "additionalProperties": false
               }
-            ]
+            ],
+            "description": "只有中文时直接写 \"…\"；要分段写成 [\"第一段\", \"第二段\"]；有英文时写成 { \"zh\": \"中文\", \"en\": \"English\" }"
           },
           "cover": {
             "title": "封面",
@@ -348,7 +360,7 @@
               "description": "照片的文件名，可以带也可以不带扩展名，比如 01-sf-golden-gate-pink-dusk"
             },
             "title": "照片",
-            "description": "按这里的顺序排列"
+            "description": "这个系列里的照片，按这个顺序排列"
           }
         },
         "required": [
@@ -358,11 +370,13 @@
         ],
         "additionalProperties": false
       },
-      "title": "系列"
+      "title": "系列",
+      "description": "全站的系列，这个顺序就是目录和全部系列页的顺序"
     },
     "photos": {
       "default": {},
       "title": "照片的文字",
+      "description": "键是照片的文件名。没写到的照片就没有标题、说明",
       "type": "object",
       "propertyNames": {
         "type": "string"
@@ -385,6 +399,7 @@
                   },
                   "en": {
                     "title": "英文",
+                    "description": "还没写的话可以先不写，英文页上会先显示中文",
                     "type": "string"
                   }
                 },
@@ -393,10 +408,12 @@
                 ],
                 "additionalProperties": false
               }
-            ]
+            ],
+            "description": "只有中文时直接写 \"…\"；有英文时写成 { \"zh\": \"中文\", \"en\": \"English\" }"
           },
           "caption": {
             "title": "说明",
+            "description": "大图下面的一两句话，可以分段",
             "anyOf": [
               {
                 "anyOf": [
@@ -430,6 +447,7 @@
                   },
                   "en": {
                     "title": "英文",
+                    "description": "还没写的话可以先不写，英文页上会先显示中文",
                     "anyOf": [
                       {
                         "type": "string"
@@ -452,7 +470,7 @@
           },
           "alt": {
             "title": "图片描述",
-            "description": "给读屏软件用",
+            "description": "给读屏软件用：用一句话说清照片里有什么。不写的话，会用标题，或者「系列名 第 N 张」",
             "anyOf": [
               {
                 "type": "string"
@@ -466,6 +484,7 @@
                   },
                   "en": {
                     "title": "英文",
+                    "description": "还没写的话可以先不写，英文页上会先显示中文",
                     "type": "string"
                   }
                 },
@@ -479,13 +498,58 @@
           "date": {
             "type": "string",
             "title": "拍摄时间",
-            "description": "2025、2025-08、2025-08-12 或 2025-08-12 18:30"
+            "description": "写成 2025、2025-08、2025-08-12 或 2025-08-12 18:30。不写就用照片里记的拍摄时间"
           },
           "mainSeries": {
             "title": "主系列",
-            "description": "照片在几个系列里时，「来自 X」写哪个；不写就是排在最前面的那个",
+            "description": "照片在几个系列里时，大图里「来自 X」写哪个；不写就是排在最前面的那个",
             "type": "string",
             "minLength": 1
+          },
+          "exif": {
+            "type": "object",
+            "properties": {
+              "camera": {
+                "title": "相机",
+                "description": "比如 Sony A7C",
+                "type": "string",
+                "minLength": 1
+              },
+              "lens": {
+                "title": "镜头",
+                "description": "比如 FE 35mm F1.8",
+                "type": "string",
+                "minLength": 1
+              },
+              "focalLength": {
+                "title": "焦距",
+                "description": "毫米，写数字，比如 35",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "aperture": {
+                "title": "光圈",
+                "description": "f 后面的数字，比如 1.8",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "shutter": {
+                "title": "快门",
+                "description": "写成 \"1/250\"，长曝光写秒数 \"2\"",
+                "type": "string",
+                "pattern": "^(?:1\\/\\d+|\\d+(?:\\.\\d+)?)$"
+              },
+              "iso": {
+                "title": "ISO",
+                "description": "写数字，比如 400",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "additionalProperties": false,
+            "title": "拍摄参数",
+            "description": "手写的拍摄参数，会替换照片里记的。只写要改的那几项"
           }
         },
         "additionalProperties": false
@@ -530,6 +594,7 @@
                 },
                 "en": {
                   "title": "英文",
+                  "description": "还没写的话可以先不写，英文页上会先显示中文",
                   "anyOf": [
                     {
                       "type": "string"
@@ -548,7 +613,8 @@
               ],
               "additionalProperties": false
             }
-          ]
+          ],
+          "description": "只有中文时直接写 \"…\"；要分段写成 [\"第一段\", \"第二段\"]；有英文时写成 { \"zh\": \"中文\", \"en\": \"English\" }"
         },
         "contacts": {
           "default": [],
@@ -571,6 +637,7 @@
                       },
                       "en": {
                         "title": "英文",
+                        "description": "还没写的话可以先不写，英文页上会先显示中文",
                         "type": "string"
                       }
                     },
@@ -580,12 +647,14 @@
                     "additionalProperties": false
                   }
                 ],
-                "title": "名称"
+                "title": "名称",
+                "description": "链接上显示的文字"
               },
               "url": {
                 "type": "string",
-                "minLength": 1,
-                "title": "链接"
+                "pattern": "^(?:https?:\\/\\/|mailto:|\\/)\\S*$",
+                "title": "链接",
+                "description": "网址写完整，比如 https://www.instagram.com/your-name/；邮箱写成 mailto:you@example.com；本站的另外两个站写 / 或 /blog/"
               }
             },
             "required": [
@@ -601,7 +670,7 @@
     "links": {
       "default": [],
       "title": "其他网站",
-      "description": "上线了的站才写进来",
+      "description": "另外两个站：上线了才写进来，目录和页脚就会出现入口",
       "type": "array",
       "items": {
         "type": "object",
@@ -620,6 +689,7 @@
                   },
                   "en": {
                     "title": "英文",
+                    "description": "还没写的话可以先不写，英文页上会先显示中文",
                     "type": "string"
                   }
                 },
@@ -629,12 +699,14 @@
                 "additionalProperties": false
               }
             ],
-            "title": "名称"
+            "title": "名称",
+            "description": "链接上显示的文字"
           },
           "url": {
             "type": "string",
-            "minLength": 1,
-            "title": "链接"
+            "pattern": "^(?:https?:\\/\\/|mailto:|\\/)\\S*$",
+            "title": "链接",
+            "description": "网址写完整，比如 https://www.instagram.com/your-name/；邮箱写成 mailto:you@example.com；本站的另外两个站写 / 或 /blog/"
           }
         },
         "required": [
@@ -651,5 +723,5 @@
   ],
   "additionalProperties": false,
   "title": "Afterglow 配置文件",
-  "description": "originals/afterglow.json 的格式（设计稿 v2，由 zod schema 生成）"
+  "description": "originals/afterglow.json 的格式。由 npm run schema 生成，不要手改。"
 }

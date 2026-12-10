@@ -1,0 +1,153 @@
+// @ts-check
+/** 读配置、找配置文件、「$schema」找不找得到、问题的格式 */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readConfig, parseConfig, findConfigFile, checkSchemaPointer } from '../lib/config/read-config.js';
+import { formatProblems } from '../lib/problems.js';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const EXAMPLE = readFileSync(path.join(ROOT, 'schema', 'afterglow.example.json'), 'utf8');
+const TMP = mkdtempSync(path.join(tmpdir(), 'afterglow-config-'));
+after(() => rmSync(TMP, { recursive: true, force: true }));
+
+describe('readConfig', () => {
+  it('找不到文件：说清楚怎么开始', async () => {
+    const r = await readConfig(path.join(TMP, 'nope.json'));
+    assert.equal(r.value, undefined);
+    assert.equal(r.problems[0].code, 'config.unreadable');
+    assert.match(r.problems[0].message, /找不到配置文件 .*nope\.json。第一次用的话，把网站仓库里的 schema\/afterglow\.example\.json 复制成 afterglow\.json/);
+  });
+
+  it('开头有 BOM 的文件照常读', async () => {
+    const file = path.join(TMP, 'bom.json');
+    writeFileSync(file, `﻿${EXAMPLE}`);
+    const r = await readConfig(file);
+    assert.deepEqual(r.problems, []);
+    assert.equal(r.value?.positionOf(['settings', 'featuredPerPage'])?.line, 20);
+  });
+
+  it('报错用的文件名', async () => {
+    const file = path.join(TMP, 'bad.json');
+    writeFileSync(file, '{"version": 1,}');
+    const r = await readConfig(file, { displayName: 'originals/afterglow.json' });
+    assert.deepEqual(r.problems[0].where, { file: 'originals/afterglow.json', line: 1, column: 14 });
+    assert.equal((await readConfig(file)).problems[0].where?.file, 'bad.json');
+  });
+
+  it('不是对象', () => {
+    assert.deepEqual(parseConfig('[1]', 'a.json').problems.map((p) => p.message), ['配置文件应该是{ … }，现在写的是 [1]']);
+  });
+
+  it('positionOf：缺了的字段指向它所在的对象', () => {
+    const r = parseConfig(EXAMPLE, 'a.json');
+    assert.equal(r.value?.positionOf(['series', 1, 'nothing'])?.line, 68);
+  });
+});
+
+describe('findConfigFile', () => {
+  it('--config > AFTERGLOW_CONFIG > 原图目录 > 往上找 originals/', () => {
+    const env = { AFTERGLOW_CONFIG: '/x/env.json', AFTERGLOW_ORIGINALS: '/y' };
+    assert.deepEqual(findConfigFile({ root: TMP, config: '/a/b.json', env }), { file: '/a/b.json' });
+    assert.deepEqual(findConfigFile({ root: TMP, env }), { file: '/x/env.json' });
+    assert.deepEqual(findConfigFile({ root: TMP, env: { AFTERGLOW_ORIGINALS: '/y' } }), { file: '/y/afterglow.json' });
+    assert.deepEqual(findConfigFile({ root: TMP, originals: '/z', env: {} }), { file: '/z/afterglow.json' });
+
+    const ws = path.join(TMP, 'workspace');
+    mkdirSync(path.join(ws, 'originals'), { recursive: true });
+    mkdirSync(path.join(ws, 'photos'), { recursive: true });
+    writeFileSync(path.join(ws, 'originals', 'afterglow.json'), '{}');
+    assert.deepEqual(findConfigFile({ root: path.join(ws, 'photos'), env: {} }), { file: path.join(ws, 'originals', 'afterglow.json') });
+  });
+
+  it('哪里都找不到', () => {
+    const r = findConfigFile({ root: '/', env: {} });
+    assert.ok('error' in r && /用 --config <文件> 或环境变量 AFTERGLOW_CONFIG 指定/.test(r.error));
+  });
+});
+
+describe('checkSchemaPointer', () => {
+  const ws = path.join(TMP, 'ptr');
+  const schemaFile = path.join(ws, 'photos', 'schema', 'afterglow.schema.json');
+  mkdirSync(path.dirname(schemaFile), { recursive: true });
+  mkdirSync(path.join(ws, 'originals'), { recursive: true });
+  writeFileSync(schemaFile, '{}');
+  const configFile = path.join(ws, 'originals', 'afterglow.json');
+  const load = (/** @type {string} */ pointer) => {
+    const r = parseConfig(EXAMPLE.replace('"./afterglow.schema.json"', pointer), 'afterglow.json');
+    return /** @type {NonNullable<typeof r.value>} */ (r.value);
+  };
+
+  it('找得到、没写、写的网址：不提醒', () => {
+    assert.deepEqual(checkSchemaPointer(configFile, load('"../photos/schema/afterglow.schema.json"'), schemaFile), []);
+    assert.deepEqual(checkSchemaPointer(configFile, load('"https://example.com/s.json"'), schemaFile), []);
+  });
+
+  it('找不到：提醒照现在的文件夹该怎么写', () => {
+    const p = checkSchemaPointer(configFile, load('"./afterglow.schema.json"'), schemaFile);
+    assert.deepEqual(p, [{
+      level: 'warning',
+      code: 'config.schema-pointer',
+      message: '「$schema」写的 ./afterglow.schema.json 找不到，编辑器里不会有提示。照现在的文件夹，应该写 "../photos/schema/afterglow.schema.json"',
+      where: { file: 'afterglow.json', line: 2 },
+    }]);
+  });
+});
+
+describe('formatProblems', () => {
+  it('先列要改的，再列提醒；按行排好；提醒太多只列前几条', () => {
+    const lines = formatProblems(
+      [
+        { level: 'warning', code: 'w', message: '提醒甲', where: { file: 'a.json', line: 9 } },
+        { level: 'error', code: 'e', message: '错误乙', where: { file: 'a.json', line: 30 } },
+        { level: 'error', code: 'e', message: '错误甲', where: { file: 'a.json', line: 3, column: 5 } },
+        { level: 'warning', code: 'w', message: '提醒乙' },
+        { level: 'warning', code: 'w', message: '提醒丙', where: { file: 'a.json', line: 1 } },
+      ],
+      { maxWarnings: 2, moreHint: '运行 npm run config:check 看全部' },
+    );
+    assert.deepEqual(lines, [
+      '✗ 有 2 处要改，改好之前网站保持原样：',
+      '  ✗ a.json 第 3 行第 5 列：错误甲',
+      '  ✗ a.json 第 30 行：错误乙',
+      '',
+      '! 提醒 3 处（不影响发布）：',
+      '  ! a.json 第 1 行：提醒丙',
+      '  ! a.json 第 9 行：提醒甲',
+      '  ……还有 1 处（运行 npm run config:check 看全部）',
+    ]);
+    assert.deepEqual(formatProblems([]), []);
+  });
+});
+
+describe('npm run config:check（端到端）', () => {
+  const run = (/** @type {string[]} */ args) =>
+    spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'config-check.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, AFTERGLOW_CONFIG: '', AFTERGLOW_ORIGINALS: '' } });
+
+  it('示例配置能通过（原来检查 _模板 的测试换成这个，10.3 节）', () => {
+    const r = run(['--config', path.join(ROOT, 'schema', 'afterglow.example.json')]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /配置文件：schema\/afterglow\.example\.json/);
+    assert.match(r.stdout, /✓ 写法和字段都没有问题：4 个系列/);
+  });
+
+  it('有错时退出码 1，列出每一处', () => {
+    const file = path.join(TMP, 'e2e.json');
+    writeFileSync(file, EXAMPLE.replace('"heroCount": 6', '"heroCount": 0').replace('"en": "Lavender City"', '"eng": "Lavender City"'));
+    const r = run(['--config', file]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /✗ 有 2 处要改/);
+    assert.match(r.stdout, /e2e\.json 第 19 行：「heroCount」（首图轮播张数）要在 1 到 12 之间，现在写的是 0/);
+    assert.match(r.stdout, /e2e\.json 第 125 行：不认识「eng」，是不是想写「en」？/);
+  });
+
+  it('参数写错', () => {
+    const r = run(['--nope']);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /不认识的参数「--nope」/);
+  });
+});

@@ -116,8 +116,8 @@ export function formatCommand(command, values, options) {
   return parts.length ? `npm run ${command} -- ${parts.join(' ')}` : `npm run ${command}`;
 }
 
-/** sync 和 release 的参数被 npm 吞掉后可能留下的环境变量。 */
-const SWALLOWED = ['push', 'allow_delete', 'force', 'build', 'originals', 'help'].map((k) => `npm_config_${k}`);
+/** sync、release、config:check 的参数被 npm 吞掉后可能留下的环境变量。 */
+const SWALLOWED = ['push', 'allow_delete', 'force', 'build', 'originals', 'config', 'help'].map((k) => `npm_config_${k}`);
 
 /**
  * 去掉 npm 吞参数留下的环境变量，再交给子进程（release 调用的 sync、sync 调用的 npx astro build）。

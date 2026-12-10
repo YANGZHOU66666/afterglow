@@ -10,10 +10,10 @@
 > - 定稿原型 `design/m1/v6/`；`docs/DESIGN.md`（设计变量、组件、界面文字总表，第 9 节组长的决定）
 > - main 上的 M0 代码（4a6b619）
 >
-> 附件，都在 `docs/architecture/`：
-> - `types.d.ts`：类型和接口，只有声明，`tsc --strict` 0 错误
-> - `afterglow.schema.json`：配置文件的 JSON Schema 草稿，由实验里的 zod schema 生成
-> - `afterglow.example.json`：用 17 张样张写的中英双语示例配置，zod 和 ajv 各验证了一遍
+> 附件：
+> - `docs/architecture/types.d.ts`：类型和接口，只有声明，`tsc --strict` 0 错误
+> - `schema/afterglow.example.json`：用 17 张样张写的中英双语示例配置（地基第 2 步从 `docs/architecture/` 搬到这里）
+> - `schema/afterglow.schema.json`：配置文件的 JSON Schema，由 `npm run schema` 从 zod schema 生成（地基第 2 步起不再手放草稿）
 >
 > 这是设计，不是实现：现有脚本的行为没有改，也没有写页面代码。
 
@@ -220,7 +220,7 @@ flowchart LR
 | `dates.js` | 拍摄时间的校验、规范化、拆出年月日 | `parsePhotoDate` | 无 | 配置字段名、显示成什么样 | 单元测试：闰年、月底、不存在的日期（沿用 M0 问题 18 的用例） |
 | `paginate.js` | 分页规则 | `pageSizes`、`mergeShortTail`、`paginateByYear` | 无 | 照片、页面 | 单元测试 + 性质测试：总数不变、顺序不变、除最后一页外每页正好 N 张、最后一页 ≥ N/3、一年不被切出一小截 |
 | `justify.js` | 等高行的换行（动态规划，算法参考原型 v6） | `justifyRows` | 无。**不能有 import，顶层只有 `export function`**：构建时剥掉 `export` 内联进页面（8.3） | DOM、屏幕 | 单元测试：每行高度在 0.7–1.45 倍之间、顺序不变、全景照片、只有 1 张 |
-| `routes.js` | 所有网址，含语言前缀；网站占用的顶层网址段和静态文件夹 | `createRoutes(basePath, locale)`、`toPathParam`、`localeOfPath`、`TOP_SEGMENTS`、`ASSET_DIRS` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应、第一段都在 `TOP_SEGMENTS` 里 |
+| `routes.js` | 所有网址，含语言前缀；网站占用的顶层网址段和静态文件夹 | `createRoutes(basePath, locale, pathPrefix)`、`toPathParam`、`localeOfPath`、`TOP_SEGMENTS`、`ASSET_DIRS` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应、第一段都在 `TOP_SEGMENTS` 里 |
 
 ### 2.2 L1 数据契约和语言 `src/model/`、`src/i18n/`
 
@@ -411,7 +411,7 @@ flowchart LR
 
 ### 4.2 字段
 
-完整的例子见 `docs/architecture/afterglow.example.json`，说明见附录 A。「默认」一栏写「—」的是必填项。
+完整的例子见 `schema/afterglow.example.json`，说明见附录 A。「默认」一栏写「—」的是必填项。
 
 表里「文字」都可以写两种语言：只有中文时直接写 `"…"`；有英文时写成 `{ "zh": "…", "en": "…" }`。「几段」表示还可以写成 `["第一段", "第二段"]`。
 
@@ -934,7 +934,7 @@ const { view, chrome } = Astro.props;
 - 英文页和中文页的不同（行高、换行、长单词），照 DESIGN 2.9 用 `html[lang="en"]` 写在同一份样式里，数值也来自 `tokens.css`。不用 `:lang(en)`：那样会连中文页上带 `lang="en"` 的字（语言按钮的「EN」、文字槽里的「Contents」）也一起改掉。
 - 组件的样式写在组件里（Astro 会自动限定作用范围），只用 `var(--…)`。
 - 脚本要知道断点时（例如宽度 ≤720px 时等高行不接手），不在 JS 里写 `720`，而是读 CSS 变量。例如 `tokens.css` 在 `@media (max-width: 720px)` 里设 `--rows-js: 0`，脚本读这个值。断点只写在 CSS 里。
-- 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `:lang(en)` 切换。
+- 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `html[lang="en"]` 切换（理由同上）。
 
 ---
 
@@ -1452,7 +1452,7 @@ const { view, chrome } = Astro.props;
 }
 ```
 
-17 张样张的完整版本见 `docs/architecture/afterglow.example.json`。里面的英文是工程起草的，请你审改；以后新加照片的英文由你自己写。
+17 张样张的完整版本见网站仓库里的 `schema/afterglow.example.json`。里面的英文是工程起草的，请你审改；以后新加照片的英文由你自己写。
 
 ### 每一块是什么
 
