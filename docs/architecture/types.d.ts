@@ -161,7 +161,7 @@ export interface AfterglowConfig {
     date?: string;
     /** 照片在几个系列里时，大图里「来自 X」写哪个；不写就是排在最前面的那个系列 */
     mainSeries?: SeriesId;
-    /** 手写的拍摄参数，优先于照片里的（待定问题 2） */
+    /** 手写的拍摄参数，优先于照片里的（决定 2） */
     exif?: Partial<Exif>;
   }>;
   about?: {
@@ -372,7 +372,7 @@ export interface Routes {
   featuredPage(n: number): string;
   allSeries(): string;
   series(id: SeriesId): string;
-  /** 单张大图（待定问题 1） */
+  /** 单张大图：/photos/p/<id>/（决定 1） */
   photo(id: PhotoId): string;
   allPhotos(page?: number): string;
   about(): string;
@@ -429,13 +429,12 @@ export declare function createSite(
 
 /**
  * 照片的「所在列表」：「来自 X」、单张大图页的上一张和下一张、图片描述第三档都按它来（src/views/cells.js）。
- * 有主系列就是主系列；不在任何系列里（只在精选里）就是精选；
- * 待定问题 6 如果选了「没整理的照片只出现在全部照片里」，那些照片是全部照片。
+ * 有主系列就是主系列；不在任何系列里（只在精选里）就是精选。
+ * 两样都不在的照片不发布（决定 6），所以不会有第三种。
  */
 export type PhotoContext =
   | { kind: 'series'; series: SeriesId }
-  | { kind: 'featured' }
-  | { kind: 'all-photos' };
+  | { kind: 'featured' };
 export declare function photoContext(site: Site, id: PhotoId): PhotoContext;
 
 /**
