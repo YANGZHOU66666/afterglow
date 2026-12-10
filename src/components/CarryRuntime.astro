@@ -1,0 +1,26 @@
+---
+/**
+ * 切换语言到达时的内联脚本（ARCHITECTURE.md 6.5、7.2）。每页两处，都由 Document 放：
+ * - part="head"：src/client/carry-runtime.js 剥掉 export 内联进 <head>，调用 carryHead；
+ * - part="end"：<body> 最后，一行调用 + 空元素 #ag-end（插入的 <link rel="expect"> 等它读到再第一次显示）。
+ * 为什么内联：打包的行为脚本要等整页读完才运行，可能赶不上第一次显示。
+ */
+import source from '../client/carry-runtime.js?raw';
+import { CARRY_KEY } from '../client/lib/page-memory.js';
+import { inlineScript } from '../core/inline-script.js';
+
+interface Props {
+  part: 'head' | 'end';
+}
+const { part } = Astro.props;
+const END_ID = 'ag-end';
+const head = inlineScript(source, `carryHead(window,${JSON.stringify({ key: CARRY_KEY, end: END_ID })});`);
+---
+{part === 'head' ? (
+  <script is:inline set:html={head} />
+) : (
+  <>
+    <script is:inline>self.__agArrive&&__agArrive()</script>
+    <div id={END_ID} hidden></div>
+  </>
+)}

@@ -552,6 +552,8 @@ export interface ChromeView {
     allSeries?: { href: string; total: number };
     allPhotosHref: string;
     aboutHref: string;
+    /** 当前是全部照片、关于或全部系列时：目录里那一行加 aria-current，不写「正在看」（DESIGN 3.2） */
+    currentPage?: 'all-photos' | 'about' | 'all-series';
     links: { label: TextView; href: string }[];
   };
   /** year：页脚的「© 年份」，构建时的年份 */
@@ -635,8 +637,10 @@ export interface AllSeriesView extends PageMeta {
 
 export interface AboutView extends PageMeta {
   kind: 'about';
-  text?: ParagraphsView;
-  contacts: { label: TextView; href: string }[];
+  /** keys：每一段的 key（"about:1"…），两种语言段数可以不同 */
+  text?: ParagraphsView & { keys: string[] };
+  /** key："contact:1"… */
+  contacts: { label: TextView; href: string; key: string }[];
 }
 
 /**
@@ -693,11 +697,13 @@ export interface Views {
 /**
  * 切换语言时认「同一块」用的 key（src/views/keys.js，ARCHITECTURE.md 6.5）。
  * 只从和语言无关的东西算出来，两种语言的同一页 key 一样；组件把它写在 data-key 上。
- * 固定的块名（首屏、页头、精选、翻页、页脚……）完整的表实现时对照第 8 版原型认块的列表定。
+ * 固定的块名（首屏、页头、精选、翻页、页脚……）对照第 8 版原型认块的列表定（BLOCK_NAMES）。
+ * 组件不能引用视图，固定的块名由组件直接写；tests/views/keys.test.mjs 检查组件写的都在这张表里。
  */
+export declare const BLOCK_NAMES: readonly BlockName[];
 export type BlockName =
   | 'hero' | 'head' | 'lede' | 'featured' | 'series' | 'by-date' | 'pager'
-  | 'about' | 'contact' | 'foot';
+  | 'about' | 'contact' | 'back' | 'foot';
 export declare const keyOf: {
   /** "p:<照片 id>" */
   photo(id: PhotoId): string;

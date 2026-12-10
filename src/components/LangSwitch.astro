@@ -1,0 +1,32 @@
+---
+/**
+ * 语言按钮「中 / EN」（ARCHITECTURE.md 6.4、6.5，DESIGN 3.16）：一个普通链接，去另一种语言的同一页；当前语言亮。
+ * 「中」「EN」各带自己的 lang，斜线读屏不读，后面一段视觉隐藏的说明用这一页的语言。不用 aria-label。
+ * 404 上原地换块（inPlace）：写 data-nf-swap，归 404 的内联脚本；别的页面写 data-lang-switch，归 lang-switch.js。
+ */
+import type { LangSwitchView } from '../views/meta.js';
+
+interface Props {
+  view: LangSwitchView;
+  inPlace?: boolean;
+}
+const { view, inPlace = false } = Astro.props;
+---
+<a class="lang" href={view.href} hreflang={view.hreflang} data-lang-switch={inPlace ? undefined : true} data-nf-swap={inPlace ? true : undefined}>{
+  view.items.map((item, i) => (
+    <>
+      {i > 0 && <span class="sl" aria-hidden="true">/</span>}
+      <span lang={item.lang} class:list={[{ on: item.current }]}>{item.label}</span>
+    </>
+  ))
+}<span class="vh">{view.srText}</span></a>
+<script>
+  import '../client/lang-switch.js';
+</script>
+
+<style>
+  .lang { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: var(--hit); height: var(--hit); padding: 0 8px; font-size: var(--fs-small); letter-spacing: .06em; color: var(--sub); white-space: nowrap; }
+  .lang .on { color: var(--ink); }
+  .lang .sl { opacity: .6; }
+  .lang:hover { color: var(--sub-on); }
+</style>

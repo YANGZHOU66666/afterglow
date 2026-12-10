@@ -1,0 +1,72 @@
+---
+/**
+ * 404（ARCHITECTURE.md 6.4，DESIGN 3.14）：每种语言一块，各带 lang，各有自己的顶栏、目录、页脚（和其他页面一样，只是没有当前项）。
+ * 一个 <main> 里放每种语言的页头：「404」小字（占「返回」的位置）、标题、说明、「回到首页」、「也可以打开「目录」找找」。
+ * - 有脚本时只显示一块（NotFoundRuntime：按网址定，语言按钮原地换块）；
+ * - 没有脚本时两块都显示：中文块完整在上；英文块只显示它的页头，接在中文页头下面，中间一条分隔线，
+ *   它的顶栏、目录、页脚藏起来（两套顶栏叠在一起会像页面坏了）。
+ * 英文块的 id 加后缀 -en（目录是 #menu-en）。页面里所有地址都由 routes 生成，是 /photos/ 开头的绝对路径。
+ */
+import TopBar from './TopBar.astro';
+import Drawer from './Drawer.astro';
+import Footer from './Footer.astro';
+import PageHead from './PageHead.astro';
+import type { NotFoundView } from '../views/pages.js';
+
+interface Props {
+  view: NotFoundView;
+}
+const { view } = Astro.props;
+---
+<div class="nf-page">
+  {view.variants.map((v, i) => (
+    <div class:list={['part', { extra: i > 0 }]} lang={v.htmlLang} data-nf-block>
+      <TopBar chrome={v.chrome} langSwitch={v.langSwitch} idSuffix={v.idSuffix} inPlace />
+      <Drawer chrome={v.chrome} idSuffix={v.idSuffix} />
+    </div>
+  ))}
+  <main>
+    {view.variants.map((v, i) => (
+      <PageHead
+        class={i > 0 ? 'nf-head extra' : 'nf-head'}
+        title={{ text: v.heading }}
+        intro={{ paragraphs: [v.message] }}
+        ui={v.chrome.ui}
+        lang={v.htmlLang}
+        bare
+        data-nf-block
+        data-nf-title={v.documentTitle}
+      >
+        <p slot="top" class="nf-code">404</p>
+        <p class="nf-act"><a class="go-in" href={v.home.href}>{v.home.label}</a></p>
+        <p class="nf-or">{v.hint}</p>
+      </PageHead>
+    ))}
+  </main>
+  {view.variants.map((v, i) => (
+    <div class:list={['part', { extra: i > 0 }]} lang={v.htmlLang} data-nf-block>
+      <Footer chrome={v.chrome} />
+    </div>
+  ))}
+</div>
+
+<style>
+  /* 内容很少：整页至少一屏高，页脚贴在最底下 */
+  .nf-page { min-height: 100svh; display: flex; flex-direction: column; }
+  .nf-page > main { flex: 1 0 auto; }
+  /* 包住顶栏、目录、页脚的那一层不占位置：顶栏照常吸在顶上 */
+  .part { display: contents; }
+
+  /* 「404」小字：放在其他页面「返回」的位置，占同样的高度和间距，大标题和其他页面在同一个位置 */
+  .nf-code { grid-column: 1 / -1; display: flex; align-items: center; min-height: var(--hit); margin: var(--back-lift) 0 10px; font-size: var(--fs-small); color: var(--sub); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+  /* 回首页：和「返回」同一套尺寸，箭头朝右，颜色是正文色（这一页唯一要点的东西） */
+  .nf-act { grid-column: 1 / -1; margin: clamp(28px, 3vw, 40px) 0 0; }
+  .go-in { display: inline-flex; align-items: center; gap: 9px; min-height: var(--hit); padding: 0 6px 0 0; font-size: var(--fs-body); color: var(--ink); white-space: nowrap; }
+  .go-in::after { content: ""; flex: none; width: 8px; height: 8px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: translateX(-2px) rotate(45deg); }
+  .go-in:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+  .nf-or { grid-column: 1 / -1; margin: 4px 0 0; font-size: var(--fs-btn); color: var(--sub); }
+
+  /* 没有脚本时：其他语言只留页头，接在上面一块的页头下面，中间一条分隔线 */
+  :global(html:not(.js)) .part.extra { display: none; }
+  :global(html:not(.js)) .nf-head.extra { border-top: 1px solid var(--rule); }
+</style>

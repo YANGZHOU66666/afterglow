@@ -170,11 +170,6 @@ describe('要内联的文件', () => {
 describe('data- 属性两边一致（8.2 节）', () => {
   /** 只给 CSS 用、没有脚本读的属性 */
   const CSS_ONLY = new Set(['current']);
-  /**
-   * 地基阶段先写好、M1 外壳的脚本才读的属性：page-name 归 page-memory，lang-switch 归 lang-switch.js（8.2 节）。
-   * 外壳做完时这个名单要清空（下面有一条测试管着：名单里的名字一旦有脚本读了，就要从这里删掉）。
-   */
-  const UNTIL_SHELL = new Set(['page-name', 'lang-switch']);
   const kebab = (/** @type {string} */ s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   const markup = [...walk('src/components'), ...walk('src/layouts'), ...walk('src/templates')].filter((f) => f.endsWith('.astro'));
   const scripts = walk('src/client').filter((f) => /\.m?js$/.test(f));
@@ -205,12 +200,8 @@ describe('data- 属性两边一致（8.2 节）', () => {
   });
 
   it('组件写的每个名字，都有脚本读（或者在只给 CSS 用的名单里）', () => {
-    const unused = [...written].filter((n) => !read.has(n) && !CSS_ONLY.has(n) && !UNTIL_SHELL.has(n));
+    const unused = [...written].filter((n) => !read.has(n) && !CSS_ONLY.has(n));
     assert.deepEqual(unused, []);
-  });
-
-  it('「外壳才读」名单里没有已经有脚本读的名字', () => {
-    assert.deepEqual([...UNTIL_SHELL].filter((n) => read.has(n)), []);
   });
 });
 

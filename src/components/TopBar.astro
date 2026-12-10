@@ -1,0 +1,71 @@
+---
+/**
+ * 顶栏（ARCHITECTURE.md 7.2，DESIGN 3.1）：字标、语言按钮、「目录」按钮。每一页都一样，404 也一样。
+ * 「目录」按钮的文字槽：所有语言的「目录」「关闭」叠在一格里（ChromeView.slots.menu），只显示当前那个，
+ * 格子按最宽的词撑开，两条杠在最右边：中英文页、打开前后，按钮和语言按钮的位置都不变。
+ * 没有脚本时「目录」是指向抽屉 id 的链接（CSS :target 打开）；有脚本时 drawer.js 把它升级成按钮。
+ */
+import LangSwitch from './LangSwitch.astro';
+import type { ChromeView } from '../views/chrome.js';
+import type { LangSwitchView } from '../views/meta.js';
+
+interface Props {
+  chrome: ChromeView;
+  langSwitch?: LangSwitchView;
+  /** 抽屉 id 的后缀（404 的英文块是 "-en"） */
+  idSuffix?: string;
+  /** 404：语言按钮原地换块 */
+  inPlace?: boolean;
+}
+const { chrome, langSwitch, idSuffix = '', inPlace = false } = Astro.props;
+const { ui, slots, siteTitle } = chrome;
+const menuId = `menu${idSuffix}`;
+---
+<header class="top">
+  <a class="mark" href={chrome.homeHref} lang={siteTitle.lang}>{siteTitle.text}</a>
+  <div class="acts">
+    {langSwitch && <LangSwitch view={langSwitch} inPlace={inPlace} />}
+    <a class="menu-btn" href={`#${menuId}`} aria-controls={menuId} data-drawer-toggle data-label-open={ui.close} data-label-closed={ui.contents}>
+      <span class="ico" aria-hidden="true"></span>
+      <span class="lbl"><span class="t" data-label>{ui.contents}</span>{slots.menu.map((w) => <span class="sz" lang={w.lang} aria-hidden="true">{w.text}</span>)}</span>
+    </a>
+  </div>
+</header>
+<script>
+  import '../client/drawer.js';
+</script>
+
+<style>
+  .top {
+    position: sticky; top: 0; z-index: var(--z-bar); height: var(--bar);
+    display: flex; align-items: center; gap: clamp(12px, 3vw, 32px); padding: 0 var(--pad);
+    border-bottom: 1px solid var(--rule);
+    background: var(--bar-glass); -webkit-backdrop-filter: var(--bar-blur); backdrop-filter: var(--bar-blur);
+    transition: background-color var(--t-bar) ease, border-color var(--t-bar) ease;
+  }
+  /* 压在首屏照片上时透明（首屏在 M4，切换的脚本跟首屏一起做） */
+  :global(.js) .top.over { background: var(--bar-clear); border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+  /* 字标：小写的站名，后面一个朱红小圆点。行高 44px 撑出点击区域，字的位置不变 */
+  .mark { margin-right: auto; font-size: var(--fs-mark); font-weight: 400; line-height: var(--hit); letter-spacing: -0.01em; white-space: nowrap; text-transform: lowercase; }
+  .mark::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 3px; border-radius: 50%; background: var(--acc); vertical-align: 0.05em; }
+
+  .acts { display: flex; align-items: center; gap: 4px; }
+
+  /* 「目录」：两条杠（打开后 ✕）在最右边，字在杠左边、靠右对齐 */
+  .menu-btn { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 10px; height: var(--hit); margin-right: -10px; padding: 0 10px; font-size: var(--fs-btn); color: var(--sub-on); white-space: nowrap; }
+  .menu-btn:hover, .menu-btn[aria-expanded="true"] { color: var(--ink); }
+  .ico { position: relative; width: 18px; height: 8px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; transition: border-color .2s; }
+  .ico::before, .ico::after { content: ""; position: absolute; left: 0; top: 50%; width: 18px; height: 1px; margin-top: -.5px; background: currentColor; opacity: 0; transition: transform .25s ease, opacity .2s; }
+  .menu-btn[aria-expanded="true"] .ico { border-color: transparent; }
+  .menu-btn[aria-expanded="true"] .ico::before { opacity: 1; transform: rotate(45deg); }
+  .menu-btn[aria-expanded="true"] .ico::after { opacity: 1; transform: rotate(-45deg); }
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .top { background: var(--bar-glass-solid); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .top { background: var(--opaque); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    :global(.js) .top.over { background: var(--opaque); border-color: var(--rule); }
+  }
+</style>

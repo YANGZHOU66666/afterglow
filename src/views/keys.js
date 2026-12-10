@@ -1,10 +1,17 @@
 // @ts-check
 /**
  * 切换语言时认「同一块」用的 key（ARCHITECTURE.md 6.5）。只从和语言无关的东西算出来，两种语言的同一页 key 一样；
- * 组件把它写在 data-key 上。块名只写在这里。
+ * 组件把它写在 data-key 上。
+ * - 照片、系列、年份、第 n 项：由视图算好交给组件（keyOf）；
+ * - 固定的块：组件直接写块名（组件不能引用视图），名字只能是 BLOCK_NAMES 里的（tests/views/keys.test.mjs 检查）。
  */
 
-/** @typedef {'hero' | 'head' | 'lede' | 'featured' | 'series' | 'by-date' | 'pager' | 'about' | 'contact' | 'foot' | 'not-found'} BlockName */
+/** 固定的块名（对照原型 v8.js 第 11 段认块的列表 ANCH） */
+export const BLOCK_NAMES = Object.freeze(
+  /** @type {const} */ (['hero', 'head', 'lede', 'featured', 'series', 'by-date', 'pager', 'about', 'contact', 'back', 'foot']),
+);
+
+/** @typedef {(typeof BLOCK_NAMES)[number]} BlockName */
 
 export const keyOf = Object.freeze({
   /** "p:<照片 id>" @param {string} id */

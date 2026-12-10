@@ -1,8 +1,14 @@
 ---
 /**
- * <html> 外壳（ARCHITECTURE.md 2.5、6.4）：lang、标题、描述、规范网址、hreflang、分享卡片的语言、data-page-name。
- * 第 3 步先放最基本的；顶栏、目录、页脚等 M1 外壳做好后放进来。
+ * 普通页面的外壳（ARCHITECTURE.md 2.5、6.4、7.2）：<head> 里的描述、规范网址、hreflang、分享卡片的语言；
+ * 页面上的顶栏、目录、内容（<main>）、页尾的「返回」、页脚。
+ * 模板只往默认插槽里放 <main> 的内容，往 head 插槽里放 <head> 里要加的东西（例如等高行的内联脚本，8.3）。
  */
+import Document from './Document.astro';
+import TopBar from '../components/TopBar.astro';
+import Drawer from '../components/Drawer.astro';
+import Footer from '../components/Footer.astro';
+import BackLink from '../components/BackLink.astro';
 import type { PageMeta } from '../views/meta.js';
 import type { ChromeView } from '../views/chrome.js';
 
@@ -14,12 +20,8 @@ const { meta, chrome } = Astro.props;
 const absolute = (href: string) => new URL(href, Astro.site).href;
 const xDefault = meta.alternates[0];
 ---
-<!doctype html>
-<html lang={meta.htmlLang} data-page-name={meta.pageName}>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{meta.title}</title>
+<Document lang={meta.htmlLang} title={meta.title} pageName={meta.pageName}>
+  <Fragment slot="head">
     <meta name="description" content={meta.description} />
     <link rel="canonical" href={absolute(meta.canonical)} />
     {meta.alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={absolute(a.href)} />)}
@@ -30,20 +32,15 @@ const xDefault = meta.alternates[0];
     <meta property="og:locale" content={meta.ogLocale} />
     {meta.ogLocaleAlternates.map((l) => <meta property="og:locale:alternate" content={l} />)}
     <slot name="head" />
-  </head>
-  <body>
-    <header>
-      <a href={chrome.homeHref} lang={chrome.siteTitle.lang}>{chrome.siteTitle.text}</a>
-      {meta.langSwitch && (
-        <a href={meta.langSwitch.href} hreflang={meta.langSwitch.hreflang} data-lang-switch>
-          {meta.langSwitch.items.map((item, i) => (
-            <>{i > 0 && ' / '}<span lang={item.lang} aria-current={item.current ? 'true' : undefined}>{item.label}</span></>
-          ))}
-          <span>{meta.langSwitch.srText}</span>
-        </a>
-      )}
-    </header>
-    <slot />
-    <footer>© {chrome.footer.year} <span lang={chrome.siteTitle.lang}>{chrome.siteTitle.text}</span></footer>
-  </body>
-</html>
+  </Fragment>
+  <TopBar chrome={chrome} langSwitch={meta.langSwitch} />
+  <Drawer chrome={chrome} />
+  <main><slot /></main>
+  {meta.back && <div class="page-end" data-key="back"><BackLink back={meta.back} ui={chrome.ui} /></div>}
+  <Footer chrome={chrome} near={Boolean(meta.back)} />
+</Document>
+
+<style>
+  /* 页面最底下的「返回」，在页脚上面（DESIGN 3.8、2.3） */
+  .page-end { padding: clamp(48px, 7vw, 96px) var(--pad) 0; }
+</style>

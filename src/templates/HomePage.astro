@@ -1,0 +1,18 @@
+---
+/**
+ * 首页（精选的每一页）。M1 的简版：顶栏、页头（站名）、页脚。首屏轮播、精选、系列卡片在 M2、M4 做。
+ */
+import Base from '../layouts/Base.astro';
+import PageHead from '../components/PageHead.astro';
+import type { HomeView } from '../views/pages.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: HomeView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+---
+<Base meta={view} chrome={chrome}>
+  <PageHead title={chrome.siteTitle} ui={chrome.ui} />
+</Base>

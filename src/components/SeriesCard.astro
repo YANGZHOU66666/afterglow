@@ -1,0 +1,36 @@
+---
+/**
+ * 系列卡片（ARCHITECTURE.md 7.2，DESIGN 3.6）：封面 16:10（裁切，alt 为空，名字就写在卡片上）、名字、张数、介绍（最多两行）。
+ * 全部系列页的网格和首页的横向列表（M4）共用。切换语言时认「同一块」：data-key="s:<系列 id>"。
+ */
+import Photo from './Photo.astro';
+import type { ChromeView } from '../views/chrome.js';
+import type { SeriesCardView } from '../views/cards.js';
+
+interface Props {
+  card: SeriesCardView;
+  ui: ChromeView['ui'];
+}
+const { card, ui } = Astro.props;
+const desc = card.intro?.paragraphs[0];
+---
+<li class="card" data-key={card.key}>
+  <a href={card.href}>
+    <Photo picture={card.cover} preset="card" class="cov" />
+    <span class="name"><span class="nm" lang={card.title.lang}>{card.title.text}</span></span>
+    <span class="meta">{ui.photoCount(card.count)}</span>
+    {desc && <span class="desc" lang={card.intro?.lang}>{desc}</span>}
+  </a>
+</li>
+
+<style>
+  .card a { display: block; height: 100%; }
+  .cov { aspect-ratio: 16 / 10; }
+  .cov :global(img) { height: 100%; object-fit: cover; }
+  .cov::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--edge); transition: box-shadow var(--t-hover); }
+  .card a:hover .cov::after { box-shadow: inset 0 0 0 1px var(--edge-hover); }
+  .name { display: block; margin-top: 16px; font-size: var(--fs-card); font-weight: 300; line-height: 1.25; }
+  .card a:hover .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+  .meta { display: block; margin-top: 4px; font-size: var(--fs-small); color: var(--sub); }
+  .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 34em; margin-top: 8px; font-size: var(--fs-desc); line-height: var(--lh-desc); color: var(--sub); }
+</style>

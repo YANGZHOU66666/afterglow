@@ -1,0 +1,18 @@
+---
+/**
+ * 系列页。M1 的简版：顶栏、页头（返回、系列名、介绍、张数）、页尾的返回、页脚。等高行在 M2 做。
+ */
+import Base from '../layouts/Base.astro';
+import PageHead from '../components/PageHead.astro';
+import type { SeriesView } from '../views/pages.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: SeriesView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+---
+<Base meta={view} chrome={chrome}>
+  <PageHead title={view.heading} intro={view.intro} count={chrome.ui.photoCount(view.cells.length)} back={view.back} ui={chrome.ui} />
+</Base>

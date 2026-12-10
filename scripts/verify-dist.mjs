@@ -4,8 +4,9 @@
  * 构建产物检查：npm run build && npm run verify（ARCHITECTURE.md 第 12 节「verify-dist 加的检查」）
  *
  * 1. 页面：网址表里的每一页都有，没有多出来的；每页的 lang、标题、描述、data-page-name；
- *    hreflang 两边互相指向；语言按钮去的是对应的那一页；两种语言的同一页 data-key 顺序一样；
- *    英文页上没有不带 lang 的中文；每页最多一张 fetchpriority="high"。
+ *    hreflang 两边互相指向；语言按钮去的是对应的那一页、hreflang 对；两种语言的同一页 data-key 顺序一样；
+ *    英文页上没有不带 lang 的中文；每页最多一张 fetchpriority="high"；#ag-end 在最后、字体预加载。
+ *    404：两种语言各一块、noindex、语言按钮原地换块、站点地图里没有它。
  * 2. 网址：所有站内链接和资源都以 /photos/ 开头、不用相对路径，并且指向真实存在的文件；跨站链接只允许配置里写的。
  * 3. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据。
  * 4. 预算：每页的脚本、样式、HTML，整站体积（8.6 节）。
@@ -24,7 +25,7 @@ import { CATALOG_FILE, MASTER_DIR, parseCatalog } from '../src/model/catalog-sch
 import { DEFAULT_LOCALE, LOCALES } from '../src/i18n/locales.js';
 import { createSite, views } from '../src/views/index.js';
 import { findMetadata } from './lib/photos/pipeline.js';
-import { scanHtml } from './lib/verify/html.js';
+import { decodeEntities, scanHtml } from './lib/verify/html.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -71,7 +72,8 @@ function extractUrls(text, ext) {
   }
   if (ext === '.xml') for (const m of text.matchAll(/<loc>([^<]+)<\/loc>/g)) urls.push(m[1]);
   if (ext === '.css' || ext === '.html') {
-    for (const m of text.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) urls.push(m[1]);
+    // HTML 的 style 属性里引号写成 &quot;：先还原再去掉引号
+    for (const m of text.matchAll(/url\(\s*([^)]+?)\s*\)/g)) urls.push(decodeEntities(m[1]).replace(/^['"]|['"]$/g, ''));
   }
   return urls.filter(Boolean);
 }
@@ -145,13 +147,17 @@ async function checkPages() {
     }
     for (const lang of got.keys()) if (!want.has(lang)) problems.push(`${where}：多出来的 hreflang="${lang}"`);
 
-    // 语言按钮去另一种语言的同一页
+    // 语言按钮去另一种语言的同一页，hreflang 写目标语言
     const switches = doc.elements.filter((e) => 'data-lang-switch' in e.attrs);
     const other = view.alternates.find((a) => a.locale !== view.locale);
     if (other) {
       if (switches.length === 0) problems.push(`${where}：没有语言按钮（data-lang-switch）`);
-      for (const e of switches) if (e.attrs.href !== other.href) problems.push(`${where}：语言按钮去的是 ${e.attrs.href}，应该是 ${other.href}`);
+      for (const e of switches) {
+        if (e.attrs.href !== other.href) problems.push(`${where}：语言按钮去的是 ${e.attrs.href}，应该是 ${other.href}`);
+        if (e.attrs.hreflang !== other.hreflang) problems.push(`${where}：语言按钮的 hreflang 是 ${e.attrs.hreflang ?? '（没有）'}，应该是 ${other.hreflang}`);
+      }
     } else if (switches.length) problems.push(`${where}：网站只开了一种语言，不应该有语言按钮`);
+    checkShell(doc, where);
 
     // 英文页上不能有不带 lang 的中文（退回显示的中文都带 lang="zh-CN"）
     if (wantLang.startsWith('en')) {
@@ -196,6 +202,61 @@ async function checkPages() {
   }
   console.log(`1. 页面：${expected.size} 页（${site.locales.join('、')}），对照了 ${pairs} 对两种语言的同一页`);
   console.log(`   每页最大：脚本 ${kb(worst.script)}（≤ ${kb(BUDGET.script)}）、样式 ${kb(worst.style)}（≤ ${kb(BUDGET.style)}）、HTML ${kb(worst.html)}（≤ ${kb(BUDGET.html)}）`);
+}
+
+/**
+ * 每页都要有的外壳（6.5、7.4）：<body> 最后的 #ag-end（切换语言时等它读到再第一次显示）只有一个，
+ * 并且是页面里最后一个元素（后面只能有脚本）；字体预加载。
+ * @param {ReturnType<typeof scanHtml>} doc @param {string} where
+ */
+function checkShell(doc, where) {
+  const ends = doc.elements.filter((e) => e.attrs.id === 'ag-end');
+  if (ends.length !== 1) problems.push(`${where}：#ag-end 应该正好一个，实际 ${ends.length} 个`);
+  else {
+    const after = doc.elements.slice(doc.elements.indexOf(ends[0]) + 1).filter((e) => e.tag !== 'script');
+    if (after.length) problems.push(`${where}：#ag-end 后面还有 <${after[0].tag}>，它应该在 <body> 的最后`);
+  }
+  const fonts = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'preload' && e.attrs.as === 'font');
+  if (fonts.length === 0) problems.push(`${where}：没有预加载字体`);
+  for (const f of fonts) if (!('crossorigin' in f.attrs)) problems.push(`${where}：预加载字体 ${f.attrs.href} 要带 crossorigin，不然会下载两次`);
+}
+
+/**
+ * 404（6.4，DESIGN 3.14）：一个 404.html，每种语言一块（各带 lang、标题），不收录，
+ * 语言按钮原地换块（没有脚本时去另一种语言的首页），站点地图里没有它。
+ */
+async function checkNotFound() {
+  const where = 'dist/404.html';
+  const file = path.join(DIST, '404.html');
+  if (!existsSync(file)) {
+    problems.push(`${where}：没有生成 404 页`);
+    return;
+  }
+  const doc = scanHtml(await readFile(file, 'utf8'));
+  const view = views.notFound(site);
+  const robots = doc.elements.find((e) => e.tag === 'meta' && e.attrs.name === 'robots')?.attrs.content;
+  if (robots !== 'noindex') problems.push(`${where}：要有 <meta name="robots" content="noindex">`);
+  const title = doc.texts.find((t) => t.parent === 'title')?.text.trim();
+  if (title !== view.variants[0].documentTitle) problems.push(`${where}：<title> 是「${title}」，应该是「${view.variants[0].documentTitle}」`);
+  for (const v of view.variants) {
+    const head = doc.elements.find((e) => 'data-nf-title' in e.attrs && e.attrs.lang === v.htmlLang);
+    if (!head) problems.push(`${where}：没有 ${v.htmlLang} 的那一块（data-nf-block、data-nf-title）`);
+    else if (head.attrs['data-nf-title'] !== v.documentTitle) problems.push(`${where}：${v.htmlLang} 那一块的标题是「${head.attrs['data-nf-title']}」，应该是「${v.documentTitle}」`);
+    if (v.langSwitch) {
+      const sw = doc.elements.find((e) => 'data-nf-swap' in e.attrs && e.lang === v.htmlLang);
+      if (!sw) problems.push(`${where}：${v.htmlLang} 那一块没有语言按钮（data-nf-swap）`);
+      else if (sw.attrs.href !== v.langSwitch.href || sw.attrs.hreflang !== v.langSwitch.hreflang) {
+        problems.push(`${where}：${v.htmlLang} 那一块的语言按钮应该去 ${v.langSwitch.href}（hreflang="${v.langSwitch.hreflang}"）`);
+      }
+    }
+    const ids = doc.elements.filter((e) => e.attrs.id === `menu${v.idSuffix}`);
+    if (ids.length !== 1) problems.push(`${where}：#menu${v.idSuffix} 应该正好一个，实际 ${ids.length} 个`);
+  }
+  if (doc.elements.some((e) => 'data-lang-switch' in e.attrs)) problems.push(`${where}：404 的语言按钮不跳转，不能带 data-lang-switch`);
+  checkShell(doc, where);
+  const sitemaps = (await walk(DIST)).filter((f) => /sitemap.*\.xml$/.test(f));
+  for (const f of sitemaps) if ((await readFile(f, 'utf8')).includes('404')) problems.push(`${path.relative(ROOT, f)}：站点地图里不能有 404 页`);
+  console.log(`   404：${view.variants.map((v) => v.htmlLang).join('、')} 各一块`);
 }
 
 async function checkUrls() {
@@ -334,6 +395,7 @@ async function main() {
     process.exit(1);
   }
   await checkPages();
+  await checkNotFound();
   await checkUrls();
   await checkImages();
   if (problems.length) {

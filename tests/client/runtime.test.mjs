@@ -1,0 +1,62 @@
+// @ts-check
+/**
+ * 内联脚本里能单独测的部分（ARCHITECTURE.md 6.4、6.5）和内联的做法（src/core/inline-script.js）。
+ * 浏览器里的行为（滚到原处、换块）由浏览器实测。
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import { carryFits } from '../../src/client/carry-runtime.js';
+import { nfLangOf } from '../../src/client/not-found-runtime.js';
+import { inlineScript } from '../../src/core/inline-script.js';
+
+describe('carryFits：切换语言的记录算不算数', () => {
+  const rec = { to: '/photos/en/about/', at: 1_000_000, kb: false, top: true };
+  it('给这一页的、15 秒以内才算', () => {
+    assert.equal(carryFits(rec, '/photos/en/about/', 1_000_000 + 14_999), true);
+    assert.equal(carryFits(rec, '/photos/en/about/', 1_000_000 + 15_000), false);
+    assert.equal(carryFits(rec, '/photos/about/', 1_000_100), false);
+  });
+  it('没有记录、记录写坏了、时间在将来：不算', () => {
+    assert.equal(carryFits(null, '/photos/', 0), false);
+    assert.equal(carryFits('x', '/photos/', 0), false);
+    assert.equal(carryFits({ to: '/photos/' }, '/photos/', 0), false);
+    assert.equal(carryFits(rec, '/photos/en/about/', 999_000), false);
+  });
+});
+
+describe('nfLangOf：404 的网址属于哪种语言', () => {
+  const variants = [
+    { home: '/photos/', lang: 'zh-CN' },
+    { home: '/photos/en/', lang: 'en' },
+  ];
+  it('取最长的首页前缀', () => {
+    assert.equal(nfLangOf('/photos/en/no/such/page/', variants), 'en');
+    assert.equal(nfLangOf('/photos/en/', variants), 'en');
+    assert.equal(nfLangOf('/photos/no-such/', variants), 'zh-CN');
+    assert.equal(nfLangOf('/photos/english/', variants), 'zh-CN', '不是 /en/ 下面');
+  });
+  it('都不是前缀时取第一种', () => {
+    assert.equal(nfLangOf('/other/', variants), 'zh-CN');
+  });
+});
+
+describe('inlineScript：内联脚本的内容', () => {
+  it('剥掉 export 和注释，包进立即执行的函数，最后调用', () => {
+    const out = inlineScript("// @ts-check\n/** 说明 */\nexport function f(a) {\n  // 行注释\n  return a + 1;\n}\n", 'window.__x = f(1);');
+    assert.equal(out, '(function(){function f(a) {\nreturn a + 1;\n}\nwindow.__x = f(1);})();');
+    /** @type {any} */
+    const w = {};
+    new Function('window', out)(w);
+    assert.equal(w.__x, 2);
+  });
+
+  for (const file of ['src/client/carry-runtime.js', 'src/client/not-found-runtime.js']) {
+    it(`${file}：内联后能直接运行，里面没有注释`, () => {
+      const out = inlineScript(readFileSync(file, 'utf8'), '');
+      assert.doesNotThrow(() => new Function(out.replace(/^\(function\(\)\{/, '').replace(/\}\)\(\);$/, '')));
+      assert.doesNotMatch(out, /\/\*|^\s*\/\//m);
+      assert.doesNotMatch(out, /[一-鿿]/, '注释里的中文不该带进页面');
+    });
+  }
+});

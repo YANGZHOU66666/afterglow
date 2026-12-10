@@ -38,7 +38,7 @@ import { pickParagraphs, pickText } from './text.js';
 /** @typedef {{ key: string, label: string, total: number, continued: boolean, cells: PhotoCellView[] }} YearGroupView */
 /** @typedef {PageMeta & { kind: 'all-photos', page: number, total: number, years: YearGroupView[], pager: PagerView }} AllPhotosView */
 /** @typedef {PageMeta & { kind: 'all-series', cards: SeriesCardView[] }} AllSeriesView */
-/** @typedef {PageMeta & { kind: 'about', text?: ParagraphsView, contacts: { label: TextView, href: string }[] }} AboutView */
+/** @typedef {PageMeta & { kind: 'about', text?: ParagraphsView & { keys: string[] }, contacts: { label: TextView, href: string, key: string }[] }} AboutView */
 /** @typedef {HomeView | SeriesView | AllPhotosView | AllSeriesView | AboutView} PageView */
 /** @typedef {{ path: string | undefined, view: PageView, chrome: ChromeView }} PageEntry */
 /**
@@ -216,6 +216,9 @@ export function allSeries(site, locale) {
   };
 }
 
+/** 关于正文的每一段带上 key（"about:1"…） @param {ParagraphsView} p */
+const withKeys = (p) => ({ ...p, keys: p.paragraphs.map((_, i) => keyOf.block('about', i + 1)) });
+
 /**
  * @param {Site} site @param {Locale} locale
  * @returns {AboutView}
@@ -227,8 +230,8 @@ export function about(site, locale) {
   return {
     kind: 'about',
     ...pageMeta(site, locale, { href: (r) => r.about(), pageName: ui.about, description: firstParagraph(text, locale) ?? ui.aboutContact }),
-    ...(text ? { text: pickParagraphs(text, locale) } : {}),
-    contacts: contacts.map((c) => ({ label: pickText(c.label, locale), href: routes.external(c.url) })),
+    ...(text ? { text: withKeys(pickParagraphs(text, locale)) } : {}),
+    contacts: contacts.map((c, i) => ({ label: pickText(c.label, locale), href: routes.external(c.url), key: keyOf.block('contact', i + 1) })),
   };
 }
 

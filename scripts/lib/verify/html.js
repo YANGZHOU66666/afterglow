@@ -17,7 +17,7 @@ export const decodeEntities = (s) =>
     const k = e.toLowerCase();
     if (k.startsWith('#x')) return String.fromCodePoint(parseInt(k.slice(2), 16));
     if (k.startsWith('#')) return String.fromCodePoint(Number(k.slice(1)));
-    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[k] ?? m;
+    return NAMED[k] ?? m;
   });
 
 /**

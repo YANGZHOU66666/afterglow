@@ -1,0 +1,56 @@
+---
+/**
+ * 页头（ARCHITECTURE.md 7.2，DESIGN 3.7）：12 列网格。第一行「返回」，下面大标题（1–7 列），说明在右边（8–12 列）和标题底部对齐；
+ * 张数单独一行。没有说明时（.bare）张数放到标题下面；404 的说明也放在标题下面（bare）。手机上上下排。
+ * 切换语言时认「同一块」：标题 data-key="head"，说明 data-key="lede"（6.5）。
+ * 插槽：top 放在标题上面（404 的「404」小字占「返回」的位置），默认插槽放在说明后面。
+ */
+import BackLink from './BackLink.astro';
+import type { ChromeView } from '../views/chrome.js';
+import type { TextView, ParagraphsView } from '../views/text.js';
+
+interface Props {
+  title: TextView;
+  /** 说明（可以是好几段） */
+  intro?: ParagraphsView;
+  /** 张数、个数这一行，例如「5 张」 */
+  count?: string;
+  back?: { href: string; label: string };
+  /** 说明和张数放在标题下面，不放右边。默认：没有说明时才这样 */
+  bare?: boolean;
+  ui: ChromeView['ui'];
+  class?: string;
+  /** 其他属性原样写到外层（404 用来标出是哪种语言的那一块） */
+  [attr: string]: unknown;
+}
+const { title, intro, count, back, bare = !intro, ui, class: className, ...rest } = Astro.props;
+---
+<div class:list={['head', { bare }, className]} {...rest}>
+  {back && <p class="back-top"><BackLink back={back} ui={ui} /></p>}
+  <slot name="top" />
+  <h1 lang={title.lang} data-key="head">{title.text}</h1>
+  {(intro || count) && (
+    <div class="lede" data-key="lede">
+      {intro && intro.paragraphs.map((p) => <p lang={intro.lang}>{p}</p>)}
+      {count && <span class="cnt">{count}</span>}
+    </div>
+  )}
+  <slot />
+</div>
+
+<style>
+  .head { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--cols-gap); padding: clamp(48px, 8vw, 120px) var(--pad) clamp(40px, 6vw, 88px); }
+  /* 「返回」往上提，离顶栏近一点（DESIGN 3.8） */
+  .back-top { grid-column: 1 / -1; margin: var(--back-lift) 0 10px; }
+  h1 { grid-column: 1 / 8; margin: 0; font-size: var(--fs-head); line-height: 1.1; font-weight: 300; letter-spacing: -0.015em; word-break: keep-all; overflow-wrap: anywhere; }
+  .lede { grid-column: 8 / 13; align-self: end; margin: 0; color: var(--sub); font-size: var(--fs-btn); }
+  .lede p { margin: 0; }
+  .lede p + p { margin-top: .6em; }
+  .cnt { display: block; margin-top: 12px; color: var(--ink); }
+  .bare .lede { grid-column: 1 / -1; margin-top: 20px; }
+  .bare .cnt { margin-top: 0; color: var(--sub); }
+  @media (max-width: 720px) {
+    .head { display: block; }
+    .lede { margin-top: 24px; }
+  }
+</style>

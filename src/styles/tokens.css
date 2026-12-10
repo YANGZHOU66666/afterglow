@@ -1,0 +1,83 @@
+/*
+ * 设计变量（ARCHITECTURE.md 7.4，数值来自 docs/DESIGN.md 第 2 节和定稿原型 design/m1/v8/shared/v8.css）。
+ * 全站只有这里写颜色；组件的样式只用 var(--…)。断点只有一个：720px（DESIGN 2.8）。
+ */
+:root {
+  color-scheme: dark;
+
+  /* 2.1 颜色 */
+  --bg: #0B0B0C;
+  --ink: #EDEDEB;
+  --sub-on: #CDCED0;              /* 按钮文字、压在照片和玻璃上的次要文字 */
+  --sub: #8E8F92;                 /* 小标题、张数、页脚这类更次要的说明 */
+  --rule: rgba(255, 255, 255, .09);
+  --acc: #E2553A;                 /* 只用在字标后的小圆点 */
+  --ph-base: #141416;             /* 照片框的底色：模糊占位图垫在它上面（3.15） */
+  --edge: rgba(255, 255, 255, .06);        /* 照片、卡片封面的 1px 内描边 */
+  --edge-hover: rgba(255, 255, 255, .24);
+  --scrim: rgba(5, 5, 6, .55);             /* 目录遮罩 */
+
+  /* 2.5 玻璃：正常 / 不支持模糊时 / 系统要求降低透明度时 */
+  --bar-glass: rgba(11, 11, 12, .70);
+  --bar-clear: rgba(11, 11, 12, 0);        /* 压在首屏上时 */
+  --bar-glass-solid: rgba(11, 11, 12, .95);
+  --bar-blur: blur(20px) saturate(1.1);
+  --glass: rgba(16, 16, 17, .92);
+  --glass-solid: rgba(16, 16, 17, .97);
+  --glass-blur: blur(28px) saturate(1.1);
+  --opaque: #101011;
+
+  /* 2.2 字体 */
+  --font: "Albert Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif;
+  --fs-head: clamp(36px, 5.2vw, 66px);     /* 页头大标题 */
+  --fs-card: clamp(22px, 2.2vw, 28px);     /* 系列卡片名 */
+  --fs-about: clamp(18px, 1.7vw, 22px);    /* 关于正文 */
+  --fs-mark: 21px;                         /* 字标 */
+  --fs-row: 17px;                          /* 目录里的「全部照片」「关于」、联系方式名称 */
+  --fs-body: 16px;                         /* 正文、「返回」、目录里的系列名 */
+  --fs-btn: 15px;                          /* 按钮文字、页头说明 */
+  --fs-desc: 14px;                         /* 卡片介绍、「查看全部」 */
+  --fs-small: 13px;                        /* 小标题、张数、页脚、语言按钮 */
+  --lh-body: 1.75;
+  --lh-about: 1.85;
+  --lh-desc: 1.7;
+
+  /* 2.3 间距和尺寸 */
+  --pad: clamp(20px, 5vw, 72px);
+  --gap: clamp(80px, 11vw, 168px);
+  --bar: 64px;
+  --hit: 44px;                             /* 最小点击区域 */
+  --row: 48px;                             /* 目录里每一行的最小高度 */
+  --cols-gap: clamp(16px, 2.4vw, 40px);    /* 页头、关于页 12 列网格的列距 */
+  --back-lift: calc(-12px - clamp(16px, 2.7vw, 40px));   /* 页头上的「返回」往上提（3.8） */
+  --drawer-w: min(420px, 88vw);
+
+  /* 2.6 动效 */
+  --t-fade: .6s;                           /* 照片加载后淡入 */
+  --t-bar: .4s;                            /* 顶栏透明 ↔ 玻璃 */
+  --t-drawer: .32s;
+  --ease-drawer: cubic-bezier(.2, .7, .2, 1);
+  --t-scrim: .3s;
+  --t-hover: .3s;
+  --t-lang: .25s;                          /* 切换语言的整页淡入（3.16） */
+
+  /* 2.7 层级 */
+  --z-bar: 30;
+  --z-scrim: 35;
+  --z-drawer: 40;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --bar: 56px;
+    --gap: 72px;
+    --fs-mark: 19px;
+  }
+}
+
+/* 2.9 英文页：行高收一点（用 html[lang]，不用 :lang(en)，免得改到中文页上的「EN」「Contents」） */
+html[lang="en"] {
+  --lh-body: 1.6;
+  --lh-about: 1.65;
+  --lh-desc: 1.55;
+}

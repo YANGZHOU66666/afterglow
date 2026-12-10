@@ -237,6 +237,8 @@ describe('全部系列、关于、404', () => {
     const v = views.about(site, 'en');
     assert.deepEqual(v.contacts.map((c) => c.href), ['mailto:you@example.com', 'https://example.com/your-instagram']);
     assert.deepEqual(v.contacts.map((c) => c.label), [{ text: 'Email' }, { text: 'Instagram' }]);
+    assert.deepEqual(v.contacts.map((c) => c.key), ['contact:1', 'contact:2']);
+    assert.deepEqual(v.text?.keys, ['about:1', 'about:2'], '每一段的 key（切换语言时认同一段，6.5）');
   });
 
   it('404：每种语言一块，id 后缀不重名，语言按钮去另一种语言的首页', () => {
@@ -269,5 +271,13 @@ describe('全站网址表', () => {
       const current = p.chrome.drawer.series.filter((s) => s.current).map((s) => s.id);
       assert.deepEqual(current, p.view.kind === 'series' ? [p.view.id] : []);
     }
+  });
+
+  it('当前是全部照片、关于、全部系列时，目录里那一行是当前项（DESIGN 3.2）；首页、系列页没有', () => {
+    for (const p of views.allPages(site)) {
+      const want = { 'all-photos': 'all-photos', about: 'about', 'all-series': 'all-series' }[/** @type {string} */ (p.view.kind)];
+      assert.equal(p.chrome.drawer.currentPage, want, p.view.canonical);
+    }
+    assert.ok(views.notFound(site).variants.every((x) => x.chrome.drawer.currentPage === undefined), '404 没有当前项');
   });
 });

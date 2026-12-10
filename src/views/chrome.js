@@ -25,6 +25,7 @@ import { pickText } from './text.js';
  *   allSeries?: { href: string, total: number },
  *   allPhotosHref: string,
  *   aboutHref: string,
+ *   currentPage?: 'all-photos' | 'about' | 'all-series',
  *   links: { label: TextView, href: string }[],
  * }} drawer
  * @property {{ links: { label: TextView, href: string }[], year: number }} footer
@@ -64,6 +65,7 @@ export function chrome(site, locale, current = {}, { year = new Date().getFullYe
       ...(catalog.series.length > shown.length ? { allSeries: { href: routes.allSeries(), total: catalog.series.length } } : {}),
       allPhotosHref: routes.allPhotos(),
       aboutHref: routes.about(),
+      ...(current.page ? { currentPage: current.page } : {}),
       links,
     },
     footer: { links, year },
