@@ -151,11 +151,16 @@ describe('问题 1：头部写坏了不能当正文发布', () => {
     assert.deepEqual(r, { fields: {}, body: '地点：旧金山\n\n傍晚。', errors: [] });
   });
 
-  it('中文输入法打出来的「———」：报错并说明要用英文减号', () => {
+  it('问题 20：「———」「- - -」：报错，只说清楚正确写法', () => {
     const a = parseTextFile('———\n标题: A\n———\n', 'photo');
-    assert.match(a.errors[0], /^第 1 行：头部的分隔线要写成三个英文减号 ---，现在写的是「———」/);
+    assert.deepEqual(a.errors, ['第 1 行：头部的分隔线要单独一行写三个英文减号 ---，中间不要有空格，现在写的是「———」']);
     const b = parseTextFile('---\n标题: A\n——\n正文', 'photo');
-    assert.match(b.errors[0], /^第 3 行：头部结尾的分隔线要写成三个英文减号 ---/);
+    assert.deepEqual(b.errors, ['第 3 行：头部结尾的分隔线要单独一行写三个英文减号 ---，中间不要有空格，现在写的是「——」']);
+    const c = parseTextFile('- - -\n标题: A\n- - -\n', 'photo');
+    assert.deepEqual(c.errors, ['第 1 行：头部的分隔线要单独一行写三个英文减号 ---，中间不要有空格，现在写的是「- - -」']);
+    const d = parseTextFile('---\n标题: A\n- - -\n正文', 'photo');
+    assert.match(d.errors[0], /^第 3 行：头部结尾的分隔线.*现在写的是「- - -」$/);
+    for (const e of [...a.errors, ...b.errors, ...c.errors, ...d.errors]) assert.doesNotMatch(e, /输入法/);
   });
 
   it('多于三个减号也算分隔线', () => {
@@ -202,6 +207,11 @@ describe('问题 2、3、7：冒号后面的内容一律当纯文本', () => {
     assert.equal(titleOf('标题: "黄昏: 金门大桥"'), '黄昏: 金门大桥');
     assert.equal(titleOf("标题: '金门大桥'"), '金门大桥');
     assert.equal(titleOf('标题: “金门大桥”'), '金门大桥');
+    assert.equal(titleOf('标题: ‘金门大桥’'), '金门大桥', '问题 20：中文单引号');
+    assert.equal(titleOf('标题: ‘ 金门 ’'), '金门');
+    assert.equal(titleOf('标题: ‘金门’和‘海湾’'), '‘金门’和‘海湾’');
+    assert.equal(titleOf('标题: 他说‘好’'), '他说‘好’');
+    assert.equal(titleOf('标题: ’金门‘'), '’金门‘', '方向反了不算一对');
     assert.equal(titleOf('标题: 「金门大桥」'), '「金门大桥」');
     assert.equal(titleOf('标题: "金门大桥'), '"金门大桥');
     assert.equal(titleOf('标题: "金门" 和 "海湾"'), '"金门" 和 "海湾"');

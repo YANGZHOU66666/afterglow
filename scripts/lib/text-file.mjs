@@ -11,7 +11,7 @@
  * 头部的规则（逐行读，不用 YAML，免得冒号、#、* 这些符号出意外）：
  * - 每行一个「字段名: 值」。冒号用中文「：」也行，冒号后面空不空格都行，行首多了空格或 Tab 也没关系。
  * - 只在第一个冒号处分开，后面的内容原样当文字（「标题: 黄昏: 金门大桥」的标题就是「黄昏: 金门大桥」）。
- * - 整段值被一对引号包住时（"…"、'…'、“…”），去掉这对引号；其他引号原样保留。
+ * - 整段值被一对引号包住时（"…"、'…'、“…”、‘…’），去掉这对引号；其他引号原样保留。
  * - 以 # 开头的整行是注释；值中间的 # 原样保留。
  * - 文件开头的空行不算数。
  * 正文里的 <!-- … --> 是写给自己看的注释，不会发布。
@@ -159,7 +159,7 @@ export function summarize(body) {
 /** 头部的分隔线：单独一行的 ---（三个或更多英文减号，前后可以有空格）。 @param {string} line */
 const isFence = (line) => /^-{3,}$/.test(line.trim());
 
-/** 用中文输入法打出来的「———」「－－－」之类，看起来像分隔线但不是。 @param {string} line */
+/** 「———」「－－－」「- - -」之类，看起来像分隔线但不是。 @param {string} line */
 const looksLikeFence = (line) => !isFence(line) && /^[-‐‑‒–—―－ー─━﹣]{2,}$/.test(line.trim().replace(/\s+/g, ''));
 
 /** 第一个冒号（英文或中文）的位置。 @param {string} line */
@@ -170,7 +170,7 @@ function colonAt(line) {
 
 /** 整段值被同一对引号包住时去掉这对引号。 @param {string} v */
 function unquote(v) {
-  for (const [open, close] of [['"', '"'], ["'", "'"], ['“', '”']]) {
+  for (const [open, close] of [['"', '"'], ["'", "'"], ['“', '”'], ['‘', '’']]) {
     if (v.length >= 2 && v.startsWith(open) && v.endsWith(close)) {
       const inner = v.slice(1, -1);
       if (!inner.includes(open) && !inner.includes(close)) return inner.trim();
@@ -240,7 +240,7 @@ export function parseTextFile(source, kind) {
     const next = lines.slice(first + 1).find((l) => l.trim() !== '') ?? '';
     if (looksLikeFence(lines[first]) && looksLikeField(next)) {
       errors.push(
-        `第 ${first + 1} 行：头部的分隔线要写成三个英文减号 ---，现在写的是「${lines[first].trim()}」（可能是中文输入法打出来的）`,
+        `第 ${first + 1} 行：头部的分隔线要单独一行写三个英文减号 ---，中间不要有空格，现在写的是「${lines[first].trim()}」`,
       );
       return { fields, body: '', errors };
     }
@@ -261,7 +261,7 @@ export function parseTextFile(source, kind) {
     const lookalike = lines.findIndex((l, i) => i > first && looksLikeFence(l));
     if (lookalike >= 0) {
       errors.push(
-        `第 ${lookalike + 1} 行：头部结尾的分隔线要写成三个英文减号 ---，现在写的是「${lines[lookalike].trim()}」（可能是中文输入法打出来的）`,
+        `第 ${lookalike + 1} 行：头部结尾的分隔线要单独一行写三个英文减号 ---，中间不要有空格，现在写的是「${lines[lookalike].trim()}」`,
       );
     } else {
       // 猜一下头部在哪里结束：第一个空行，或第一行不是字段的地方
