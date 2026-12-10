@@ -77,7 +77,8 @@ originals/
 
 1. 把照片放进 `originals/`（用访达拖进去就行，哪个文件夹都可以）。
 2. 打开 `originals/afterglow.json`，把照片的名字（文件名去掉扩展名）加进某个系列的 `photos`；想写标题、说明，在 `photos` 里加一项。
-3. 打开终端，进到 `photos` 文件夹（见「第一次使用」第 3 步），运行 `npm run release`。
+3. 在「访达」里双击 `更新网站.command`（它会打开终端、运行 `npm run release`，跑完按任意键关窗口）。
+   也可以自己打开终端，进到 `photos` 文件夹（见「第一次使用」第 3 步），运行 `npm run release`。
    想先在本机看看效果：运行 `npm run sync`，再运行 `npm run preview`，用浏览器打开 <http://localhost:4321/photos/>（看完在终端按 Ctrl+C 退出）。
 4. 看到「✓ 已推送」就完成了，GitHub 会在几分钟内更新网站。如果看到「✗」，照着提示改好，再运行一次。
 
