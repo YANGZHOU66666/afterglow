@@ -8,7 +8,7 @@ import { EAGER_COUNT } from '../../src/model/image-presets.js';
 import { pickParagraphs, pickText } from '../../src/views/text.js';
 import { contextList, photoCell, photoContext } from '../../src/views/cells.js';
 import { views } from '../../src/views/index.js';
-import { allPhotosOrder } from '../../src/views/pages.js';
+import { allPhotosOrder, handleView } from '../../src/views/pages.js';
 import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
 
 const site = exampleSite();
@@ -282,6 +282,24 @@ describe('全部系列、关于、404', () => {
     assert.deepEqual(v.contacts.map((c) => c.label), [{ text: 'Email' }, { text: 'Instagram' }]);
     assert.deepEqual(v.contacts.map((c) => c.key), ['contact:1', 'contact:2']);
     assert.deepEqual(v.text?.keys, ['about:1', 'about:2'], '每一段的 key（切换语言时认同一段，6.5）');
+  });
+
+  it('联系方式的账号（DESIGN 3.10）：不翻译，两种语言一样；「@」「.」前面分段（组件在段之间插 <wbr>）；没写就没有', () => {
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      const v = views.about(site, locale);
+      assert.deepEqual(v.contacts.map((c) => c.handle), [{ pieces: ['you', '@example', '.com'] }, { pieces: ['@your-name'] }], locale);
+    }
+    const none = exampleSite((c) => { delete c.about.contacts[1].handle; });
+    assert.equal(views.about(none, 'en').contacts[1].handle, undefined);
+    assert.ok(!('handle' in views.about(none, 'en').contacts[1]));
+  });
+
+  it('联系方式的账号：没有汉字就是语言中立，不带 lang；中文昵称在英文页上带 lang="zh-CN"', () => {
+    assert.deepEqual(handleView('first.last@mail.example.com', 'en'), { pieces: ['first', '.last', '@mail', '.example', '.com'] });
+    assert.deepEqual(handleView('@光影', 'en'), { pieces: ['@光影'], lang: 'zh-CN' });
+    assert.deepEqual(handleView('@光影', 'zh'), { pieces: ['@光影'] });
+    assert.deepEqual(handleView('小红书号.光影', 'en'), { pieces: ['小红书号', '.光影'], lang: 'zh-CN' });
+    assert.equal(handleView('a@b.c', 'en').pieces.join(''), 'a@b.c', '拼起来就是原来的账号');
   });
 
   it('404：每种语言一块，id 后缀不重名，语言按钮去另一种语言的首页', () => {

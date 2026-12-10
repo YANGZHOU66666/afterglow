@@ -70,6 +70,17 @@ describe('planCatalog：正常的配置', () => {
     assert.equal(a1?.date, '2025-08');
     assert.deepEqual(draft.catalog.site.title, { zh: '测试站', en: 'Test' });
   });
+
+  it('联系方式：账号原样进发布数据（去掉首尾空格），没写就没有这个字段', () => {
+    const r = planCatalog(load({ ...BASE, about: { contacts: [
+      { label: { zh: '邮箱', en: 'Email' }, handle: '  you@example.com ', url: 'mailto:you@example.com' },
+      { label: 'Instagram', url: 'https://example.com/x' },
+    ] } }), FILES);
+    assert.deepEqual(r.value?.catalog.about.contacts, [
+      { label: { zh: '邮箱', en: 'Email' }, handle: 'you@example.com', url: 'mailto:you@example.com' },
+      { label: { zh: 'Instagram', en: 'Instagram' }, url: 'https://example.com/x' },
+    ]);
+  });
 });
 
 describe('planCatalog：拍摄时间和参数', () => {

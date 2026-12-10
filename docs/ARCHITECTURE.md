@@ -450,7 +450,7 @@ flowchart LR
 | `photos.<照片>.mainSeries` | 系列 id | 第一个包含它的系列 | 「来自 X」写哪个系列 |
 | `photos.<照片>.exif` | 相机、镜头、焦距、光圈、快门、ISO | 照片里的 | 手写的拍摄参数，覆盖照片自带的（决定 2） |
 | `about.text` | 文字，可分段 | 没有 | 「关于」页的正文 |
-| `about.contacts` | 列表：`{ label, url }` | `[]` | 联系方式，`label` 是文字 |
+| `about.contacts` | 列表：`{ label, handle?, url }` | `[]` | 联系方式（DESIGN 3.10）：`label` 名称是文字（可以中英各一份）；`handle` 账号，显示在名称右边，不翻译、只写一份，不写就不显示；有汉字时照退回中文的规则在英文页上带 `lang`。视图在账号的「@」「.」前面插 `<wbr>` |
 | `links` | 列表：`{ label, url }` | `[]` | 另外两个站，上线了才写进来 |
 
 **字段名用英文**（决定 4）：
@@ -940,6 +940,7 @@ const { view, chrome } = Astro.props;
 - 界面文字也一样：`src/i18n/ui.js` 的键表按 DESIGN.md 第 5 节「界面固定文字总表」来。
 - 英文页和中文页的不同（行高、换行、长单词），照 DESIGN 2.9 用 `html[lang="en"]` 写在同一份样式里，数值也来自 `tokens.css`。不用 `:lang(en)`：那样会连中文页上带 `lang="en"` 的字（语言按钮的「EN」、文字槽里的「Contents」）也一起改掉。
 - 组件的样式写在组件里（Astro 会自动限定作用范围），只用 `var(--…)`。
+- 不在 CSS 里、但要用颜色的地方，也从 `tokens.css` 读，不另写颜色值：`<meta name="theme-color">` 要的是 `--bg`（DESIGN 2.1），`Document.astro` 构建时读 `tokens.css` 取出来（`styles/token-value.js`）；`verify-dist` 核对每页都有一个、值等于 `--bg`。
 - 脚本要知道断点时（例如宽度 ≤720px 时等高行不接手），不在 JS 里写 `720`，而是读 CSS 变量。例如 `tokens.css` 在 `@media (max-width: 720px)` 里设 `--rows-js: 0`，脚本读这个值。断点只写在 CSS 里。
 - 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `html[lang="en"]` 切换（理由同上）。
 
@@ -1299,7 +1300,7 @@ const { view, chrome } = Astro.props;
 
 **`verify-dist` 加的检查**：
 - **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
-- **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`。
+- **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`、一个等于 `--bg` 的 `theme-color`（404 也有）。
 - **语言**：
   - 只看 `dist/` 里的网页本身，不拿视图和自己比：每页的 `hreflang` 两边互相指向、目标存在；`/en/` 下的页和去掉 `/en` 的中文页一一对应；
   - 语言按钮去的是对应的那一页（404 除外，第 6.4 节）；
@@ -1452,7 +1453,7 @@ const { view, chrome } = Astro.props;
 
   "about": {
     "text": ["第一段介绍。", "第二段介绍。"],
-    "contacts": [{ "label": { "zh": "邮箱", "en": "Email" }, "url": "mailto:you@example.com" }]
+    "contacts": [{ "label": { "zh": "邮箱", "en": "Email" }, "handle": "you@example.com", "url": "mailto:you@example.com" }]
   },
 
   "links": []

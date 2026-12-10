@@ -28,6 +28,7 @@ import { findMetadata } from './lib/photos/pipeline.js';
 import { decodeEntities, scanHtml } from './lib/verify/html.js';
 import { checkLanguagePairs } from './lib/verify/languages.js';
 import { describeFailure } from './lib/crash.js';
+import { cssVar } from '../src/styles/token-value.js';
 import { SITE_LIMIT_BYTES, checkSiteSize } from './lib/verify/site-size.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,6 +39,7 @@ const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
 const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
 /** 切换语言时不要求两边一样的 key：关于页的段落（两种语言段数可以不同，6.5） */
 const KEY_EXEMPT = /^about:/;
+const THEME_COLOR = cssVar(readFileSync(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8'), '--bg');
 const HAN = /\p{Script=Han}/u;
 
 const catalog = parseCatalog(JSON.parse(readFileSync(path.join(ROOT, CATALOG_FILE), 'utf8')));
@@ -211,6 +213,9 @@ function checkShell(doc, where) {
   const fonts = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'preload' && e.attrs.as === 'font');
   if (fonts.length === 0) problems.push(`${where}：没有预加载字体`);
   for (const f of fonts) if (!('crossorigin' in f.attrs)) problems.push(`${where}：预加载字体 ${f.attrs.href} 要带 crossorigin，不然会下载两次`);
+  // 地址栏、状态栏的颜色 = 页面底色 --bg（DESIGN 2.1）
+  const theme = doc.elements.filter((e) => e.tag === 'meta' && e.attrs.name === 'theme-color').map((e) => e.attrs.content);
+  if (theme.length !== 1 || theme[0] !== THEME_COLOR) problems.push(`${where}：<meta name="theme-color"> 应该正好一个、写 ${THEME_COLOR}（tokens.css 的 --bg），实际是 ${theme.join('、') || '没有'}`);
 }
 
 /**

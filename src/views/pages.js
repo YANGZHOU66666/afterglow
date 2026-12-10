@@ -6,7 +6,8 @@
 import { toPathParam } from '../core/routes.js';
 import { pageSizes, paginateByYear } from '../core/paginate.js';
 import { EAGER_COUNT } from '../model/image-presets.js';
-import { LOCALES } from '../i18n/locales.js';
+import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.js';
+import { hasHan } from '../model/localized.js';
 import { UI } from '../i18n/ui.js';
 import { photoCell } from './cells.js';
 import { seriesCard } from './cards.js';
@@ -38,7 +39,13 @@ import { pickParagraphs, pickText } from './text.js';
 /** @typedef {{ key: string, label: string, total: number, continued: boolean, cells: PhotoCellView[] }} YearGroupView */
 /** @typedef {PageMeta & { kind: 'all-photos', page: number, total: number, years: YearGroupView[], pager: PagerView }} AllPhotosView */
 /** @typedef {PageMeta & { kind: 'all-series', cards: SeriesCardView[] }} AllSeriesView */
-/** @typedef {PageMeta & { kind: 'about', text?: ParagraphsView & { keys: string[] }, contacts: { label: TextView, href: string, key: string }[] }} AboutView */
+/**
+ * 联系方式的账号（DESIGN 3.10）：不翻译，两种语言一样。pieces 之间插 <wbr>，在「@」「.」前面优先折行。
+ * 有汉字时（中文昵称）照退回中文的规则，在非中文页上带 lang。
+ * @typedef {{ pieces: string[], lang?: string }} HandleView
+ */
+/** @typedef {{ label: TextView, handle?: HandleView, href: string, key: string }} ContactView */
+/** @typedef {PageMeta & { kind: 'about', text?: ParagraphsView & { keys: string[] }, contacts: ContactView[] }} AboutView */
 /** @typedef {HomeView | SeriesView | AllPhotosView | AllSeriesView | AboutView} PageView */
 /** @typedef {{ path: string | undefined, view: PageView, chrome: ChromeView }} PageEntry */
 /**
@@ -231,8 +238,23 @@ export function about(site, locale) {
     kind: 'about',
     ...pageMeta(site, locale, { href: (r) => r.about(), pageName: ui.about, description: firstParagraph(text, locale) ?? ui.aboutContact }),
     ...(text ? { text: withKeys(pickParagraphs(text, locale)) } : {}),
-    contacts: contacts.map((c, i) => ({ label: pickText(c.label, locale), href: routes.external(c.url), key: keyOf.block('contact', i + 1) })),
+    contacts: contacts.map((c, i) => ({
+      label: pickText(c.label, locale),
+      ...(c.handle ? { handle: handleView(c.handle, locale) } : {}),
+      href: routes.external(c.url),
+      key: keyOf.block('contact', i + 1),
+    })),
   };
+}
+
+/**
+ * @param {string} handle
+ * @param {Locale} locale
+ * @returns {HandleView}
+ */
+export function handleView(handle, locale) {
+  const pieces = handle.split(/(?=[@.])/);
+  return locale !== DEFAULT_LOCALE && hasHan(handle) ? { pieces, lang: LOCALES[DEFAULT_LOCALE].tag } : { pieces };
 }
 
 /**

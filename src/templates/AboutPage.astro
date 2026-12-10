@@ -2,6 +2,7 @@
 /**
  * 关于（DESIGN 3.10）：页头（返回、标题），左边正文（1–7 列），右边联系方式（9–12 列）；手机上上下排。页尾的返回。
  * 文字和联系方式都来自配置。切换语言时认「同一块」：正文 about、每一段 about:n，联系方式 contact、每一项 contact:n。
+ * 联系方式每一行：名称一行写完不缩；账号在右边剩下的地方靠右、放不下就折行不省略（在「@」「.」前面优先折）；箭头一直在最右边。
  */
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
@@ -29,7 +30,9 @@ const { text, contacts } = view;
         <h2 id="h-ct" data-key="contact">{ui.contact}</h2>
         <ul class="contact">
           {contacts.map((c) => (
-            <li data-key={c.key}><a href={c.href}><span class="k" lang={c.label.lang}>{c.label.text}</span></a></li>
+            <li data-key={c.key}><a href={c.href}><span class="k" lang={c.label.lang}>{c.label.text}</span>{c.handle && (
+              <span class="v" lang={c.handle.lang}>{c.handle.pieces.map((p, i) => <>{i > 0 && <wbr />}{p}</>)}</span>
+            )}</a></li>
           ))}
         </ul>
       </section>
@@ -45,9 +48,10 @@ const { text, contacts } = view;
   .ab-ct h2 { margin: 0 0 8px; font-size: var(--fs-small); font-weight: 400; color: var(--sub); }
   .contact { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
   .contact li { border-top: 1px solid var(--rule); }
-  .contact a { display: flex; align-items: center; gap: 12px; min-height: 56px; }
-  .contact .k { flex: 1; font-size: var(--fs-row); }
-  .contact a::after { content: ""; width: 6px; height: 6px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); opacity: .6; }
+  .contact a { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
+  .contact .k { flex: 1 0 auto; font-size: var(--fs-row); white-space: nowrap; }
+  .contact .v { min-width: 0; font-size: var(--fs-small); line-height: 1.5; color: var(--sub); text-align: right; overflow-wrap: anywhere; }
+  .contact a::after { content: ""; flex: none; width: 6px; height: 6px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); opacity: .6; }
   .contact a:hover .k { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
   @media (max-width: 720px) {
     .about { display: block; }

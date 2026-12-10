@@ -34,6 +34,8 @@ export const ExifSchema = z.strictObject({
 });
 
 const Link = z.strictObject({ label: LocalizedLine, url: z.string().min(1) });
+/** 关于页的一项联系方式：账号不翻译，只有一份 */
+const Contact = z.strictObject({ label: LocalizedLine, handle: z.string().min(1).optional(), url: z.string().min(1) });
 
 export const CatalogPhotoSchema = z.strictObject({
   id: Id,
@@ -87,7 +89,7 @@ export const CatalogSchema = z.strictObject({
   series: z.array(CatalogSeriesSchema),
   /** 只含要发布的照片，顺序无意义（各个列表自己定顺序） */
   photos: z.array(CatalogPhotoSchema),
-  about: z.strictObject({ text: LocalizedText.optional(), contacts: z.array(Link) }),
+  about: z.strictObject({ text: LocalizedText.optional(), contacts: z.array(Contact) }),
   links: z.array(Link),
 });
 

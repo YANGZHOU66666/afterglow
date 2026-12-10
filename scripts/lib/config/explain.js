@@ -131,7 +131,9 @@ function explainText(issue, schema, value) {
     case 'invalid_type': {
       if (now === undefined) return `缺少${name}`;
       const quoted = typeof now === 'string' && (issue.expected === 'number' || issue.expected === 'int') && now.trim() !== '' && Number.isFinite(Number(now));
-      const tail = quoted ? '（数字不用加引号）' : '';
+      // 只能写一份的文字（账号、id 这类）写成了中英两份
+      const split = issue.expected === 'string' && now !== null && typeof now === 'object' && !Array.isArray(now) && ('zh' in now || 'en' in now);
+      const tail = quoted ? '（数字不用加引号）' : split ? '。这一项不分中英文，只写一份' : '';
       if (issue.expected === 'int') return `${name}要写整数，现在写的是 ${showTyped(now)}${tail}`;
       return `${name}应该是${TYPE_NAMES[issue.expected] ?? issue.expected}，现在写的是 ${showTyped(now)}${tail}`;
     }

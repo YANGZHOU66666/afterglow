@@ -314,7 +314,7 @@ export function planCatalog(loaded, files, previous) {
         })),
         about: {
           ...optional('text', c.about?.text === undefined ? undefined : toLocalized(c.about.text)),
-          contacts: (c.about?.contacts ?? []).map((l) => ({ label: toLocalizedLine(l.label), url: l.url })),
+          contacts: (c.about?.contacts ?? []).map((l) => ({ label: toLocalizedLine(l.label), ...(l.handle ? { handle: l.handle } : {}), url: l.url })),
         },
         links: c.links.map((l) => ({ label: toLocalizedLine(l.label), url: l.url })),
       },

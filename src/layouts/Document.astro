@@ -1,12 +1,14 @@
 ---
 /**
- * 每一页的 <html> 骨架（ARCHITECTURE.md 6.4、6.5、7.2、7.4）：lang、data-page-name、标题、自托管字体（预加载 + @font-face）、
+ * 每一页的 <html> 骨架（ARCHITECTURE.md 6.4、6.5、7.2、7.4）：lang、data-page-name、标题、theme-color、自托管字体（预加载 + @font-face）、
  * 全站样式、切换语言的内联脚本（<head> 一段，<body> 最后一段）、「返回」要的页面名字记录（back.js）。
  * 普通页面用 Base（再加顶栏、目录、页脚）；404 用它自己摆两种语言的外壳。
  */
 import '../styles/global.css';
 import CarryRuntime from '../components/CarryRuntime.astro';
 import { FONTS, fontFaceCss } from '../styles/fonts.js';
+import { cssVar } from '../styles/token-value.js';
+import tokensCss from '../styles/tokens.css?raw';
 
 interface Props {
   lang: string;
@@ -17,12 +19,15 @@ interface Props {
 const { lang, title, pageName } = Astro.props;
 // 网站根路径，以 / 结尾（来自 astro.config 的 base）
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+// 浏览器地址栏、状态栏的颜色 = 页面底色 --bg（DESIGN 2.1），从 tokens.css 读
+const themeColor = cssVar(tokensCss, '--bg');
 ---
 <!doctype html>
 <html lang={lang} data-page-name={pageName}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content={themeColor} />
     <title>{title}</title>
     <CarryRuntime part="head" />
     {FONTS.map((f) => <link rel="preload" href={`${base}fonts/${f.file}`} as="font" type="font/woff2" crossorigin />)}

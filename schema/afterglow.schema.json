@@ -648,7 +648,13 @@
                   }
                 ],
                 "title": "名称",
-                "description": "链接上显示的文字"
+                "description": "比如 { \"zh\": \"邮箱\", \"en\": \"Email\" }；Instagram 这种不用翻译的只写一份"
+              },
+              "handle": {
+                "title": "账号",
+                "description": "显示在名称右边，比如 you@example.com、@your-name。不翻译，中英文页一样；不写就不显示",
+                "type": "string",
+                "minLength": 1
               },
               "url": {
                 "type": "string",

@@ -48,6 +48,18 @@ const Link = z.strictObject({
   url: Url,
 });
 
+/** 关于页的一项联系方式（DESIGN 3.10）：名称、账号（不翻译，只写一份，可以不写）、链接 */
+const Contact = z.strictObject({
+  label: ConfigLine.meta(label('名称', '比如 { "zh": "邮箱", "en": "Email" }；Instagram 这种不用翻译的只写一份')),
+  handle: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .meta(label('账号', '显示在名称右边，比如 you@example.com、@your-name。不翻译，中英文页一样；不写就不显示')),
+  url: Url,
+});
+
 /** 手写的拍摄参数，优先于照片里记的（决定 2）。拍摄时间用 date 写 */
 const ExifOverride = z
   .strictObject({
@@ -125,7 +137,7 @@ export const ConfigSchema = z
     about: z
       .strictObject({
         text: ConfigText.optional().meta(label('关于的正文')),
-        contacts: z.array(Link).default([]).meta(label('联系方式')),
+        contacts: z.array(Contact).default([]).meta(label('联系方式')),
       })
       .optional()
       .meta(label('关于')),
