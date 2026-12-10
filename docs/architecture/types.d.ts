@@ -428,7 +428,7 @@ export interface PageMeta {
   langSwitch?: { href: string; hreflang: string; label: string; ariaLabel: string };
   /** 这一页叫什么，「返回」写「返回<名字>」时用（丁）。和页面同一种语言 */
   pageName: string;
-  /** 没有脚本、或者从站外直接打开时，「返回」去哪里、写什么 */
+  /** 没有脚本、或者从站外直接打开时，「返回」去哪里、写什么：这种语言的首页，「返回首页」（第 6 版原型定稿） */
   back?: { href: string; label: string };
 }
 
@@ -644,6 +644,8 @@ export declare const DATA: {
   readonly positionTemplate: 'data-position-template';
   /** 「返回」链接 */
   readonly back: 'data-back';
+  /** 「返回」链接上的文字模板，由组件按页面语言写好，例如 "返回{name}"、"Back to {name}"；认不出时用 UiStrings.back */
+  readonly backTemplate: 'data-back-template';
   /** 目录抽屉的按钮和面板 */
   readonly drawerToggle: 'data-drawer-toggle';
   readonly drawer: 'data-drawer';
