@@ -178,6 +178,7 @@
           "zh": "邮箱",
           "en": "Email"
         },
+        "handle": "you@example.com",
         "url": "mailto:you@example.com"
       },
       {
@@ -185,6 +186,7 @@
           "zh": "Instagram",
           "en": "Instagram"
         },
+        "handle": "@your-name",
         "url": "https://example.com/your-instagram"
       }
     ]
