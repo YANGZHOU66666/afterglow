@@ -1,0 +1,1360 @@
+# Afterglow 架构设计
+
+> 设计稿 v1 · 2026-12-10 · 工程 · 待组长审查
+> 依据：
+> - 任务书 `docs/tasks/ARCH-design.md`（含补充 1：中英文切换）
+> - `docs/PLAN.md` v0.8、`docs/FEATURES.md` v0.2（F1–F14）、`docs/INTEGRATION.md` v1.1
+> - 定稿原型 `design/m1/v6/`
+> - main 上的 M0 代码（4a6b619）
+>
+> 附件，都在 `docs/architecture/`：
+> - `types.d.ts`：类型和接口，只有声明，`tsc --strict` 0 错误
+> - `afterglow.schema.json`：配置文件的 JSON Schema 草稿，由实验里的 zod schema 生成
+> - `afterglow.example.json`：用 17 张样张写的中英双语示例配置，zod 和 ajv 各验证了一遍
+>
+> 这是设计，不是实现：现有脚本的行为没有改，也没有写页面代码。
+
+---
+
+## 一页纸总览
+
+**一句话**：用户只管两样东西，`originals/` 里的照片和一个 JSON 配置文件。本机运行 `npm run sync`，把它们变成仓库里的「发布数据」：一份 `catalog.json`，加上去掉元数据的母版图。GitHub Actions 只用发布数据，给每种语言生成一套静态网页。浏览器里只有几段互不依赖的小脚本。
+
+```
+ 本机（有原图）                        仓库 photos/                   GitHub Actions（没有原图）          浏览器
+┌──────────────────────────┐  提交  ┌────────────────────┐  构建  ┌───────────────────────────┐  上线  ┌───────────────┐
+│ originals/ 照片           │        │ catalog.json        │        │ site-data → views(语言) → │        │ 静态 HTML      │
+│ originals/afterglow.json  │─sync─▶ │ 母版图 <id>.<指纹>.jpg │ ─────▶ │ 网址表 → 页面模板 → dist/  │ ─────▶ │ 中文 /photos/  │
+│ 读配置 · 扫描 · 组装 ·     │        │（发布数据：本机和 CI  │        │ → verify-dist 检查         │        │ 英文 /photos/en/│
+│ 处理图片 · 一次性发布      │        │  之间唯一的约定）     │        │                           │        │ + 行为脚本     │
+└──────────────────────────┘        └────────────────────┘        └───────────────────────────┘        └───────────────┘
+```
+
+**六层，依赖只朝一个方向**（箭头表示「可以用」）：
+
+```
+页面层 pages/templates/components ─▶ 视图 views ─▶ 数据契约 model + 语言 i18n ─▶ 纯算法 core
+同步流水线 scripts/lib ──────────────────────────▶ 数据契约 model + 语言 i18n ─▶ 纯算法 core
+浏览器行为 client ────────────────────────────────────────────────────────────▶ 纯算法 core
+```
+
+`core` 不依赖任何东西：不读文件、不碰页面、不引用 Astro。所以构建时、浏览器里、sync 里用的是同一份代码。
+
+**最重要的七个决定**
+
+1. **配置 → 发布数据 → 网页，分成两段。**
+   - 用户手改的配置文件和原图都不进仓库。
+   - `sync` 在本机把配置校验好、和照片对上、补齐默认值，写成 `catalog.json`。构建只认 `catalog.json`。
+   - 出错时，`sync` 什么都不写，构建直接失败。线上永远是上一个完整的版本。（第 1、4 节）
+2. **每个字段只声明一次。** 字段的类型、默认值、范围、中文名、说明都写在 zod schema 里。校验、补默认值、JSON Schema（编辑器里的提示）、中文报错里的字段名，全部从这一处来。（第 4.3 节）
+3. **语言只是一个参数。**
+   - 网址、视图都接收「语言」参数。
+   - 全站只有一个页面入口文件，按一张网址表生成两种语言的全部页面，每种页面的模板只写一次。
+   - 界面文字两种语言放在一处，少一条构建就失败。
+   - 内容缺英文时退回中文，并标出实际语言。（第 6、7 节）
+4. **每页一个网址，静态生成。** 精选、全部照片的翻页，单张大图，英文版的每一页，都有自己的网址，没有脚本也能看、能翻、能切换语言。分页规则写成纯函数，只写一次。（第 6、8 节）
+5. **等高行在浏览器里排，但在第一次绘制之前排好。**
+   - 屏幕宽度只有浏览器知道。构建时只给出宽高比，没有脚本时用 CSS 换行。
+   - 有脚本时，同一个纯函数在页面里同步算一次，避免布局跳动（CLS）。（第 8 节）
+6. **不用前端框架。** 7 个行为各是一个小文件，只认 HTML 上的 `data-` 属性，互相不引用。（第 8 节）
+7. **零个新依赖。**
+   - 带行号的 JSON 解析器自己写：实验里约 80 行，和 `JSON.parse` 对照 3000 份随机 JSON 结果一致。
+   - 校验用 Astro 自带的 zod。
+   - 站点地图继续用 M0 已有的 `@astrojs/sitemap`，打开它的多语言选项即可。
+
+**三个要求怎么检查**：第 0 节把它们写成了检查清单。依赖方向和「同一件事只写一次」由一个自动测试检查（`architecture.test.mjs`），不靠人记。
+
+**要决定的事**：第 14 节。12 项给用户，其中 5 项是中英文切换带来的；3 项给组长。每项都有选项和建议。
+
+**读的顺序**：总览 → 第 1 节（总图）→ 第 3 节（领域模型）→ 第 6 节（网址和语言）→ 附录 A（给用户看的配置文件）→ 第 14 节（待定问题）。其余各节按需查。
+
+---
+
+## 0. 三个要求，换成能检查的标准
+
+### 0.1 检查清单
+
+| 要求 | 标准 | 怎么检查 |
+|---|---|---|
+| **高内聚** | 每个模块的职责能用一句话说清 | 第 2 节模块清单，每个模块都有「一句话职责」，审查时说不清的就要拆 |
+| | 同一件事只在一个地方实现 | 0.2 节的表：每条规则只有一个「负责的地方」；`architecture.test.mjs` 自动检查其中能查的几条 |
+| | 改一个功能，只动一两个模块 | 第 9 节逐个走查 8 个扩展场景 |
+| **低耦合** | 依赖只朝一个方向 | `architecture.test.mjs`：扫描每个文件的 `import`，按 0.3 节的规则表判断 |
+| | 模块之间只通过写明的接口交流 | 接口都在 `types.d.ts`；跨层只传这些类型，由 `astro check` 检查 |
+| | 页面不直接读文件和配置 | 只有 `src/data/site-data.js` 能读 `catalog.json` 和母版图（自动检查） |
+| | 图片处理不知道页面长什么样 | `scripts/lib/photos/` 不能引用 `src/views`、`src/templates`、`src/components`、`src/pages`（自动检查）；页面要的尺寸档位在 `src/model/image-presets.js`，构建时才用 |
+| | 浏览器脚本之间只靠 `data-` 属性 | `src/client/*.js` 之间不能互相引用，只能引用 `src/core` 和 `src/client/lib`（自动检查）；`data-` 属性的名字集中在一个常量里（第 8.2 节） |
+| | 组件不知道当前是哪种语言 | 组件不引用 `src/i18n`，文字都从 props 进来（自动检查） |
+| **高可扩展** | 常见的变化只改配置，或者只加模块 | 第 9 节：8 个场景里，4 个只改配置，2 个是加文件、外加改几处登记，1 个只改一个文件，再加一种语言只改 2 个文件和语言按钮 |
+
+### 0.2 「同一件事只写一次」：每条规则由谁负责
+
+| 规则 | 只写在这里 | 谁会用 |
+|---|---|---|
+| `/photos` 前缀、域名 | `site.config.mjs` | `astro.config.mjs`、`core/routes`、`verify-dist` |
+| 每种页面的网址长什么样（含语言前缀） | `src/core/routes.js` | 视图、网址表、`verify-dist` |
+| 支持哪些语言；每种语言的 `lang` 标记、网址前缀、分享卡片语言 | `src/i18n/locales.js` | 网址、视图、配置 schema（文字能写哪几种语言、哪些系列 id 被占用）、`astro.config.mjs`（站点地图） |
+| 界面上的固定文字（两种语言）、日期的显示格式 | `src/i18n/ui.js` | 视图（交给组件）、浏览器脚本经由 HTML 拿到 |
+| 内容缺英文时怎么退回 | `src/views/text.js` | 所有视图 |
+| 文件名怎么变成照片 id、哪些系列 id 被占用 | `src/core/ids.js` | 扫描、配置校验、组装 |
+| 拍摄时间的写法、是否真实存在 | `src/core/dates.js` | 配置校验、全部照片的年份 |
+| 每页几张；最后一页不到三分之一并入前一页 | `src/core/paginate.js` 的 `mergeShortTail` | 精选、全部照片（按年份分页最后也调用它） |
+| 等高行怎么换行 | `src/core/justify.js` | 浏览器里的 `rows`（第一次同步排版，以及之后窗口变化） |
+| 配置里每个字段：类型、默认值、范围、中文名、说明 | `scripts/lib/config/config-schema.js`（显示设置和文字的形状在 `src/model/`） | 校验、默认值、JSON Schema、中文报错 |
+| `catalog.json` 的格式 | `src/model/catalog-schema.js` | sync 写之前检查，构建读之后检查 |
+| 主系列怎么定 | `scripts/lib/catalog/plan-catalog.js` | — |
+| 图片描述（替代文字）缺省时怎么取 | `src/views/cells.js` | — |
+| 每种用途的图片尺寸和格式 | `src/model/image-presets.js` | `Photo` 组件、分享卡片、体积预算检查 |
+| 颜色、字号、间距、断点 | `src/styles/tokens.css`（从 `docs/DESIGN.md` 抄过来） | 所有组件的样式；脚本要用断点时读 CSS 变量 |
+| `data-` 属性的名字 | `src/client/lib/data-attrs.js` | 组件写、浏览器脚本读 |
+| 哪种页面用哪个模板 | `src/pages/[...path].astro` 里的一张登记表 | — |
+| 中文报错的格式（文件、行、列） | `scripts/lib/problems.js` | sync、release、配置检查 |
+
+### 0.3 依赖规则（`architecture.test.mjs` 按这张表检查）
+
+| 这里的文件 | 可以引用 | 不能引用 |
+|---|---|---|
+| `src/core/` | 同目录 | 其他一切，包括 `node:*`、`astro*`、`window`/`document` |
+| `src/i18n/` | 同目录 | 其他一切 |
+| `src/model/` | `src/core`、`src/i18n/locales.js`、`astro/zod` | 文件读写、视图、页面 |
+| `src/views/` | `src/core`、`src/model`、`src/i18n` | `astro:*`、`node:*`、`src/data`、组件 |
+| `src/data/site-data.js` | `src/core`、`src/model`、`src/i18n`、Vite 的 `import.meta.glob` | 视图、组件 |
+| `src/pages/` | `src/data`、`src/views`、`src/templates`、`src/layouts` | 直接读 `catalog.json`、自己拼网址 |
+| `src/templates/`、`src/layouts/`、`src/components/` | `src/model`（只用类型和图片档位）、`src/components`、`src/client`（写在 `<script>` 里） | `src/data`、`src/views`、`src/i18n`（数据和文字都从 props 进来） |
+| `src/client/*.js` | `src/core`、`src/client/lib` | 其他 `src/client/*.js`、`src/model`、`src/views`、`src/i18n` |
+| `scripts/lib/` | `src/core`、`src/model`、`src/i18n/locales.js`、`node:*`、sharp、exifr | `src/views`、`src/templates`、`src/components`、`src/pages`、`src/client` |
+
+另外还检查两条：
+- `'/photos'` 这个字符串只出现在 `site.config.mjs`；
+- 颜色值（`#xxx`、`rgb(`）只出现在 `tokens.css`。
+
+---
+
+## 1. 总图：从原图到网页
+
+### 1.1 数据流
+
+```mermaid
+flowchart LR
+  subgraph local["本机 · npm run sync（或 release）"]
+    O["originals/ 照片"] --> SCAN["扫描<br>scanOriginals"]
+    C["originals/afterglow.json"] --> READ["读配置<br>readConfig"]
+    SCAN --> PLAN["组装<br>planCatalog"]
+    READ --> PLAN
+    PLAN --> IMG["处理图片<br>processImages"]
+    IMG --> PUB["发布<br>publish"]
+  end
+  PUB -- "catalog.json + 母版图<br>（release 提交、推送）" --> REPO[("仓库 photos/")]
+  subgraph ci["GitHub Actions · astro build"]
+    REPO --> DATA["读发布数据<br>site-data"]
+    DATA --> VIEWS["视图 views<br>每种语言算一遍"]
+    VIEWS --> TABLE["网址表<br>allPages"]
+    TABLE --> PAGES["页面入口 [...path]<br>→ 模板 → 组件"]
+    PAGES --> DIST["dist/"]
+    DIST --> VERIFY["检查<br>verify-dist"]
+  end
+  VERIFY --> LIVE["线上 /photos/ 和 /photos/en/"]
+  LIVE --> CLIENT["浏览器行为<br>client/*"]
+```
+
+前一步有 `error` 就停，后面的都不做：
+
+| 哪一步出错 | 结果 |
+|---|---|
+| 读配置、扫描、组装 | `sync` 打印中文问题清单，退出码 1，仓库里什么都没动 |
+| 处理图片 | 同上。新母版图只写进暂存区 `.cache/stage/` |
+| 发布 | 分三步：① 写新母版图，文件名带内容指纹，不覆盖旧的；② 一次性替换 `catalog.json`，先写临时文件再改名；③ 删掉不再用的旧母版图。①、② 之间中断时，`catalog.json` 还是旧的，旧母版图也都在，仓库里永远是一个完整的版本 |
+| `release` | 同步、构建、检查任何一步失败就停，不提交、不推送（M0 已经这样） |
+| 构建（CI） | `site-data` 用 `catalog-schema` 检查发布数据，并检查两种语言的界面文字是否齐全。不对就抛出中文错误，构建失败，部署那一步不会运行，线上还是上一个版本 |
+| `verify-dist` | 发现坏链、前缀不对、语言标记不对、图片带元数据、超出体积预算时失败，不部署 |
+
+所以**不会发布半个网站**：要么整个新版本上线，要么什么都不变。
+
+### 1.2 分层
+
+| 层 | 目录 | 职责 | 输入 → 输出 | 可以依赖 |
+|---|---|---|---|---|
+| L0 纯算法 | `src/core/` | 分页、等高行、拍摄时间、id 规则、网址 | 数据 → 数据 | 无 |
+| L1 数据契约和语言 | `src/model/`、`src/i18n/` | `catalog.json` 的格式、显示设置、图片档位、类型；支持的语言、界面文字 | — | L0 |
+| L2 同步流水线 | `scripts/lib/` + `scripts/*.mjs` | 原图 + 配置 → 发布数据 | 文件 → 文件 | L0、L1 |
+| L3 视图 | `src/views/` | 发布数据 + 语言 → 每种页面要的数据；全站网址表 | `Site`、语言 → `XxxView` | L0、L1 |
+| L4 页面 | `src/data/`、`src/pages/`、`src/templates/`、`src/layouts/`、`src/components/` | 视图 → HTML | `XxxView` → HTML | L0、L1、L3 |
+| L5 浏览器行为 | `src/client/` | 页面上的交互 | HTML 上的 `data-` 属性 → 交互 | L0 |
+
+每一层解决的具体问题：
+- **L0** 让同一条规则只写一次，而且三处都能用：等高行在浏览器里算，分页在构建时算，日期规则 sync 校验时用。
+- **L1** 是本机和 CI 之间唯一的约定。原图不进仓库，CI 只能看到发布数据，两边必须按同一个格式写和读。支持哪些语言也是两边共用的约定。
+- **L2** 把「用户写错了」挡在本机：报错能指到配置文件的第几行，而 CI 里已经看不到配置文件了。
+- **L3** 把「页面要什么数据」从 Astro 里拿出来，做成纯函数，不用构建就能测。例如「目录列前 8 个、第 9 个起出现『查看全部』」「缺英文时退回中文并标出 `lang`」。
+- **L4** 只管长什么样。
+- **L5** 只管交互，没有脚本时页面照样能用。
+
+---
+
+## 2. 模块清单
+
+记号：
+- **职责**：一句话；
+- **接口**：见 `types.d.ts` 里同名的声明；
+- **不能知道**：这个模块必须保持无知的东西。
+
+### 2.1 L0 纯算法 `src/core/`
+
+| 模块 | 职责 | 公开接口 | 依赖 | 不能知道 | 怎么测 |
+|---|---|---|---|---|---|
+| `ids.js` | 文件名 → 照片 id；系列 id 的规则和占用名 | `photoIdFromFilename`、`SLUG_RE`、`RESERVED_SERIES_IDS` | 无 | 文件在哪、配置长什么样 | 单元测试：中文文件名、大写、空格、HEIC |
+| `dates.js` | 拍摄时间的校验、规范化、拆出年月日 | `parsePhotoDate` | 无 | 配置字段名、显示成什么样 | 单元测试：闰年、月底、不存在的日期（沿用 M0 问题 18 的用例） |
+| `paginate.js` | 分页规则 | `pageSizes`、`mergeShortTail`、`paginateByYear` | 无 | 照片、页面 | 单元测试 + 性质测试：总数不变、顺序不变、除最后一页外每页正好 N 张、最后一页 ≥ N/3、一年不被切出一小截 |
+| `justify.js` | 等高行的换行（动态规划，算法参考原型 v6） | `justifyRows` | 无，**而且不能有任何 import**（要原样内联进页面） | DOM、屏幕 | 单元测试：每行高度在 0.7–1.45 倍之间、顺序不变、全景照片、只有 1 张 |
+| `routes.js` | 所有网址，含语言前缀 | `createRoutes(basePath, locale)`、`toPathParam`、`localeOfPath` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应 |
+
+### 2.2 L1 数据契约和语言 `src/model/`、`src/i18n/`
+
+| 模块 | 职责 | 公开接口 | 依赖 | 不能知道 | 怎么测 |
+|---|---|---|---|---|---|
+| `model/types.d.ts` | 跨层传递的类型 | 见附件 | — | — | `astro check` |
+| `model/settings.js` | 显示设置（每页几张等）的 schema，配置和发布数据共用 | `DisplaySettingsSchema` | `astro/zod` | — | 默认值、范围 |
+| `model/localized.js` | 「可以写两种语言的文字」的形状：配置里怎么写、发布数据里怎么存 | `ConfigText`、`ConfigLine`、`toLocalized` | `i18n/locales`、zod | 页面 | 三种写法都能读；只写中文、写全两种 |
+| `model/photo-text.js` | 照片的文字字段（标题、说明、图片描述……），配置和发布数据共用 | `PhotoTextFields` | `localized` | 页面 | 随 `config-schema`、`catalog-schema` 一起测 |
+| `model/catalog-schema.js` | `catalog.json` 的格式和检查（含引用一致性） | `CatalogSchema`、`parseCatalog(json)` | L0、zod | 原图、配置文件 | 用示例配置生成的发布数据做正反例 |
+| `model/image-presets.js` | 每种用途的图片尺寸、格式、`sizes` | `IMAGE_PRESETS` | 无 | 图片怎么生成 | 体积预算测试（第 5.3 节） |
+| `i18n/locales.js` | 支持哪些语言，每种语言的 `lang` 标记、网址前缀、分享卡片语言、按钮上的名字 | `LOCALES`、`DEFAULT_LOCALE` | 无 | — | — |
+| `i18n/ui.js` | 两种语言的界面文字（含日期格式、单复数） | `UI` | 无 | 页面、组件 | 两种语言的键完全一样、没有空字符串、函数都返回文字 |
+
+### 2.3 L2 同步流水线 `scripts/`
+
+| 模块 | 职责 | 公开接口 | 依赖 | 不能知道 | 怎么测 |
+|---|---|---|---|---|---|
+| `lib/problems.js` | 问题的格式：中文、文件、行、列；按级别分组打印 | `Problem`、`formatProblems` | 无 | 是谁报的 | 快照测试 |
+| `lib/config/json-position.js` | 带位置的 JSON 解析：行列号、中文语法提示、重复的键 | `parseJson(text)` | 无 | 配置的字段 | 和 `JSON.parse` 对照随机 JSON；每种语法错一个用例 |
+| `lib/config/config-schema.js` | 配置文件每个字段的声明（唯一一处） | `ConfigSchema`、`CONFIG_VERSION` | L1、zod | 照片文件 | 示例配置通过；每种字段错误一个用例 |
+| `lib/config/migrate.js` | 旧版本配置在内存里升级到当前版本 | `migrate(json)` | 无 | — | 每次升级一对「前、后」样例 |
+| `lib/config/explain.js` | zod 的问题 → 中文提示（字段中文名取自 schema） | `explainIssue` | zod | — | 每种问题一个快照 |
+| `lib/config/read-config.js` | 读配置：文件 → 解析 → 升级 → 校验 | `readConfig(file)` | 上面四个 | 照片 | 坏文件用例 |
+| `lib/photos/scan.js` | 找出 `originals/` 里的照片，算 id，查重名和不支持的格式 | `scanOriginals(dir)` | L0 `ids`、`heic` | 配置、系列 | 临时目录用例（沿用 M0 的扩展名、HEIC、视频、RAW 用例） |
+| `lib/photos/pipeline.js` | 一张原图 → 母版图 + 占位图 + 平均色；去掉全部元数据；检查疑似损坏 | `renderMaster` | sharp | 页面、尺寸档位、语言 | 沿用 M0 测试 |
+| `lib/photos/exif.js` | 从原图读白名单里的拍摄参数和时间 | `extractExif` | exifr | — | 沿用 M0 |
+| `lib/photos/heic.js`、`photo-errors.js` | HEIC 转换；图片错误的中文说明 | 不变 | — | — | 沿用 M0 |
+| `lib/photos/cache.js` | 原图指纹缓存（大小 + 修改时间没变就不重算） | `hashWithCache` | `node:*` | — | 临时目录 |
+| `lib/catalog/plan-catalog.js` | 配置 + 照片文件 → 要发布什么：查引用、算主系列、补轮播、找没用上的照片、认出改名、统一文字形状、列出缺英文的地方 | `planCatalog` | L0、L1 | 图片内容、页面 | 纯函数，用例最多（第 12 节） |
+| `lib/catalog/process.js` | 只处理新增、改过的照片，其余沿用上次的结果 | `processImages` | `pipeline`、`cache` | 配置的写法 | 计数：第二次同步 0 张重新处理 |
+| `lib/catalog/diff.js` | 和上次比：增、删、改、文字变化，用于汇总和提交说明 | `diffCatalog` | 无 | — | 沿用 M0 `gallery-diff` 的用例 |
+| `lib/publish.js` | 一次性发布：写母版图 → 替换 `catalog.json` → 清理旧图；删除保险 | `publish` | `node:fs` | 配置 | 在中途模拟失败，检查仓库仍然完整 |
+| `lib/cli-options.js`、`preflight.js` | 命令行参数、开工前检查 | 不变 | — | — | 沿用 M0 |
+| `sync.mjs` | 命令：把上面几步串起来，打印结果 | CLI | 上面全部 | — | 端到端（临时目录） |
+| `release.mjs` | 命令：同步 → 构建 → 检查 → 提交 → 推送 | CLI | `sync`、git | 配置的写法 | 沿用 M0 的端到端测试 |
+| `config-check.mjs`（新） | 命令：只检查配置和照片对不对得上、哪里缺英文，不处理图片，几秒出结果 | CLI | `readConfig`、`scan`、`planCatalog` | — | 端到端 |
+| `verify-dist.mjs` | 构建结果检查（第 12 节） | CLI | L0 `routes`、L1 | 原图 | 沿用 + 新用例 |
+
+### 2.4 L3 视图 `src/views/`
+
+全部是纯函数，形如 `(site, locale) → XxxView`。它们不引用 Astro，可以直接用 `node --test` 测。
+
+| 模块 | 职责 | 接口 |
+|---|---|---|
+| `text.js` | 从 `{ zh, en? }` 里取当前语言的文字；缺了就退回中文，并标出实际语言 | `pickText(localized, locale) → TextView` |
+| `cells.js` | 照片 → 等高行的一格（替代文字、拍摄信息、「来自 X」） | `photoCell(site, locale, id, { from })` |
+| `chrome.js` | 顶栏、目录、页脚：列前 X 个系列、「查看全部 N 个」、「正在看」、其他站入口、当前语言的界面文字 | `Views.chrome` |
+| `home.js` | 首图轮播、精选分页、首页系列卡片 | `Views.homePages` |
+| `series.js` | 系列页 | `Views.seriesPages` |
+| `photo.js` | 单张大图页：主系列里的上一张、下一张 | `Views.photoPages` |
+| `all-photos.js` | 全部照片：排序、按年份分段、分页 | `Views.allPhotosPages` |
+| `all-series.js`、`about.js`、`not-found.js` | 全部系列、关于、404（两种语言都在一页） | `Views.allSeries`、`Views.about`、`Views.notFound` |
+| `meta.js` | 每页的标题、描述、分享图、规范网址、另一种语言的同一页、「返回」的名字和去处 | 被上面各个视图调用 |
+| `pages.js` | 全站网址表：所有语言 × 所有页面，每一项是「网址参数 + 视图 + 顶栏目录数据」 | `Views.allPages` |
+
+- **依赖**：L0、L1。
+- **不能知道**：Astro、文件、屏幕宽度。
+- **测试**：用示例配置（17 张，中英双语、故意缺几处英文）组装出的 `Site` 做夹具，检查每种视图在两种语言下的结果。
+
+### 2.5 L4 页面
+
+| 模块 | 职责 | 备注 |
+|---|---|---|
+| `src/data/site-data.js` | **唯一**读 `catalog.json` 和母版图的地方：检查格式和界面文字是否齐全，建索引，把每张照片的母版图对应到 Astro 的图片对象（`Site.image`） | 用 JSON import 和 `import.meta.glob`（实验已验证）；不再用 content collections。视图把图片对象原样放进 `PhotoCellView.image`，所以组件不用自己找图 |
+| `src/pages/[...path].astro` | **全站唯一的页面入口**：`getStaticPaths` 直接用网址表 `allPages`，按页面种类交给对应的模板 | 约 20 行，见 7.1 节 |
+| `src/pages/404.astro` | 404（两种语言都在一页） | GitHub Pages 只认一个 404.html |
+| `src/templates/*Page.astro` | 每种页面一个模板：拿到视图，摆放组件 | 不取数据 |
+| `src/layouts/Base.astro` | `<html>` 外壳：`lang`、head（标题、描述、分享卡片、`hreflang`、字体、tokens）、顶栏、目录、页脚、`data-page-name` | — |
+| `src/components/*.astro` | 只接收 props，不取数据、不挑语言（清单见第 7 节） | — |
+| `src/styles/tokens.css`、`global.css` | 设计变量、基础样式 | 第 7.4 节 |
+
+### 2.6 L5 浏览器行为 `src/client/`
+
+清单和 `data-` 约定见第 8 节。规则：
+- 每个文件只认自己的 `data-` 属性；
+- 可以引用 `src/core` 和 `src/client/lib`（`data-attrs.js`、`modal.js`、`page-memory.js`）；
+- 不能引用别的行为；
+- 不写任何界面文字：要显示的文字由组件按页面的语言写在 HTML 上。
+
+---
+
+## 3. 领域模型
+
+### 3.1 实体
+
+| 实体 | 是什么 | 主要字段 | 从哪来 |
+|---|---|---|---|
+| **照片** Photo | `originals/` 里的一个图片文件 | id、宽高、占位图、平均色、标题、说明、图片描述、拍摄时间、拍摄参数、主系列 | 文件 + 配置 `photos` + 原图里的 EXIF 白名单 |
+| **系列** Series | 一组有顺序的照片 | id、名称、介绍、封面、照片 id 列表 | 配置 `series` |
+| **站点设置** | 全站的文字和参数 | 站名、语言、首页文字、首页轮播 / 精选 / 系列、显示设置、关于、其他站 | 配置 `site`、`home`、`settings`、`about`、`links` |
+
+- **照片和系列是多对多**：一张照片可以在几个系列里，也可以不在任何系列里、只在精选里。
+- **关系只记在系列那一边**（`series[].photos`），因为系列内的顺序要由那个列表决定。
+- **所有给人看的文字**（名称、介绍、标题、说明、图片描述、关于、链接名）都可以有中英两份，**中文必有，英文可缺**。id、文件名、日期、拍摄参数和语言无关。
+
+### 3.2 id 怎么定
+
+**照片 id = 文件名规范化**，沿用 M0 的 `photoIdFromFilename`：
+- 去掉扩展名，转小写，不是英文字母或数字的字符换成 `-`。例如 `01-sf-golden-gate-pink-dusk.jpg` → `01-sf-golden-gate-pink-dusk`，`DSC_1234.JPG` → `dsc-1234`。
+- 文件名里没有英文和数字时（`金门大桥.jpg`），用文件名算一个固定的短码 `p-1a2b3c4d`。
+- **配置里引用照片时，先用同一个函数规范化再查**。用户写 `01-sf-golden-gate-pink-dusk`、`01-sf-golden-gate-pink-dusk.jpg`，或者直接从访达粘贴文件名，都能对上。
+- 照片在 `originals/` 下的**哪个文件夹里没有关系**，所以照片 id 在全站必须唯一。`a.jpg` 和 `a.png`、`A.jpg` 和 `a.jpg` 会报重名（沿用 M0 的 `describeIdClash`）。
+
+**系列 id 由用户在配置里写**：
+- 只能用英文小写字母、数字、连字符，例如 `bay-area-dusk`。
+- 它会出现在网址里，中英两种语言共用。
+- 不能用网站自己占用的名字：`p`、`page`、`all`、`series`、`about`、`404`、`_astro`，以及语言前缀 `zh`、`en`。
+
+### 3.3 文件改名、换图
+
+| 用户做了什么 | sync 怎么认出来 | 结果 |
+|---|---|---|
+| **换图**：文件名不变，内容换了 | 内容指纹变了 | 重新处理，母版图换新指纹的文件名，旧的在发布后删掉。网址不变 |
+| **改名** | 旧 id 不见了，又多了一个**内容指纹一样**的新文件 | 配置里还写着旧名字，所以报 error，提示精确到行：「照片 `01-a` 不见了，但多了一张内容完全一样的 `01-b.jpg`，像是改了名。请把配置里的 `01-a` 改成 `01-b`（第 12、40、88 行）」 |
+| **删掉一张照片** | 配置里还引用着它时报 error，指出每一处引用；没被引用的照片本来就没发布，什么都不用做 | — |
+| **删掉很多**（发布的照片少了 5 张以上，或者少了一半以上） | 和上次的 `catalog.json` 比 | 沿用 M0 的删除保险：要加 `--allow-delete` |
+
+改名会让这张照片的网址变掉，旧链接会 404。v1 先接受。以后需要时，可以在配置里加一个 `redirects` 表，再在构建时生成跳转页（做法同第 9 节场景 4），现在不做。
+
+### 3.4 一张照片在几个系列里
+
+- **主系列**：配置里写了 `mainSeries` 就用它；没写就用全站系列顺序里排在最前面的、包含这张照片的系列。由 `planCatalog` 算好、写进发布数据，页面直接用。
+- **大图里的「来自 X」**：
+  - 从**系列页**打开时，不写（就在这个系列里）。
+  - 从**精选、全部照片**打开时，写主系列。
+  - 单张大图页上，写主系列，上一张、下一张也在主系列里切换。
+- **网址**：一张照片（每种语言）只有一个网址，和它在几个系列里无关（第 6 节，待定问题 1）。
+
+### 3.5 派生出来的视图
+
+都由第 2.4 节的视图函数算出来，每种语言各算一遍。页面拿到的就是这些结果，不再自己算。
+
+| 视图 | 规则 | 来源 |
+|---|---|---|
+| **首图轮播** | 配置写了 `home.hero`：按顺序取前 `heroCount` 张，没写 `photo` 的用那个系列的封面。没写 `home.hero`：从首页系列里依次取封面，跳过全景（宽高比 > 2），取到 `heroCount` 张为止。写了全景时给提醒（F1：建议只放普通横图） | F1 |
+| **精选分页** | 按 `home.featured` 的顺序；`pageSizes(总数, featuredPerPage)` 分页 | F1 |
+| **全部照片** | 所有要发布的照片，按拍摄时间从新到旧，同一时间按全站系列顺序；没有时间的放在最后一组「时间未知」；`paginateByYear(…, allPhotosPerPage)` 分页 | F12 |
+| **目录里的系列** | 全站顺序的前 `drawerSeries` 个；系列总数更多时加「查看全部 N 个系列」；当前所在的系列标「正在看」 | F7 |
+| **首页系列卡片** | `home.series`，不写就是全部系列；总数多于展示数时，最后一张是「查看全部」 | F1、F11 |
+| **全部系列** | 所有系列，全站顺序 | F11 |
+| **「返回」（丁）** | 每页有自己的名字（`pageName`，和页面同一种语言）：首页叫「首页」，系列页是系列名，单张大图是照片标题（没有标题时叫「照片」），其他页是页名。另外给一个没有脚本时的去处：系列页、全部系列、全部照片、关于都回首页，单张大图回主系列 | F2，第 8.4 节 |
+| **图片描述（替代文字）** | 图片描述 → 标题 → 「主系列名 第 N 张」（组长 2026-12-09 定） | PLAN 决策记录 |
+| **语言按钮** | 同一页的另一种语言版本的网址。没有生成英文时不出现 | F14，第 6.4 节 |
+| **一段文字** | 有当前语言就用当前语言；没有就退回中文，并在元素上标 `lang="zh-CN"`（待定问题 9） | F14 |
+
+### 3.6 边界情况
+
+下面是建议的处理，标 ★ 的要用户定（见第 14 节）。
+
+| 情况 | 建议 |
+|---|---|
+| ★ 精选是空的 | 首页不显示「精选」这一块，`sync` 提醒 |
+| ★ 照片没写进任何系列、也不在精选里 | 不发布（相当于草稿），`sync` 列出这些照片 |
+| ★ 某段文字缺英文 | 英文页上显示中文并标出语言，`sync` 列出缺了哪些（警告，不阻止发布） |
+| 照片没有拍摄时间 | 照常发布；在全部照片里排在最后的「时间未知」组；`sync` 列出来 |
+| 系列只有 1 张照片 | 正常 |
+| 封面不在这个系列的照片里 | error |
+| 同一个系列里同一张照片写了两次 | error |
+
+---
+
+## 4. 配置文件
+
+### 4.1 放哪、怎么拆
+
+**建议**：一个文件，放在 `originals/afterglow.json`，和照片放在一起（待定问题 4）。
+
+- **为什么和照片放在一起**：用户只需要找一个文件夹。照片和描述照片的文字放在一起，备份、换电脑时一起搬走。
+- **为什么只有一个文件**：17 张、双语时约 270 行，500 张时约 6000 行。分成好几个文件，就要记哪样东西在哪个文件里。一个文件用编辑器的搜索（文件名就是 id）和折叠就够了。
+- **以后真的太长了**：只改 `read-config`，让 `photos` 可以放到同目录的 `photos.json` 里（读进来后合并），其他模块都不用动。现在不做。
+- **路径可以换**：`sync --config <文件>`，或者环境变量 `AFTERGLOW_CONFIG`，和现在的 `--originals` 一样。
+- **为什么不放进仓库**：
+  - 放进仓库，用户就要在代码仓库里改东西，还要和 release 的提交混在一起；
+  - 照片反正要在本机处理，配置放在本机最顺；
+  - 代价是配置文件本身没有版本记录，但每次发布的 `catalog.json` 在仓库里有完整的历史，必要时可以还原。
+
+### 4.2 字段
+
+完整的例子见 `docs/architecture/afterglow.example.json`，说明见附录 A。「默认」一栏写「—」的是必填项。
+
+表里「文字」都可以写两种语言：只有中文时直接写 `"…"`；有英文时写成 `{ "zh": "…", "en": "…" }`。「几段」表示还可以写成 `["第一段", "第二段"]`。
+
+| 字段 | 类型 | 默认 | 含义 |
+|---|---|---|---|
+| `version` | `1` | — | 配置格式的版本 |
+| `site.title` | 文字 | `"Afterglow"` | 站名 |
+| `site.languages` | `["zh", "en"]` 或 `["zh"]` | `["zh", "en"]` | 生成哪些语言的页面；英文没准备好时写 `["zh"]` |
+| `site.tagline` | 文字 | 没有 | 首页大标题 |
+| `site.intro` | 文字，可分段 | 没有 | 首页大标题下面的一行 |
+| `settings.heroCount` | 整数 1–12 | 6 | 首图轮播几张 |
+| `settings.featuredPerPage` | 整数 6–200 | 24 | 精选每页几张 |
+| `settings.allPhotosPerPage` | 整数 6–200 | 24 | 全部照片每页几张 |
+| `settings.drawerSeries` | 整数 1–50 | 8 | 目录里列前几个系列 |
+| `home.hero` | 列表：`{ series, photo? }` | 从首页系列里取封面 | 首图轮播：每张代表一个系列 |
+| `home.featured` | 照片列表 | `[]` | 精选，按这个顺序 |
+| `home.series` | 系列 id 列表 | 全部系列 | 首页下面展示哪些系列 |
+| `series[]` | 列表 | — | 全站的系列，**这个顺序就是目录和全部系列页的顺序** |
+| `series[].id` | 网址名 | — | 用在网址里，两种语言共用 |
+| `series[].title` | 文字 | — | 系列名 |
+| `series[].intro` | 文字，可分段 | 没有 | 系列介绍 |
+| `series[].cover` | 照片 | 第一张 | 封面 |
+| `series[].photos` | 照片列表，至少 1 张 | — | 系列里的照片，按这个顺序 |
+| `photos.<照片>.title` | 文字 | 没有 | 标题 |
+| `photos.<照片>.caption` | 文字，可分段 | 没有 | 说明 |
+| `photos.<照片>.alt` | 文字 | 见第 3.5 节 | 图片描述（读屏软件用） |
+| `photos.<照片>.date` | `2025` / `2025-08` / `2025-08-12` / `2025-08-12 18:30` | 照片里的拍摄时间 | 拍摄时间 |
+| `photos.<照片>.mainSeries` | 系列 id | 第一个包含它的系列 | 「来自 X」写哪个系列 |
+| `photos.<照片>.exif` | 相机、镜头、焦距、光圈、快门、ISO | 照片里的 | 手写的拍摄参数（待定问题 2） |
+| `about.text` | 文字，可分段 | 没有 | 「关于」页的正文 |
+| `about.contacts` | 列表：`{ label, url }` | `[]` | 联系方式，`label` 是文字 |
+| `links` | 列表：`{ label, url }` | `[]` | 另外两个站，上线了才写进来 |
+
+**字段名用英文**（建议；待定问题 4 里也给了用中文的选项）：
+- 打字段名时不用切换输入法，少一类全角引号、全角冒号的错误；
+- 不用在中文名和代码里的名字之间再做一次映射。
+
+中文说明放在 JSON Schema 里：编辑器把鼠标放上去就能看到；报错时也带上中文名，例如「`featuredPerPage`（精选每页几张）要在 6 到 200 之间」。
+
+**文字的三种写法**都由 `src/model/localized.js` 定义：
+- `"外滩"`：只有中文；
+- `["第一段", "第二段"]`：中文，分段；
+- `{ "zh": "外滩", "en": "The Bund" }`：中英两份，`zh` 必写，`en` 可以先空着。
+
+只写一个字符串时**一定当作中文**，不会因为别的设置变成英文。这样「先只写中文，以后再补英文」不用改已经写好的东西。
+
+**`photos` 用照片文件名做键**：找一张照片的文字时直接搜文件名。同一张照片写了两次（JSON 里重复的键）会报错。普通的 `JSON.parse` 会悄悄只留后一个，这也是要自己写解析器的原因之一。
+
+### 4.3 加一个新参数要改几处
+
+**一处声明，加上用到它的地方。**
+
+**例 1：加「系列页每页几张」**
+- 在 `src/model/settings.js` 加一行：`seriesPerPage: z.number().int().min(6).max(500).default(60).meta({ title: '系列页每页几张', description: '…' })`。
+- 在 `src/views/series.js` 里用它。
+- 以下都自动跟上：校验、默认值、JSON Schema、编辑器提示、中文报错里的字段名、`catalog.json` 的格式、类型推导。
+
+**例 2：照片加「地点」（要能写两种语言）**
+- 照片的文字字段定义在 `src/model/photo-text.js`，配置和发布数据共用。在这里加一行 `place: Line.optional()`，用的是现成的「可以写两种语言的一行文字」。
+- `planCatalog` 把照片的文字字段整体带过去，统一成 `{ zh, en? }`，不用改。
+- 缺英文的检查也是按「文字」类型自动做的，不用改。
+- 再加上用到它的视图和组件。
+
+### 4.4 校验
+
+分三关，每一关的问题都带文件和行号，全部用中文：
+
+1. **语法**（`json-position`）：
+   - 漏逗号、多逗号；
+   - 中文引号、中文逗号、中文冒号；
+   - 注释、单引号、没闭合、空文件；
+   - 重复的键。
+2. **字段**（zod schema + `explain`）：
+   - 缺必填项、类型不对、数字超出范围；
+   - id 格式、占用的名字；
+   - 日期不存在；
+   - 不认识的字段（会猜「是不是想写 X」）；
+   - 中英文字的写法、语言列表；
+   - 版本号。
+3. **引用**（`planCatalog`，要和照片文件对照）：
+   - 引用了不存在的照片或系列；
+   - id 重复、同一列表里重复；
+   - 封面不在系列里、轮播的照片不在那个系列里；
+   - 主系列不包含这张照片；
+   - 改名的猜测；
+   - 缺英文（警告）。
+
+**每种错误的提示**：标 ✓ 的是实验里真的跑出来的原文（附录 B 第 2、6 项），其余是设计。字段和引用的行号是改坏示例配置后的实际行号；语法错误的几条是用几行的小文件试的。
+
+| 错误 | 提示 |
+|---|---|
+| 漏逗号 ✓ | `afterglow.json 第 87 行第 49 列：上一项后面少了逗号 ,（或者少了右括号 }）` |
+| 多了逗号 ✓ | `第 2 行第 10 列：最后一项后面多了一个逗号，删掉它` |
+| 中文引号 ✓ | `第 6 行第 14 列：这里用了中文标点「“」，要换成英文的「"」` |
+| 写了注释 ✓（位置） | `第 2 行第 3 列：JSON 里不能写注释（// 或 /* */），删掉它就行` |
+| 文件没写完 ✓ | `第 3 行第 1 列：文件在这里就结束了，前面可能少了 } 或 ]` |
+| 空文件 ✓ | `第 1 行第 1 列：文件是空的` |
+| 照片写了两次 ✓ | `第 189 行：「08-nyc-brooklyn-bridge-blue-hour」写了两次（第 185 行也有），只能留一份` |
+| 数字超出范围 ✓ | `第 20 行：「featuredPerPage」（精选每页几张）要在 6 到 200 之间，现在写的是 0` |
+| 缺必填项 ✓ | `第 68 行：缺少「title」（系列名称）` |
+| 写错字段名 ✓ | `第 235 行：不认识「dat」，是不是想写「date」？` |
+| 英文的键写错 ✓ | `第 125 行：不认识「eng」，是不是想写「en」？` |
+| 中英两份但没写中文 ✓ | `第 241 行：缺少「zh」（中文）` |
+| 语言写错 ✓ | `第 7 行：「languages」（网站语言）写的是 ["en", "zh"]，第一种要是 "zh"，每种只写一次` |
+| 系列 id 格式 ✓ | `第 99 行：「id」（系列 id）只能用英文小写字母、数字和连字符，比如 bay-area-dusk，现在写的是「Blue Hour」` |
+| 系列 id 被占用 ✓ | `第 99 行：「id」（系列 id）不能叫「en」，这个网址已经给网站自己的页面用了` |
+| 日期不存在 ✓ | `第 154 行：「date」（拍摄时间）写的是 2023-02-30，2023 年 2 月没有 30 日（这个月只有 28 天）` |
+| 版本号太新 | 实验里是 `第 3 行：「version」（格式版本）现在只能写 1`；正式版专门提示：`这个配置文件是第 2 版格式，网站程序只认识到第 1 版。请先更新网站程序` |
+| 引用了不存在的照片 | `第 31 行：精选里的「01-sf-golden-gat」找不到这张照片。是不是想写「01-sf-golden-gate-pink-dusk」？` |
+| 引用了不存在的系列 | `第 22 行：首图轮播里的系列「bay-area」不存在。现有的系列：bay-area-dusk、new-york-autumn、shanghai-summer` |
+| 系列 id 重复 | `第 99 行：系列 id「blue-hour」重复了（第 60 行也是它），每个系列的 id 要不一样` |
+| 封面不在系列里 | `第 64 行：封面「09-nyc-seagull」不在这个系列的照片里` |
+| 像是改了名 | `照片「01-a」不见了，但多了一张内容完全一样的「01-b.jpg」，像是改了名。请把配置里的「01-a」改成「01-b」（第 12、40、88 行）` |
+| 缺英文（警告）✓ 位置 | `英文还缺 10 处，英文页上会先显示中文：第 101 行 blue-hour 的介绍；第 170 行 06-nyc-f-train-skyline 的图片描述；……（运行 npm run config:check 看全部）` |
+
+**sync、release、构建各怎么表现**：
+- **sync**：三关全部跑完，把所有问题一次列出来，不是遇到第一个就停。有 error 时退出码 1，仓库不动；只有 warning 时照常发布，结尾再列一次 warning。缺英文只在结尾汇总成一行加前几处，不刷屏。
+- **release**：同步没通过就停，不提交、不推送。
+- **构建**：只检查 `catalog.json` 的格式。它是生成的，不对说明有人手改了或者版本不匹配，提示「重新运行 npm run sync」。
+- **`npm run config:check`**（新命令）：只跑三关、不处理图片，几秒出结果，适合手改配置后先检查一遍。加 `--missing-en` 列出全部缺英文的地方。
+
+### 4.5 版本号和迁移
+
+- 配置文件必须写 `"version": 1`。双语从第 1 版就有，不需要迁移。
+- 以后改格式时：版本号加 1；在 `migrate.js` 里加一个纯函数，例如 `v1 → v2`。
+- **读的时候在内存里升级**。用户的旧文件照样能用，`sync` 提示一句「配置文件是第 1 版格式，已经按新格式理解。想改成新格式可以运行 `npm run config:upgrade`」。
+- **用户的文件不会被自动改写**。`config:upgrade` 只在用户自己运行时，先把原文件备份成 `afterglow.v1.json`，再写新格式。
+- 文件的版本比程序新（用户在新电脑上改过）时报 error，提示先更新程序。
+- `catalog.json` 有自己的 `format` 版本。它是生成的，不做迁移，格式不对就重新同步。
+
+### 4.6 写给用户的说明
+
+单独写成了附录 A，可以直接转给用户。
+
+---
+
+## 5. 照片文件
+
+### 5.1 `originals/` 怎么放
+
+```
+originals/
+├── afterglow.json          唯一的配置文件
+├── bay-area-dusk/          文件夹随便建，只是给自己整理用，和系列没有关系
+│   ├── 01-sf-golden-gate-pink-dusk.jpg
+│   └── …
+├── 2025-上海/
+│   └── 14-shanghai-pudong-skyline-night.jpg
+└── _模板/                   以 _ 或 . 开头的文件夹不读
+```
+
+- 照片可以放在 `originals/` 下的任何一层文件夹。**文件夹没有含义**：系列由配置决定。
+  - M0 现在的三个系列文件夹可以原样留着，迁移时不用搬照片；
+  - 用户以后也可以按年份、按相机整理文件夹，不影响网站。
+- 格式沿用 M0：
+  - JPEG（含 `.jfif`、`.jpe`）、PNG、TIFF、WebP、AVIF；
+  - HEIC 在 Mac 上自动转换；
+  - RAW、视频等跳过并提示。
+- M0 的 `.md` 文字文件不再读。迁移时由 `config:init` 把里面的文字搬进配置文件（第 10 节）。
+
+### 5.2 增、删、改名、换图
+
+见第 3.3 节的表。另外：
+- **新增**：放进来、在配置里引用它，就会发布。只放进来、没引用：按待定问题 6 处理，建议不发布，`sync` 会列出来。
+- **增量**：每张照片的「原图指纹 + 处理参数」记在发布数据里，两者都没变就不重新处理（M0 已经这样做，`settingsKey`）。
+
+### 5.3 图片处理
+
+**两段处理，分工明确**：
+
+| 哪一段 | 在哪里 | 做什么 | 由谁决定参数 |
+|---|---|---|---|
+| 母版图 | 本机 `sync`（`lib/photos/pipeline`） | 原图 → 长边不超过 2400 的 JPEG，**去掉全部元数据**（GPS、序列号、相机信息都不留），转 sRGB；同时生成 16px 模糊占位图和平均色 | `site.config.mjs` 的 `PHOTO_PIPELINE`（M0 已有） |
+| 网页图 | GitHub Actions 构建时（Astro `<Picture>`） | 母版图 → 各种宽度的 AVIF 和 WebP | `src/model/image-presets.js` |
+
+- 拍摄参数只按白名单读取，写进发布数据的字段里（`exif.mjs`），图片文件本身不带任何元数据。
+- M0 的隐私检查保留：母版图、`dist/` 里的每张图都扫一遍。
+- **图片和语言无关**：中文页和英文页用的是同一批图片文件，所以加英文版不会让图片多一倍。
+
+**尺寸档位**（建议值，M1 按设计稿的实际版面再调）：
+
+| 用途 | 宽度 | `sizes` | 加载 |
+|---|---|---|---|
+| 等高行的格子（也给大图用） | 400、800、1200、1600、2400 | 按行高估算 | 懒加载 |
+| 首图轮播 | 960、1600、2400 | `100vw` | 第一张优先加载（`fetchpriority="high"`），其余懒加载 |
+| 系列卡片 | 400、800 | 卡片宽度 | 懒加载 |
+| 目录里的小图 | 120、240 | 固定 | 懒加载 |
+| 分享卡片 | 1200 JPEG | — | — |
+
+- **格式**：AVIF + WebP。回退图用 WebP，不再另出 JPEG：Chrome 和 Safari 都支持 WebP，这样每张照片能省约 200KB。
+- **大图**：格子的 `srcset` 一直到 2400。大图直接用格子上的 `srcset`，只把 `sizes` 换成 `100vw`，不用另外再出一套图。大图因此比 1600px 大，满足 PLAN 的要求。
+
+**体积和时间预算**（实验数据见附录 B）：
+- **实验**：10 张长边 2000 的样张，3 档宽度加回退图，每张照片平均 467KB。冷构建 6.4 秒，有缓存时 0.8 秒。
+- **估算**：长边 2400、5 档宽度时，每张照片约 0.8–1MB。GitHub Pages 每个站最多 1GB，大约 1000 张以内没问题。英文页只多出 HTML，几十 KB 一页，不影响这个估算。
+- **检查**：`verify-dist` 在 `dist/` 超过 700MB 时提醒，超过 950MB 时报错，并说明可以减少的档位。
+- **时间**：500 张冷构建估计 10 分钟左右，只有第一次这么久。部署流程已经缓存了优化过的图片（`withastro/action`），之后只处理新照片。
+- **仓库体积**：母版图每张约 0.4–0.7MB，500 张约 300MB，在 GitHub 建议的 1GB 以内。
+
+---
+
+## 6. 网址、页面和语言
+
+### 6.1 网址一览
+
+都由 `src/core/routes.js` 生成。`/photos` 前缀来自 `site.config.mjs`，语言前缀来自 `src/i18n/locales.js`。下表按建议的方案 A（6.3 节）。
+
+| 页面 | 中文 | 英文 | 视图 |
+|---|---|---|---|
+| 首页（精选第 1 页） | `/photos/` | `/photos/en/` | `homePages[0]` |
+| 精选第 n 页 | `/photos/page/2/` | `/photos/en/page/2/` | `homePages[n-1]` |
+| 全部系列 | `/photos/series/` | `/photos/en/series/` | `allSeries` |
+| 系列页 | `/photos/bay-area-dusk/` | `/photos/en/bay-area-dusk/` | `seriesPages` |
+| 单张大图（待定问题 1） | `/photos/p/01-sf-golden-gate-pink-dusk/` | `/photos/en/p/01-sf-golden-gate-pink-dusk/` | `photoPages` |
+| 全部照片 | `/photos/all/`、`/photos/all/2/` | `/photos/en/all/`、`/photos/en/all/2/` | `allPhotosPages` |
+| 关于 | `/photos/about/` | `/photos/en/about/` | `about` |
+| 404 | `/photos/404.html`（两种语言共用一页） | 同左 | `notFound` |
+| 站点地图 | `/photos/sitemap-index.xml`（含两种语言） | 同左 | — |
+
+- 网址都以 `/` 结尾，`trailingSlash: 'always'` 不变；第 1 页不带 `/1/`。
+- 中英两边**一一对应**：英文网址就是中文网址在 `/photos/` 后面插入 `en/`。
+- 系列 id 不能和 `p`、`page`、`all`、`series`、`about`、`en`、`zh` 重名，配置校验时就挡住了（第 3.2 节）。
+- 和 `INTEGRATION.md` 一致：
+  - 只在 `/photos/` 下面，`/photos/` 仍然是摄影站的入口；
+  - 跨站链接只用 `/`、`/blog/`，由 `routes.external` 原样输出、不加任何前缀；
+  - 站点地图在 `/photos/sitemap-index.xml`，和第 3 节根站 `robots.txt` 要列的地址一致；
+  - `verify-dist` 允许的跨站链接从发布数据的 `links` 读，不再写死。
+
+### 6.2 单张大图的网址
+
+这是待定问题 1，三个方案：
+
+| 方案 | 例子 | 好处 | 问题 |
+|---|---|---|---|
+| A 系列 + 文件名 | `/photos/bay-area-dusk/01-sf-golden-gate-pink-dusk/` | 一看就知道在哪个系列 | 一张照片在 3 个系列里就有 3 个网址；照片换了系列，旧链接就断了 |
+| **B 只用文件名**（建议） | `/photos/p/01-sf-golden-gate-pink-dusk/` | 一张照片一个网址；整理系列、换精选，链接都不会断 | 网址里看不出系列（页面上会写「来自 X」） |
+| C 系列 + 序号 | `/photos/bay-area-dusk/03/` | 短 | 调了顺序，网址就指向别的照片了，不建议 |
+
+- 之前组长和工程都建议「用文件名」，这一点不变。
+- 新的考虑：用户改成了「一张照片可以在几个系列里」，网址里带系列就会出现一张照片多个网址的问题，所以建议 B。
+- `p` 这一段只是为了不和系列网址混在一起，叫什么可以再定。
+
+**在浏览器里打开大图时，地址栏也换成这张照片的网址**（`history.pushState`）：
+- 复制地址就能分享这一张；
+- 手机上按「后退」是关掉大图，而不是离开这一页；
+- 大图里左右切换照片只替换地址（`replaceState`），不会在后退记录里堆一长串；
+- 直接打开这个网址时，看到的是构建时生成的单张大图页，没有脚本也能看。
+- 从大图里点链接离开（例如「来自 X」），浏览器后退回来时大图不能还开着（PLAN 第 4 版原型的要求）。做法见第 8.2 节。
+
+### 6.3 英文版的网址
+
+这是待定问题 8，三个方案：
+
+| 方案 | 中文首页 / 英文首页 | 好处 | 问题 |
+|---|---|---|---|
+| **A 中文不带前缀，英文加 `/en/`**（建议，也是组长的倾向） | `/photos/` / `/photos/en/` | 中文网址和以前计划的完全一样；`/photos/` 还是入口，不用跳转；两边一一对应，语言按钮是普通链接，没有脚本也能切换；搜索引擎、分享卡片两种语言各自正确 | 中英两边不对称（中文没有 `/zh/`），对用户没有影响 |
+| B 两种都带前缀 | `/photos/zh/` / `/photos/en/` | 对称，以后加第三种语言也一样 | `/photos/` 要变成一个跳转页。GitHub Pages 不能在服务器上跳转，只能先打开一页再用脚本或 `meta refresh` 跳，每次从主页、博客点进来都多跳一次，搜索引擎也会看到一个空的跳转页 |
+| C 同一个网址，用脚本换语言 | `/photos/` 一个 | 网址最少 | 没有脚本就切换不了；分享出去的链接、搜索结果、分享卡片只能是一种语言；后退、刷新时语言可能变回去 |
+
+建议 A。不论选哪个，只改 `src/core/routes.js` 和 `src/i18n/locales.js` 的前缀，视图、模板、组件都不用动。
+
+### 6.4 语言相关的页面细节
+
+| 项目 | 怎么做 | 由谁提供 |
+|---|---|---|
+| `<html lang>` | 中文页 `zh-CN`，英文页 `en` | `PageMeta.htmlLang`，来自 `locales.js` |
+| 退回中文的那段文字 | 元素上加 `lang="zh-CN"`，读屏软件就用中文读 | `TextView.lang`，来自 `views/text.js` |
+| `hreflang` | 每页 head 里列出每种语言的同一页（含自己），再加 `x-default` 指向中文 | `PageMeta.alternates` |
+| 语言按钮（F14） | 顶栏「目录」左边的普通链接，去另一种语言的同一页，带 `hreflang`、`lang` 和读屏说明；长什么样由设计定 | 数据：`PageMeta.langSwitch`（`views/meta.js` 用 `routes` 算出来）；组件：`LangSwitch.astro` |
+| 站点地图 | 继续用 M0 的 `@astrojs/sitemap`，打开它的 `i18n` 选项（默认语言 zh，en 在 `/en/` 下）。它会给每个网址写上另一种语言的对应网址。语言表从 `locales.js` 读，不另外写 | `astro.config.mjs` |
+| 分享卡片（F8） | 标题、描述用这一页的语言；`og:locale` 是 `zh_CN` 或 `en_US`，另一种写成 `og:locale:alternate` | `PageMeta`、`locales.js` |
+| 「返回」（丁）的名字 | 每页写自己的名字，天然是这一页的语言；切换语言后的第一页不使用上一页（另一种语言）的名字（第 8.4 节） | `PageMeta.pageName` |
+| 404 | 见下 | `views/not-found.js` |
+
+**404 怎么同时照顾两种语言**：GitHub Pages 只认一个 `/photos/404.html`，访问 `/photos/en/不存在/` 时也显示它。
+- **页面上两种语言都有**：中文一块、英文一块，各自带 `lang`，各自有「回到首页」的链接，分别去中文首页和英文首页。`<title>` 写成「找不到这一页 · Page not found」。
+- **有脚本时只显示一种**：页面里一段很小的内联脚本看地址。在 `/photos/en/` 下，就只显示英文那一块，`<html lang>` 改成 `en`，标题改成英文；否则只显示中文。
+- **语言按钮**：去另一种语言的首页。
+- **没有脚本时**：两块都显示，中文在上。
+
+具体排版由设计在中英文切换的原型（M1 第 7 版）里定，架构只约定「两块、各带 `lang`、按网址只显示一块」。
+
+---
+
+## 7. 页面层
+
+### 7.1 一个页面入口，按网址表生成全部页面
+
+页面不是每种一个文件、每种语言再写一遍，而是：
+
+```astro
+---
+// src/pages/[...path].astro：全站唯一的页面入口
+import { site } from '../data/site-data.js';
+import { views } from '../views/index.js';
+import HomePage from '../templates/HomePage.astro';
+import SeriesPage from '../templates/SeriesPage.astro';
+import PhotoPage from '../templates/PhotoPage.astro';
+import AllPhotosPage from '../templates/AllPhotosPage.astro';
+import AllSeriesPage from '../templates/AllSeriesPage.astro';
+import AboutPage from '../templates/AboutPage.astro';
+
+export const getStaticPaths = () =>
+  views.allPages(site).map(({ path, view, chrome }) => ({ params: { path }, props: { view, chrome } }));
+
+// 登记表：哪种页面用哪个模板
+const TEMPLATES = { home: HomePage, series: SeriesPage, photo: PhotoPage, 'all-photos': AllPhotosPage, 'all-series': AllSeriesPage, about: AboutPage };
+const { view, chrome } = Astro.props;
+const Template = TEMPLATES[view.kind];
+---
+<Template view={view} chrome={chrome} />
+```
+
+- **网址只在 `routes.js` 里定义一次**。`allPages` 用它算出每一页的网址，Astro 按网址生成文件，不再有「文件夹结构」和「网址函数」两份要保持一致。
+- **语言只是参数**：`allPages` 对每种语言调用同一组视图函数。模板、组件一份，不分语言。
+- **实验已验证**（附录 B 第 11 项）：在 `base: '/photos'`、`trailingSlash: 'always'` 下，这个入口生成了 `dist/index.html`、`dist/page/2/`、`dist/en/`、`dist/en/bay-area-dusk/`、`dist/en/p/…/` 等全部页面，`404.astro` 和站点地图照常生成；`<html lang>` 两种语言各自正确。
+- **代价**（实验第 12 项）：Astro 按「这个入口引用了哪些模板」收集 CSS，所以每页都会带上所有模板的样式。原型全站的样式一共约 34KB（压缩后 9.4KB），合成一个文件后各页共用、浏览器只下载一次，可以接受。脚本不受影响：只有页面上真的用到的组件，它的脚本才会出现。
+- **另一种做法**（同样验证过）：每种页面一个文件，用 `src/pages/[...lang]/[series].astro` 这样的写法，语言也是参数，每页只带自己的样式。代价是网址的样子在文件夹结构里又写了一遍，要靠 `verify-dist` 保证两边一致。两种做法只差 `src/pages/` 这一层，换起来不影响视图、模板和组件。
+
+模板只摆放组件，例如系列页：
+
+```astro
+---
+// src/templates/SeriesPage.astro
+import Base from '../layouts/Base.astro';
+import PageHead from '../components/PageHead.astro';
+import JustifiedRows from '../components/JustifiedRows.astro';
+const { view, chrome } = Astro.props;
+---
+<Base meta={view} chrome={chrome}>
+  <PageHead title={view.heading} intro={view.intro} count={view.cells.length} back={view.back} ui={chrome.ui} />
+  <JustifiedRows cells={view.cells} scope={view.heading.text} ui={chrome.ui} />
+</Base>
+```
+
+### 7.2 组件
+
+| 组件 | 接收什么（都来自视图） | 用到的浏览器行为 |
+|---|---|---|
+| `Base.astro`（布局） | `PageMeta`、`ChromeView` | — |
+| `TopBar.astro` | 站名、首页网址、语言按钮、界面文字 | `drawer`（按钮） |
+| `LangSwitch.astro` | `PageMeta.langSwitch` | 不需要（普通链接） |
+| `Drawer.astro` | `ChromeView.drawer` | `drawer` |
+| `Footer.astro` | `ChromeView.footer` | — |
+| `BackLink.astro` | `PageMeta.back` | `back` |
+| `PageHead.astro` | 标题、介绍、张数，上下两个「返回」 | — |
+| `Text.astro` | `TextView` / `ParagraphsView`：输出文字，需要时带 `lang` | — |
+| `Photo.astro` | 一张照片 + 用途（对应 `image-presets` 的一档） | `fade` |
+| `JustifiedRows.astro` | `PhotoCellView[]`、大图范围的名字 | `rows`、`lightbox` |
+| `Pager.astro` | `PagerView` | 不需要（普通链接） |
+| `YearGroup.astro` | 一年的标题、张数、「接上一页」、格子 | — |
+| `HeroCarousel.astro` | `HomeView.hero` | `carousel` |
+| `SeriesDeck.astro`、`SeriesCard.astro` | `SeriesCardView[]` | `deck` |
+| `Lightbox.astro` | 大图的外壳（每页一份，内容由脚本填），也用于单张大图页的静态版本；按钮的文字和读屏说明按页面语言写好 | `lightbox` |
+| `NotFound.astro` | `NotFoundView` | 内联的一小段（6.4 节） |
+
+规则：
+- 组件**只接收 props**，不引用 `src/data`、`src/views`、`src/i18n`（自动检查）。
+- 界面文字也从 props 进来：布局把当前语言的界面文字表 `chrome.ui` 交给需要的组件。所以同一个组件，中文页、英文页用的是同一份代码。
+- 图片也从 props 进来：`PhotoCellView.image` 是 `site-data` 找到的图片对象，`Photo.astro` 直接交给 `<Picture>`。视图只是原样转交，不看它的内容；单元测试和 `verify-dist` 里用一个占位代替，所以视图不依赖 Astro。
+- 页面入口和模板只负责「拿视图 → 交给组件」，不写逻辑。
+
+### 7.3 浏览器脚本怎么进页面
+
+每个组件在自己的 `<script>` 里引入自己的行为，例如 `JustifiedRows.astro` 里写 `import '../client/rows.js'`。Astro 会打包、去重，只有用到这个组件的页面才带这段脚本（实验第 12 项也确认了）。等高行的第一次排版是例外，见第 8.3 节。
+
+### 7.4 设计变量
+
+- 设计写 `docs/DESIGN.md`。工程把其中的变量抄进 `src/styles/tokens.css`：颜色、字号、间距、圆角、玻璃效果、动效时长、断点。全站只有这一处写具体的值。
+- 英文排版和中文不同的地方（行高、字距、断词），用 `:lang(en)` 写在同一份样式里，数值也来自 `tokens.css`（设计在 M1 第 7 版里定）。
+- 组件的样式写在组件里（Astro 会自动限定作用范围），只用 `var(--…)`。
+- 脚本要知道断点时（例如宽度 ≤720px 时等高行不接手），不在 JS 里写 `720`，而是读 CSS 变量。例如 `tokens.css` 在 `@media (max-width: 720px)` 里设 `--rows-js: 0`，脚本读这个值。断点只写在 CSS 里。
+- 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `:lang(en)` 切换。
+
+---
+
+## 8. 浏览器脚本
+
+### 8.1 不用前端框架
+
+**建议不用**（React、Preact、Svelte、Vue 都不用）：
+- **页面本身是静态的**：内容在构建时就定了。要做的只是 7 个独立的交互（抽屉、轮播、大图、等高行……），每个几十到一两百行。
+- **框架帮不上忙**：组件状态、数据绑定这些框架擅长的东西，这里都用不上。反而要多下载 10–45KB，让 Lighthouse 的性能分更难达到 90。
+- **约束更清楚**：不用框架，各个行为只能通过 HTML 交流，这正是「低耦合」要的约束。
+- **原型已经证明够用**：原型就是这样写的，约 26KB 未压缩的 JS 覆盖了全部交互。
+
+### 8.2 行为模块和 `data-` 约定
+
+每个行为一个文件，导出 `{ selector, mount }`（`types.d.ts` 的 `Behavior`），文件末尾自己挂载。名字都从 `client/lib/data-attrs.js` 取。
+
+| 行为 | 文件 | 认哪些属性（组件写） | 做什么 | 没有脚本时 |
+|---|---|---|---|---|
+| 图片淡入 | `fade.js` | `img[data-fade]` | 图片加载完再淡入 | CSS 只在 `html.js` 时才先隐藏图片，所以没有脚本时直接显示 |
+| 等高行 | `rows.js` | `[data-rows]` 容器；格子 `[data-cell]` 上用 `style="--r: 1.5"` 写宽高比 | 用 `core/justify` 算每行几张，写 `flex-basis`；窗口变化时重排 | CSS 按宽高比换行，除最后一行外都铺满 |
+| 目录抽屉 | `drawer.js` | `[data-drawer-toggle]`（`aria-controls` 指向）、`[data-drawer]` | 打开、关闭、焦点只在抽屉里循环、Esc 关闭、关上后焦点回到原处 | 按钮是指向 `#menu` 的链接，用 CSS `:target` 也能打开抽屉 |
+| 「返回」（丁） | `back.js` | `a[data-back]`；`<html data-page-name>` | 见 8.4 | 普通链接，去视图给的地方，文字和去处一致（例如「返回首页」） |
+| 单张大图 | `lightbox.js` | 见下面的说明 | 打开、左右切换、滑动、Esc、点任意处关闭；地址栏跟着换（第 6.2 节） | 格子是去单张大图页的普通链接 |
+| 首图轮播 | `carousel.js` | `[data-carousel]` 里的幻灯片和圆点 | 自动播放、暂停、圆点、滑动、键盘；系统设置了减少动态效果时不自动播放 | 只显示第一张，带「进入系列」链接 |
+| 系列卡片 | `deck.js` | `[data-deck]` | 电脑上的左右箭头 | 原生横向滚动，箭头隐藏 |
+
+单张大图 `lightbox.js` 认的属性：
+- 范围：`[data-lightbox="范围名"]` 里的 `a[data-cell]`；
+- 格子上的文字：`data-title`、`data-caption`、`data-meta`、`data-from-title`、`data-from-href`；
+- 格子里 `<picture>` 的 `srcset`；
+- 外壳上的 `data-position-template`。
+
+**界面文字都在 HTML 上**：
+- 大图的「关闭」「上一张」、读屏说明、「第 {i} / {n} 张」的模板，都由 `Lightbox.astro` 按页面语言写在外壳上；
+- 格子上的标题、说明本来就是这一页的语言；
+- 所以脚本里一个中文、英文字都没有，加语言时脚本不用改。
+
+**大图和后退**：PLAN 记录了第 4 版原型的要求，从大图里点「来自 X」跳走后，浏览器后退回来时大图不能还开着。
+- 大图打开时，地址是 `/p/<id>/`（第 6.2 节）。
+- 大图开着时，点任何会离开这一页的链接，`lightbox.js` 先用 `replaceState` 把这一条历史记录换回底下那一页的地址，再让浏览器跳走。
+- 这样后退回来时，回到的是底下那一页原来的位置，大图是关着的。
+- 浏览器从缓存恢复页面时（`pageshow`），也按当前地址校正大图的开关。
+
+共用的小工具 `client/lib/`（不是行为，没有自己的 `data-` 属性）：
+- `modal.js`：焦点循环、`inert`、锁定滚动。抽屉和大图都用，按计数锁定滚动，两个同时打开也不冲突。
+- `page-memory.js`：在 `sessionStorage` 里记「哪个网址叫什么名字、是哪种语言」。
+- `data-attrs.js`：属性名常量。
+
+**和原型的不同**：原型的翻页是脚本在一个页面里换照片。正式网站改成每页一个网址（8.5），所以「翻页」不再需要脚本。
+
+### 8.3 等高行：在浏览器里算，在第一次绘制前算好
+
+- **为什么不在构建时算**：每行放几张取决于容器宽度，构建时不知道。给几种常见宽度各算一份的话，手机、平板、窗口拖动都对不上，HTML 也会变大。
+- **为什么不能只用 CSS**：纯 CSS 的弹性换行做不到「最后一行也铺满」，而 F1 要求「右下角不能空一块」。
+- **做法**：
+  1. **构建时**：只输出每张照片的宽高比（`--r`），图片按比例占好位置，所以没有图片撑开后的跳动。
+  2. **没有脚本时**：CSS 按宽高比换行，除最后一行外都铺满，照片完整、不裁切。
+  3. **有脚本时**：`JustifiedRows` 组件在容器后面内联一段很小的同步脚本，内容就是 `core/justify.js` 原文（用 Vite 的 `?raw` 读进来，所以 `justify.js` 不能有 import）。它在浏览器第一次绘制之前就把行排好，避免布局跳动。之后窗口宽度变化，由打包的 `rows.js` 用同一个函数重排。
+  4. **宽度 ≤720px**（原型定的）：脚本不接手，CSS 已经能行行铺满。
+- **实验验证**：Astro 7 能用 `?raw` 把同一份源码原样内联进页面，并且同步执行（附录 B）。
+- **还要在 M2 实测**：用 Lighthouse 量 CLS 是否 < 0.1。万一不够，退路是先隐藏格子，排好再显示（隐藏的元素不计入 CLS）。
+
+### 8.4 「返回」（丁）不需要全站名单
+
+原型在每一页里放了一份「所有页面的名字」，用来认出上一页。正式网站有几百个单张大图页，还有两种语言，每页都带一份全站名单太重了。改成：
+
+- 每页在 `<html data-page-name="湾区 · 暮色">` 写出自己的名字，来自视图的 `pageName`，和页面同一种语言。
+- `page-memory` 在每页打开时，把「这个网址叫什么、是哪种语言」记进 `sessionStorage`。大图打开、换地址时也记一次。
+- `back.js` 的判断：
+  - 上一页是本站、同一种语言、记过名字：写「返回<名字>」，点了就 `history.back()`，回到原来的滚动位置。
+  - 是本站但没记过名字：只写「返回」。
+  - 上一页是另一种语言（刚点过语言按钮）：当作从外面进来，用构建时写好的链接和文字。否则英文页上会出现「Back to 湾区 · 暮色」，点了还会切回中文。
+  - 从站外打开：保持构建时写好的链接和文字，例如「返回首页」。
+
+这样每页只多一个属性。认得出的上一页和原型一样多，本站里点过来的都认得。两种语言的名字各在各的页面上，不需要两份名单。
+
+### 8.5 精选、全部照片的分页：每页一个网址
+
+**建议静态生成**：
+- 精选第 1 页是 `/photos/`，第 2 页起是 `/photos/page/2/`；全部照片是 `/photos/all/`、`/photos/all/2/`；英文版同样加 `/en/`。
+- 每页放几张由 `core/paginate` 在构建时算好，规则只写一次：每页 N 张，最后一页不到三分之一并入前一页；全部照片不把一年切出一小截。
+- 这些规则只看宽高比、不看屏幕，所以每页的内容在任何设备上都一样，可以静态生成（原型的注释里也是这样设计的）。分页和语言无关，所以中英两边每页的照片完全一样，语言按钮能准确对应到同一页。
+
+好处：
+- 没有脚本也能翻页；
+- 每页能分享、能被搜索引擎收录；
+- 浏览器的后退、前进自然就对；
+- 不用写翻页脚本。
+
+另外两点：
+- **翻页后停在「精选」开头**（原型的行为）：精选第 2 页起不放首图轮播（待定问题 14），页面一打开就是「精选」。
+- **大图只在当前页的照片里切换**（原型的行为）：要不要跨页是待定问题 7。
+
+### 8.6 性能预算
+
+| 项目 | 预算 | 怎么保证 |
+|---|---|---|
+| Lighthouse 性能、无障碍、最佳实践、SEO | 手机和电脑都 ≥ 90 | 质检每个模块量一次，中英文页各抽几页 |
+| CLS | < 0.1 | 图片按比例占位；等高行同步排版（8.3） |
+| LCP | 首图第一张优先加载 | `fetchpriority="high"`，其余懒加载 |
+| 脚本 | 每页合计 ≤ 20KB（压缩前） | `verify-dist` 统计并检查 |
+| 样式 | 每页合计 ≤ 40KB | 同上 |
+| 单页 HTML | ≤ 150KB | 同上（全部照片每页 24 张，远低于这个数） |
+| 整站 | ≤ 950MB（GitHub Pages 上限 1GB） | 第 5.3 节 |
+
+---
+
+## 9. 扩展场景走查
+
+每个场景写三件事：**改**（已有文件要动的地方）、**加**（新文件）、**不动**。
+
+**1. 照片从 17 张到 500 张，系列从 3 个到 40 个**
+- 改：只改 `afterglow.json`，放进新照片。
+- 加：无。
+- 不动：全部代码。
+- 说明：
+  - 分页、目录的前 X 个、「查看全部」都是现成的规则；
+  - 同步只处理新照片，构建有图片缓存；
+  - 体积预算在 `verify-dist` 里盯着，大约 1000 张前会提醒；
+  - 页面数是「照片数 × 语言数」量级（500 张约 1000 个单张大图页），HTML 很小，构建很快，图片两种语言共用；
+  - 配置文件变长：编辑器折叠加搜索文件名就够了。真的太长，再按 4.1 节拆出 `photos.json`，只改 `read-config`；
+  - 单个系列很长（几百张）：照片都是懒加载，一页也能放。以后要分页，就在 `views/series.js` 里调同一个 `pageSizes`，在 `routes.js` 里加系列的第 n 页。
+
+**2. 一张照片同时属于 3 个系列**
+- 改：只改 `afterglow.json`：在 3 个系列的 `photos` 里都写上它；想指定「来自哪个」就写 `mainSeries`。
+- 加：无。
+- 不动：全部代码。网址不变（方案 B）。
+
+**3. 每页从 24 张改成 30 张；目录从列 8 个改成列 10 个**
+- 改：只改 `afterglow.json` 的 `settings.featuredPerPage`、`allPhotosPerPage`、`drawerSeries`。
+- 加：无。
+- 不动：全部代码。
+
+**4. 新加一种页面：按「地点」或「标签」浏览**
+- 改：
+  - `src/model/photo-text.js` 加一个字段 `place`（可以写两种语言，配置和发布数据共用这个定义）；
+  - `src/core/routes.js` 加 `place(id)`；
+  - `src/core/ids.js` 的占用名里加 `place`；
+  - `src/views/pages.js` 的网址表里加一行；
+  - `src/pages/[...path].astro` 的登记表里加一行；
+  - 要放进目录的话，`src/views/chrome.js` 加一行入口。
+- 加：
+  - `src/views/places.js`：按地点分组，用现成的 `photoCell`、`pageSizes`、`pickText`；
+  - `src/templates/PlacePage.astro`：用现成的 `PageHead`、`JustifiedRows`、`Pager`；
+  - 两种语言的「地点」二字加进 `src/i18n/ui.js`。
+- 不动：
+  - sync 流水线：文字字段整体带过去；
+  - 其他视图、所有组件；
+  - 所有浏览器脚本：大图、等高行、返回都按 `data-` 属性自动生效；
+  - 英文版：自动有，因为网址表对每种语言都生成。
+
+**5. 英文版**（任务书原来写「以后加」，补充 1 改为第一版就做）
+- 第一版就做，结构见第 6.3、6.4、7.1 节。中英文切换用到的地方：
+  - `src/i18n/`：支持的语言、两种语言的界面文字；
+  - `src/model/localized.js`：文字的形状；
+  - `src/views/text.js`：取文字、缺了退回；
+  - `src/core/routes.js`：语言前缀；
+  - `views/meta.js`：`hreflang` 和语言按钮；
+  - `LangSwitch.astro`；
+  - `astro.config.mjs` 的站点地图选项；
+  - 404 的两块。
+- 图片处理、浏览器脚本、所有其他组件都没有为了语言写任何东西。
+- **以后再加第三种语言（比如日文）要改什么**：
+  - 改：`src/i18n/locales.js` 加一行 `ja`；`src/i18n/ui.js` 加一份日文界面文字（类型检查会逼着把每一条都写上）；`LangSwitch.astro`（两种语言是一个按钮，三种语言可能要变成一个小菜单，由设计定）。
+  - 加：无。
+  - 自动跟上（因为都从 `locales.js` 读）：配置里文字可以写 `"ja"`、系列 id 不能叫 `ja`、网址 `/photos/ja/…`、`hreflang`、站点地图、404（多一块）。
+  - 用户：在 `site.languages` 里加 `"ja"`，写日文内容。
+
+**6. 加访问统计（GoatCounter）这类第三方小部件**
+- 改：
+  - `config-schema.js` 加 `analytics: { goatcounter: "名字" }`（可选）；
+  - `Base.astro` 的 head 里加一行 `<Analytics />`；
+  - `verify-dist` 允许的外部脚本域名加 `gc.zgo.at`（同样从发布数据读）。
+- 加：`src/components/Analytics.astro`（没配置时什么都不输出）。
+- 不动：其他一切。
+- 注意：FEATURES 第 3 节写着第一版不做访问统计。这里只是说明结构上容易加，现在不做。
+
+**7. 换图片格式，或者加一档尺寸**
+- 改：只改 `src/model/image-presets.js`。
+- 加：无。
+- 不动：
+  - sync：母版图不变，不用重新同步；
+  - 视图、组件；
+  - 脚本：大图直接用格子上的 `srcset`。
+- 说明：构建时会重新生成网页图，第一次会慢一些。体积预算会告诉你加了这一档以后还有多少余量。
+- 例外：如果改的是**母版图**的长边或质量，就改 `site.config.mjs` 的 `PHOTO_PIPELINE`。下次 `sync` 会自动重新处理全部照片（M0 已有的「处理参数变了就重新处理」）。
+
+**8. 主页、博客上线后，目录和页脚里出现它们的入口**
+- 改：只改 `afterglow.json` 的 `links`，例如 `[{ "label": { "zh": "主页", "en": "Home" }, "url": "/" }, { "label": { "zh": "博客", "en": "Blog" }, "url": "/blog/" }]`。
+- 加：无。
+- 不动：全部代码。`verify-dist` 允许的跨站链接也从 `links` 读。
+- 这符合 INTEGRATION 第 4 节「还没上线的站先不显示入口」。
+
+| 场景 | 只改配置 | 只改一个文件 | 加文件 + 改几处登记 |
+|---|---|---|---|
+| 1 照片和系列变多 | ✅ | | |
+| 2 一张照片在 3 个系列 | ✅ | | |
+| 3 每页张数、目录个数 | ✅ | | |
+| 4 新页面类型 | | | ✅ 加 2 个，改 5–6 处 |
+| 5 再加一种语言 | | | 改 2 个文件 + 语言按钮，其余自动跟上 |
+| 6 第三方小部件 | | | ✅ 加 1 个，改 3 处 |
+| 7 图片格式和尺寸 | | ✅ `image-presets.js` | |
+| 8 另外两个站上线 | ✅ | | |
+
+---
+
+## 10. M0 改造方案
+
+### 10.1 每个现有部分怎么处理
+
+| M0 的部分 | 处理 | 去向 |
+|---|---|---|
+| `scripts/lib/cli-options.mjs`、`preflight.mjs`、`heic.mjs`、`photo-errors.mjs` | **保留** | 挪进 `scripts/lib/`、`scripts/lib/photos/` |
+| `scripts/lib/pipeline.mjs`、`exif.mjs` | **保留，小改** | 母版图文件名带指纹；多输出平均色；EXIF 白名单加拍摄时间（已有 `formatDate`） |
+| `scripts/lib/scan.mjs` | **改写** | → `photos/scan.js`：扫描任意层文件夹、不读 `.md`、不管系列。保留扩展名分类、重名检测；`photoIdFromFilename` 移到 `core/ids` |
+| `scripts/lib/text-file.mjs` | **删除** | 配置改成 JSON。日期规则移到 `core/dates`，问题 18 的用例一起搬过去；引号、分隔线那些规则不再需要 |
+| `scripts/lib/sync-core.mjs` | **拆开** | → `read-config`、`plan-catalog`、`process`、`publish`。删除保险、HEIC 临时目录、疑似损坏提醒保留 |
+| `scripts/lib/gallery-diff.mjs` | **改名、小改** | → `catalog/diff.js`，比较的对象换成 `catalog.json` |
+| `scripts/sync.mjs`、`release.mjs` | **保留，小改** | 换成新流水线；提交的路径改成 `catalog.json` 和母版图目录；顺手做 M0 留下的 release 措辞（组长 2026-12-09 记下：GitHub 上已经是最新时，结尾不说「请等网站更新后」） |
+| `scripts/verify-dist.mjs` | **保留，扩展** | 见第 12 节 |
+| `src/content/gallery.json` | **替换** | → `src/content/catalog.json`（新格式，带 `format` 版本） |
+| `src/lib/content-model.mjs` | **拆开** | → `src/model/catalog-schema.js`、`settings.js`、`image-presets.js`；路径常量留在一个地方 |
+| `src/content.config.ts`、`src/lib/loaders.ts`、`src/lib/gallery.ts` | **删除** | → `src/data/site-data.js` + `src/views/*`。多对多的关系用 content collections 表达很别扭，M0 的 `gallery.ts` 已经在手工重新拼接 |
+| `src/pages/index.astro`（占位页） | M1 时替换 | → `src/pages/[...path].astro` + 模板 |
+| `astro.config.mjs` | **小改** | 站点地图加多语言选项（语言表从 `src/i18n/locales.js` 读）；`base`、`trailingSlash` 不变 |
+| `@astrojs/sitemap` | **保留** | 已经是依赖 |
+| `originals/_模板/` | 不再需要 | 删不删由组长决定（originals 不归工程改） |
+| `.github/workflows/deploy.yml` | **建议小改** | 构建前加 `npm test` 和 `astro check`，让界面文字缺翻译、类型不对时更早失败。不加也安全：`site-data` 在构建时还会检查一遍 |
+
+### 10.2 按什么顺序改
+
+每一步都能单独测试、单独合并。前四步合并后，线上网站不变；第 5 步才换掉数据来源。
+
+| 步骤 | 内容 | 合并后的效果 | 测试 |
+|---|---|---|---|
+| 1 | `src/core/*` 五个纯函数模块、`src/i18n/locales.js` + `architecture.test.mjs` | 没有行为变化，新代码还没人用 | 单元测试、性质测试 |
+| 2 | 配置读取：`json-position`、`config-schema`（含中英文字）、`explain`、`migrate`、`read-config`；新命令 `npm run config:check`；新命令 `npm run schema`（生成 JSON Schema） | 多了检查配置的命令；sync 还是旧的 | 每种错误一个用例；示例配置通过；JSON Schema 和 schema 一致 |
+| 3 | `npm run config:init`：从 M0 的文件夹和 `.md` 生成一份 `afterglow.json`。只在文件不存在时写，文字都是只有中文的写法，打印要用户确认的地方 | 用户可以先生成、先看、先改 | 用 M0 的测试夹具生成，再用 `config:check` 检查 |
+| 4 | 新 sync：`scan` → `plan-catalog` → `process` → `publish`；`catalog.json`；母版图带指纹；`release` 跟着改 | **数据格式切换**：需要 `originals/afterglow.json`（第 3 步生成） | 搬过来的 M0 测试 + 新的引用、改名、中途失败、缺英文用例 |
+| 5 | `site-data` + `views`（两种语言）+ `[...path].astro`，用视图重写占位页；`verify-dist` 扩展；站点地图多语言 | 构建换用新数据；占位页内容和以前一样，多一个英文占位页 | 视图单元测试；构建后 `verify-dist` |
+
+第 4 步之前，要先让用户（或组长代为）运行 `config:init`，因为 `originals/` 不归工程写（任务书第 10 项）。待定问题 4（文件放哪）也要先定。
+
+### 10.3 现有测试怎么迁移
+
+| 测试文件 | 处理 |
+|---|---|
+| `cli-options`、`preflight`、`heic`、`photo-errors`、`pipeline`、`workflow` | 原样保留（改 import 路径） |
+| `release` | 保留，夹具从「文件夹 + .md」改成「照片 + afterglow.json」 |
+| `scan` | 改写：去掉 `.md` 相关的，加「任意层文件夹」「`_` 开头的文件夹不读」 |
+| `sync` | 拆成三份：`plan-catalog`（纯函数）、`publish`（中途失败）、端到端 |
+| `text-file` | 日期相关的用例搬到 `core/dates.test`，其余删除 |
+| `gallery-diff` | → `catalog-diff` |
+| `templates`（现在检查 `_模板` 能被解析） | 改成检查 `docs/architecture/afterglow.example.json`（以后是 README 里的例子）能通过 `config:check` |
+
+---
+
+## 11. 实现顺序
+
+按 PLAN 的模块顺序。地基（第 10.2 节的 5 步）在 M1 之前，或者和 M1 一起做。
+
+| 模块 | 用到架构里的哪些部分 | 这个模块先搭好的地基 |
+|---|---|---|
+| **地基** | 第 10.2 节 1–5 步 | 纯算法、语言表、配置、发布数据、视图框架、网址表、架构测试 |
+| **M1 外壳** | `Base`、`TopBar`、`LangSwitch`、`Drawer`、`Footer`、`BackLink`、`PageHead`、`Text`、`NotFound`；`tokens.css`；`chrome`、`meta`、`text` 视图；`i18n/ui.js`（文字由设计在 M1 第 7 版起草）；`drawer.js`、`back.js`、`page-memory`、`modal`；404、关于、全部系列三种页面 | 页面层的骨架；`data-` 约定；语言按钮、`hreflang`；`verify-dist` 检查每页的 `lang`、`data-page-name`、标题、描述、对应语言的页 |
+| **M2 系列页** | `series` 视图、`cells`；`Photo`、`JustifiedRows`；`rows.js`（含同步排版）、`fade.js`；`image-presets` 的格子档位 | 等高行和图片输出，之后精选、全部照片直接复用；用 Lighthouse 量 CLS |
+| **M3 大图** | `photo` 视图；单张大图页；`Lightbox`；`lightbox.js`（地址栏、后退、滑动） | 每张照片的网址 |
+| **M4 首页** | `home` 视图；`HeroCarousel`、`SeriesDeck`、`SeriesCard`、`Pager`；`carousel.js`、`deck.js`；精选分页；**全部照片**（`all-photos` 视图、`YearGroup`） | — |
+| **M5 收尾** | 分享卡片（`meta` 视图 + `image-presets` 的分享图，两种语言）；体积和性能预算；全站回归 | — |
+
+全部照片（F12）放在 M4，因为它要用到 M2 的等高行和 M4 的分页。也可以放进 M2，由组长定（待定问题 13）。
+
+---
+
+## 12. 测试策略
+
+| 层次 | 测什么 | 怎么测 | 谁 |
+|---|---|---|---|
+| 纯函数 | `core/*` | `node:test` 单元测试；分页和等高行加性质测试（随机输入，检查总数不变、顺序不变、规则成立） | 工程 |
+| 语言 | `i18n/ui.js`、`views/text.js` | 两种语言的键完全一样、没有空字符串；缺英文时退回中文并带 `lang` | 工程 |
+| 配置 | 三关校验、中文提示、迁移 | 每种错误一个用例，提示文字做快照；示例配置必须通过；JSON Schema 必须和 schema 一致（不一致说明忘了重新生成） | 工程 |
+| 组装 | `planCatalog` | 纯函数用例：多系列、主系列、轮播补齐、没用上的照片、改名、空精选、缺英文的清单 | 工程 |
+| 同步 | 端到端 | 临时目录（M0 的做法）：增删改名换图、中途失败后仓库仍完整、第二次同步 0 张重新处理 | 工程 |
+| 视图 | 每种页面的数据 | 用示例配置组装出的数据做夹具，两种语言各测：目录列前 X 个、分页、年份分段、返回的去处、语言按钮的去处 | 工程 |
+| 架构 | 依赖方向、单一来源 | `architecture.test.mjs`（第 0.3 节） | 工程 |
+| 构建结果 | `verify-dist` 扩展 | 见下 | 工程写，CI 每次跑 |
+| 浏览器 | 交互、还原度、手机、Safari、性能、无障碍 | 质检在临时目录里用 Lighthouse、axe-core 等免费工具（组长 2026-12-09 定的质检做法） | 质检 |
+
+**`verify-dist` 加的检查**：
+- **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
+- **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`。
+- **语言**：
+  - 每页的 `hreflang` 两边互相指向、目标存在；
+  - 语言按钮去的是对应的那一页；
+  - 英文页上不出现中文界面文字。退回显示的中文内容都带 `lang="zh-CN"`，可以和界面文字区分开。
+- **链接**：站内链接都能打开；跨站链接只允许 `links` 里的。
+- **前缀和隐私**：沿用 M0 的前缀检查、图片元数据检查。
+- **预算**：脚本、样式、HTML、整站体积（第 8.6 节）。
+
+**和质检的分工**：
+- **工程**保证规则和数据对：上表的前八层，外加构建检查。
+- **质检**保证用户看到的对：
+  - 和原型一致；
+  - 各设备和浏览器；
+  - 性能和无障碍分数；
+  - 英文排版（长单词、长标题会不会溢出）；
+  - 手改配置时提示好不好懂（可以按附录 A 的常见操作故意写错几处）。
+- 质检发现的问题，能变成自动测试的，工程修复时补上。
+
+---
+
+## 13. 取舍：考虑过但没选的方案
+
+| 决定 | 选了 | 没选 | 为什么 |
+|---|---|---|---|
+| 数据怎么进 Astro | 一个 `site-data` 模块：JSON import + `import.meta.glob` 找母版图 | 继续用 content collections（M0 的做法） | 照片和系列是多对多，collections 的引用只适合一对多，M0 的 `gallery.ts` 已经在手工重新拼接；三个 collection、加载器、监听，对一个 JSON 文件来说太重。实验确认了 glob 出来的图片能直接给 `<Picture>` 用 |
+| 怎么生成两种语言的页面 | 一个页面入口 `[...path].astro` + 网址表 + 每种页面一个模板 | 每种页面一个文件、用 `[...lang]` 参数；或者 `src/pages/en/` 下把页面再写一遍 | 网址只在 `routes.js` 定义一次，语言真的只是参数。代价是每页带上全站的样式（实测原型全站约 9.4KB 压缩后，一个文件各页共用），可以接受。第一种备选也可行（实验验证过），差别只在 `src/pages/`；第二种要写两遍，不选 |
+| 英文网址 | 中文不带前缀，英文加 `/en/`（待用户定） | 两种都带前缀；同一网址用脚本换 | 见 6.3 节 |
+| 缺英文 | 退回中文 + 标 `lang` + sync 列清单（待用户定） | 报错不让发布；缺英文的页不出英文版 | 报错会让「先发中文、慢慢补英文」做不到；缺页会让语言按钮点进 404。要整体不出英文版时，用 `site.languages: ["zh"]` |
+| 分页 | 每页一个网址，静态生成 | 原型的做法：一个页面里用脚本换照片 | 没有脚本也能翻；能分享、能收录；后退前进自然；不用写翻页脚本。分页规则不依赖屏幕，所以能静态生成 |
+| 等高行 | 浏览器里排，第一次绘制前同步排好；CSS 退路 | 构建时按几种宽度预先排好 | 设备宽度千差万别，预先排好的一定对不上，还会让 HTML 变大 |
+| 浏览器交互 | 原生 JS，一个行为一个文件 | Preact / Svelte 等框架做成岛屿组件 | 没有要同步的状态，框架只带来下载体积和耦合（8.1） |
+| 配置文件 | 一个文件，中英文写在同一个字段里 `{ zh, en }` | 每个系列一个文件夹、每张照片一个文字文件（M0 的做法）；或者英文单独一个文件 | 用户要求照片放在一起、一张照片能在几个系列里，「文件夹 = 系列」已经不成立。英文单独一个文件时，中英两边要靠 id 对齐，改了中文很容易忘了英文，缺了哪段也看不出来 |
+| JSON 解析 | 自己写约 80 行，带行号、中文提示、查重复的键 | 加 `jsonc-parser` 依赖；或者只用 `JSON.parse` | `JSON.parse` 遇到多余的逗号、中文引号时不给行号，重复的键也不报（实验）。`jsonc-parser` 能给位置，但中文提示还是要自己写，而且会默认放过注释和多余的逗号 |
+| 允不允许注释、多余逗号 | 不允许，但给明确的中文提示 | 放宽成 JSONC | 别的工具、编辑器都把它当普通 JSON，放宽了反而到处显示红线；明确告诉用户怎么改更好 |
+| 「返回」认出上一页 | 每页写自己的名字，`sessionStorage` 记住 | 原型的做法：每页带全站页面名单 | 几百个单张大图页、两种语言，每页带一份全站名单太重 |
+| 网页图在哪生成 | CI 构建时生成，有缓存 | 本机生成好，提交进仓库 | 每张照片约 10 个文件，提交进仓库会让仓库体积翻好几倍，每次换档位还要重新提交 |
+
+---
+
+## 14. 待定问题
+
+### 14.1 要问用户的
+
+**1. 单张大图的网址**
+- 选项：A 系列 + 文件名 / **B 只用文件名，例如 `/photos/p/01-sf-golden-gate-pink-dusk/`** / C 系列 + 序号（详见第 6.2 节）。
+- 建议 B：一张照片一个网址，整理系列时链接不会断。
+
+**2. 拍摄参数从哪来**
+- 设计查过：17 张原图都没有相机、镜头、光圈、快门、ISO 信息。
+- 选项：
+  - a 导出原图时保留拍摄信息，程序自动读。网页图里照样不带，去掉 GPS 和序列号的做法不变；
+  - b 在配置里手写；
+  - c 两样都支持，手写的优先。
+- 建议 c，平时用 a：拍摄时间、参数都不用手抄，个别照片想改再手写。
+- PLAN 还没定「显示哪几项」，可以一起问。
+
+**3. 放好文件后怎么更新网站（Q9）**
+- 选项：a 一键更新：双击或运行一条命令；b 后台监听，全自动。
+- 建议 a。架构上「触发方式」和「发布流程」是分开的，以后要 b，只加一个监听入口去调用同一个流程。
+
+**4. 配置文件放在哪里、叫什么、字段名用中文还是英文**
+- 放哪：**a `originals/afterglow.json`，和照片放在一起（建议）** / b 放进网站仓库。
+- 字段名：
+  - **英文（建议）**：`"title": "外滩"`。少切换输入法，少出全角标点错误；中文说明在编辑器的提示和报错里。
+  - 中文：`"标题": "外滩"`。读起来更直白，代价是多一层中英对照，打字段名时容易打出中文引号。
+- 文件名也可以用中文，例如 `网站配置.json`。
+
+**5. 精选列表是空的时候放什么**
+- 选项：**a 首页不显示「精选」这一块，sync 提醒（建议）** / b 自动从每个系列取几张 / c 报错，不让发布。
+
+**6. 照片放进来了，但没写进任何系列、也不在精选里**
+- 选项：**a 不发布，当作草稿，sync 列出来（建议）** / b 只出现在「全部照片」里 / c 报错。
+- 建议 a，和 Q9 建议的思路一样：没整理好的东西不会被误发出去。
+
+**7. 从精选打开大图时，要不要跨页切换**
+- 选项：**a 只在当前页的照片里切换（原型现在的做法，建议）** / b 一直切到下一页。
+- b 要让每页都带上所有精选照片的信息，或者用脚本去取，页面会变重。
+
+**8. 英文版的网址**（F14）
+- 选项：**A 中文不带前缀、英文加 `/en/`，例如 `/photos/en/bay-area-dusk/`（建议）** / B 两种都带前缀，`/photos/` 变成跳转页 / C 同一个网址，用脚本换语言（详见第 6.3 节）。
+- 建议 A：中文网址不变，两边一一对应，语言按钮是普通链接，没有脚本也能切换。
+
+**9. 某段文字缺英文时怎么办**（F14）
+- 选项：
+  - **a 英文页上先显示中文（标出是中文，读屏软件会用中文读），sync 列出还缺哪些（建议）**；
+  - b 报错，不让发布；
+  - c 缺英文的照片和系列不出现在英文版里；
+  - d 英文全部写好之前，先不上英文版（配置里写 `"languages": ["zh"]`，写好后改成 `["zh", "en"]`）。
+- 建议 a：可以先发中文、慢慢补英文，又随时知道还差多少。d 不冲突，想等英文写完再一起上线时用。b 会挡住发布；c 会让语言按钮点进找不到的页。
+
+**10. 第一次打开时默认哪种语言**（F14）
+- 选项：
+  - **a 始终是中文，`/photos/` 就是中文版（建议）**；
+  - b 看浏览器的语言，不是中文就自动跳到英文版；
+  - c 不跳转，但浏览器语言不是中文时，在语言按钮旁边提示一次。
+- 建议 a：
+  - 打开哪个网址就是哪种语言，分享出去的中文链接，别人打开也是中文；
+  - 静态网站只能先打开中文页、再用脚本跳，会闪一下，还多跳一次；
+  - 搜索引擎也可能只收录到一种。
+- c 不影响这些，是否要、长什么样由设计看。
+
+**11. 要不要记住上次选的语言**（F14）
+- 选项：
+  - **a 不记，网址就是语言（建议）**；
+  - b 记在浏览器里，下次打开中文首页时自动跳到英文。
+- 建议 a。点了语言按钮以后，站内的链接都是这种语言，一直浏览下去不会变回去，已经够用。b 会碰到第 10 条里说的跳转问题，还会让别人分享给你的中文链接打开后变成英文。
+
+**12. 英文内容谁来写**（F14）
+- 界面文字（目录、返回、翻页……）：设计在中英文切换的原型里起草，用户看过后定下来。
+- 系列名、介绍、照片标题和说明、「关于」：
+  - a 用户自己写；
+  - **b 现有的 17 张，由工程按中文起草英文，用户审改后写进配置；以后新加照片时用户自己写，没写的先显示中文（建议）**；
+  - c 先只有中文，英文版只翻界面，内容全部退回中文。
+- 建议 b。`npm run config:check` 会列出还缺英文的地方，带行号，谁来写都知道从哪里补。
+
+### 14.2 组长可以定的（技术细节）
+
+**13. 全部照片（F12）放在 M2 还是 M4**
+- 建议 M4（第 11 节）。
+
+**14. 精选第 2 页起放不放首图轮播**
+- 建议不放：这一页一打开就是「精选」，和原型「翻页后停在精选开头」的效果一致，也不用加载首图那张大图。
+- 不需要改设计，只是页面开头少了轮播。
+
+**15. 图片档位和体积预算**
+- 第 5.3 节是建议值，M1 按设计稿的版面再调。
+- 1GB 的上限要等照片到七八百张才需要操心。
+
+---
+
+## 附录 A：给用户看的配置文件
+
+> 这一节写给自己改配置的人，可以单独转发。
+
+网站上的文字、照片放进哪个系列、首页放什么，都写在 `originals/afterglow.json` 这一个文件里。改完运行 `npm run sync`（或者以后的一键更新），网站就跟着变。
+
+写错了不会把网站弄坏：程序会用中文告诉你第几行哪里不对，改好之前网站保持原样。
+
+### 一个完整的例子
+
+```json
+{
+  "version": 1,
+
+  "site": {
+    "title": "Afterglow",
+    "languages": ["zh", "en"],
+    "tagline": {
+      "zh": "日落之后，光还会停留一会儿。",
+      "en": "The light lingers a little after sunset."
+    }
+  },
+
+  "settings": {
+    "heroCount": 6,
+    "featuredPerPage": 24,
+    "allPhotosPerPage": 24,
+    "drawerSeries": 8
+  },
+
+  "home": {
+    "hero": [
+      { "series": "bay-area-dusk", "photo": "01-sf-golden-gate-pink-dusk" },
+      { "series": "shanghai-summer", "photo": "14-shanghai-pudong-skyline-night" }
+    ],
+    "featured": ["01-sf-golden-gate-pink-dusk", "07-nyc-washington-square-autumn"],
+    "series": ["bay-area-dusk", "shanghai-summer"]
+  },
+
+  "series": [
+    {
+      "id": "bay-area-dusk",
+      "title": { "zh": "湾区 · 暮色", "en": "Bay Area · Dusk" },
+      "intro": "太阳落下去之后的二十分钟，天空往往比白天更有颜色。",
+      "cover": "02-sf-skyline-lavender-dusk",
+      "photos": ["01-sf-golden-gate-pink-dusk", "02-sf-skyline-lavender-dusk"]
+    },
+    {
+      "id": "shanghai-summer",
+      "title": "上海 · 夏夜",
+      "photos": ["14-shanghai-pudong-skyline-night", "07-nyc-washington-square-autumn"]
+    }
+  ],
+
+  "photos": {
+    "01-sf-golden-gate-pink-dusk": {
+      "title": { "zh": "粉色黄昏，金门大桥", "en": "Pink Dusk, Golden Gate" },
+      "caption": "桥上的路灯刚亮，天空还是粉色的。",
+      "alt": "金门大桥的红色钢架，远处是旧金山天际线和粉色晚霞",
+      "date": "2024-01"
+    }
+  },
+
+  "about": {
+    "text": ["第一段介绍。", "第二段介绍。"],
+    "contacts": [{ "label": { "zh": "邮箱", "en": "Email" }, "url": "mailto:you@example.com" }]
+  },
+
+  "links": []
+}
+```
+
+17 张样张的完整版本见 `docs/architecture/afterglow.example.json`，里面的英文是示例。
+
+### 每一块是什么
+
+| 这一块 | 管什么 |
+|---|---|
+| `version` | 格式版本，写 `1`，不用改 |
+| `site` | 站名、网站有哪些语言、首页的大标题和介绍 |
+| `settings` | 几个数字：首图轮播几张、精选和全部照片每页几张、目录里列几个系列。不写就用默认值（6、24、24、8） |
+| `home` | 首页：`hero` 轮播哪几张（每张代表一个系列，点了进那个系列）、`featured` 精选哪几张、`series` 下面展示哪几个系列 |
+| `series` | 所有系列，**写的顺序就是网站上的顺序**。每个系列有：`id`（网址里用，英文小写和连字符）、`title` 名字、`intro` 介绍、`cover` 封面、`photos` 照片（写的顺序就是排列的顺序） |
+| `photos` | 每张照片的文字：`title` 标题、`caption` 说明、`alt` 图片描述（给看不见的人用）、`date` 拍摄时间。都可以不写；没写到的照片就是没有文字 |
+| `about` | 「关于」页的正文和联系方式 |
+| `links` | 主页、博客上线以后写进来，目录和页脚就会出现入口 |
+
+**照片怎么写**：写文件名就行，带不带 `.jpg` 都可以，例如 `"01-sf-golden-gate-pink-dusk"`。照片放在 `originals/` 里哪个文件夹都没关系。
+
+**文字要分段**：写成 `["第一段", "第二段"]`。
+
+**时间**：`"2025"`、`"2025-08"`、`"2025-08-12"`、`"2025-08-12 18:30"` 都可以。
+
+### 中文和英文怎么写
+
+网站有中文版和英文版，顶栏「目录」左边的小按钮可以切换。每一段给人看的文字都可以写两种语言：
+
+| 想要 | 写法 |
+|---|---|
+| 只有中文 | `"title": "外滩"` |
+| 中文和英文 | `"title": { "zh": "外滩", "en": "The Bund" }` |
+| 分段，只有中文 | `"intro": ["第一段", "第二段"]` |
+| 分段，中文和英文 | `"intro": { "zh": ["第一段", "第二段"], "en": ["First paragraph.", "Second paragraph."] }` |
+
+- **只写一个字符串时就是中文**。以后要补英文，把 `"外滩"` 改成 `{ "zh": "外滩", "en": "The Bund" }` 就行。
+- **中文一定要写，英文可以先不写**。没写英文的地方，英文版上会先显示中文（建议的做法，待你确认）。运行 `npm run config:check` 会列出还缺英文的地方和行号。
+- **英文还完全没准备好**：把 `"languages": ["zh", "en"]` 改成 `["zh"]`，网站就只有中文版，语言按钮也不出现。写好了再改回来。
+- 站名、系列的 `id`、照片文件名、时间，两种语言共用，不用写两遍。
+
+### 常见操作
+
+**加一个系列**：在 `series` 里加一段，注意和上一段之间要有逗号：
+
+```json
+    { "id": "kyoto-2025", "title": { "zh": "京都 · 初冬", "en": "Kyoto · Early Winter" }, "photos": ["kyoto-01", "kyoto-02"] }
+```
+
+- 想放在目录的第一个，就把这一段挪到 `series` 的最前面。
+- 想在首页下面展示，就把 `"kyoto-2025"` 加进 `home.series`。
+
+**把一张照片放进两个系列**：在两个系列的 `photos` 里都写上它的文件名。大图里的「来自 X」默认写排在前面的那个系列；想指定，就在这张照片的文字里加 `"mainSeries": "系列的 id"`。
+
+**换精选**：改 `home.featured` 这个列表，写哪几张、按什么顺序都由你定。
+
+**改每页张数**：改 `settings` 里的 `featuredPerPage`（精选）或 `allPhotosPerPage`（全部照片），比如改成 `30`。
+
+**给照片写标题**：在 `photos` 里找到这张照片（搜文件名），加上 `"title": "……"`。还没有这张照片的话，照着别的照片加一段。
+
+**给系列补英文名**：把 `"title": "上海 · 夏夜"` 改成 `"title": { "zh": "上海 · 夏夜", "en": "Shanghai · Summer Nights" }`。
+
+### 最容易写错的地方
+
+- **逗号**：同一层的每一项之间要有逗号，最后一项后面**不能**有逗号。
+- **标点要用英文的**：引号 `"`、逗号 `,`、冒号 `:`。中文输入法下打出来的 `“ ” ， ：` 不行。引号**里面**的文字随便写中文。
+- **大括号成对**：`{ "zh": "…", "en": "…" }` 两头的 `{ }` 都要有。
+- **不能写注释**：JSON 里不能写 `//`。
+
+写错了也没关系。运行 `npm run config:check`（几秒钟，不处理图片），会告诉你类似这样的话：
+
+```
+afterglow.json 第 87 行第 49 列：上一项后面少了逗号 ,（或者少了右括号 }）
+afterglow.json 第 125 行：不认识「eng」，是不是想写「en」？
+afterglow.json 第 31 行：精选里的「01-sf-golden-gat」找不到这张照片。是不是想写「01-sf-golden-gate-pink-dusk」？
+```
+
+推荐用 VS Code（免费）打开这个文件：写错的地方会直接标红，鼠标放在字段名上会显示中文说明。
+
+---
+
+## 附录 B：小实验记录
+
+实验都在临时目录里做，没有进分支。用的是 M0 的依赖：Astro 7.4.14、zod 4.6.7、sharp 0.35.6、Node 24。
+
+| # | 要验证的 | 结果 | 结论 |
+|---|---|---|---|
+| 1 | `JSON.parse` 能不能给出行号 | 漏逗号、注释、单引号、没闭合有行列号；**多余的逗号、中文引号、空文件没有**；**重复的键不报错，悄悄留后一个** | 自己写带位置的解析器 |
+| 2 | 自己写解析器难不难 | 约 80 行，给出中文提示和行列号；能认出中文标点、注释、多余的逗号，能查重复的键；和 `JSON.parse` 对照 3000 份随机 JSON 结果一致；解析原型的 4.6KB 数据用 1.2ms | 可行。实现时先算好行首位置表，避免长文件变慢 |
+| 3 | zod 4 能不能「一处声明」 | `z.toJSONSchema` 能生成带中文标题、说明、默认值、范围的 JSON Schema（附件就是这样生成的）；`.meta()` 写的中文名能在报错时取回来。**注意**：zod 4 的嵌套对象要用 `.prefault({})` 才会补上里面的默认值，用 `.default({})` 不会 | 可行 |
+| 4 | zod 自带的中文提示能不能直接用 | 有 `zhCN`，但像「数值过小：期望 string >=1 字符」，不够白话 | 自己写 `explain`，按问题类型配中文，带字段中文名 |
+| 5 | 双语示例配置对不对 | zod 通过；**ajv（另一个独立的 JSON Schema 校验器）也通过**；引用的照片全在 `originals/` 里（17 张，0 张没用上）；3 张照片各在 2 个系列里；故意留了 10 处缺英文，都能按行号列出来 | 示例可以直接用 |
+| 6 | 改坏示例配置时的提示 | 13 种改法都报在正确的行上，提示见 4.4 节标 ✓ 的。中英文字的写法用的是「几种写法选一种」，zod 报出来的是笼统的「不符合任何一种」，`explain` 要按用户实际写的形状挑最接近的那一种来解释（已做到） | 可行 |
+| 7 | Astro 7：`import.meta.glob` 找到的图片能不能给 `<Picture>` 用；自己算的分页能不能生成 `/page/2/` | 都能。`base: '/photos'`、`trailingSlash: 'always'` 下生成 `dist/page/2/index.html`，图片网址带 `/photos/` 前缀 | 不用 content collections |
+| 8 | Astro 7：同一份源码能不能原样内联进页面、同步执行 | `?raw` 读源码 + `<script is:inline set:html>` 可以；普通的 `<script>` 会被打包成 `type="module"`（小的会直接内联），是延后执行的 | 等高行的第一次排版用内联同步脚本（8.3） |
+| 9 | 数据不对时构建会不会失败 | 加载数据时抛错 → `astro build` 退出码 1，`dist/` 里没有任何页面 | 构建会挡住坏数据 |
+| 10 | 图片体积和时间 | 10 张样张（长边 2000），480 / 960 / 1600 三档 AVIF + WebP，加 WebP 回退图：65 个文件，每张照片平均 467KB；冷构建 6.4 秒，有缓存 0.8 秒 | 第 5.3 节的预算 |
+| 11 | 一个页面入口 `[...path].astro` 能不能按网址表生成两种语言的全部页面 | 能。生成了中文首页、`page/2/`、系列页、`p/…/`，以及它们在 `en/` 下的对应页；`404.astro` 和站点地图照常；`<html lang>` 各自正确 | 用这个做法（7.1） |
+| 12 | 一个入口引用所有模板时，样式和脚本会不会跑到别的页面上 | **样式会**：系列页模板的样式出现在了首页上；**脚本不会**：只出现在系列页。另一种做法 `src/pages/[...lang]/[series].astro`（每种页面一个文件、语言作参数）也能生成全部页面，样式只在用到的页面上 | 接受「每页带全站样式」：原型全站样式约 34KB、压缩后 9.4KB，一个文件各页共用 |
+
+## 附录 C：依赖
+
+**不加任何新依赖。**
+
+- zod 是 Astro 自带的（`astro/zod`），M0 已经在用。
+- 带位置的 JSON 解析器自己写。
+- 站点地图用 M0 已有的 `@astrojs/sitemap`（Astro 官方维护，MIT），只是打开它的 `i18n` 选项。
+- 实验里装的 ajv 只在临时目录里用来交叉验证，不进项目。测试「JSON Schema 和 schema 是否一致」时，比较生成结果即可，不需要 ajv。
