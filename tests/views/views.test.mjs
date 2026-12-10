@@ -95,6 +95,26 @@ describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
     assert.equal(pages[1].title, '精选 · 第 2 页，共 2 页 · Afterglow');
     assert.equal(pages[1].pageName, '首页', '精选第 N 页也叫「首页」');
   });
+
+  it('第 2 页起的标签页标题（DESIGN 第 5 节总表）：精选、全部照片，两种语言；第 1 页照旧', () => {
+    const s = exampleSite((cfg) => {
+      cfg.settings.featuredPerPage = 6;
+      cfg.settings.allPhotosPerPage = 6;
+    });
+    /** @param {'zh' | 'en'} locale */
+    const titles = (locale) => ({
+      home: views.homePages(s, locale).map((p) => p.title),
+      all: views.allPhotosPages(s, locale).map((p) => p.title),
+    });
+    const zh = titles('zh');
+    const en = titles('en');
+    assert.deepEqual(zh.home, ['Afterglow', '精选 · 第 2 页，共 2 页 · Afterglow']);
+    assert.deepEqual(en.home, ['Afterglow', 'Selected · Page 2 of 2 · Afterglow']);
+    const m = zh.all.length;
+    assert.ok(m >= 3);
+    assert.deepEqual(zh.all, ['全部照片 · Afterglow', ...Array.from({ length: m - 1 }, (_, i) => `全部照片 · 第 ${i + 2} 页，共 ${m} 页 · Afterglow`)]);
+    assert.deepEqual(en.all, ['All Photos · Afterglow', ...Array.from({ length: m - 1 }, (_, i) => `All Photos · Page ${i + 2} of ${m} · Afterglow`)]);
+  });
 });
 
 describe('首页（精选的每一页）', () => {
