@@ -1,0 +1,67 @@
+// @ts-check
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { createRoutes, toPathParam, localeOfPath, TOP_SEGMENTS } from '../../src/core/routes.js';
+import { LOCALES, LOCALE_CODES, PATH_PREFIXES } from '../../src/i18n/locales.js';
+import { BASE_PATH } from '../../site.config.mjs';
+
+const zh = createRoutes(BASE_PATH, 'zh', LOCALES.zh.pathPrefix);
+const en = createRoutes(BASE_PATH, 'en', LOCALES.en.pathPrefix);
+const all = (/** @type {ReturnType<typeof createRoutes>} */ r) => [
+  r.home(), r.featuredPage(1), r.featuredPage(2), r.allSeries(), r.series('bay-area-dusk'),
+  r.photo('01-a'), r.allPhotos(), r.allPhotos(1), r.allPhotos(3), r.about(),
+];
+
+describe('createRoutes', () => {
+  it('中文网址（6.1 节的表）', () => {
+    assert.equal(zh.home(), '/photos/');
+    assert.equal(zh.featuredPage(1), '/photos/');
+    assert.equal(zh.featuredPage(2), '/photos/page/2/');
+    assert.equal(zh.allSeries(), '/photos/series/');
+    assert.equal(zh.series('bay-area-dusk'), '/photos/bay-area-dusk/');
+    assert.equal(zh.photo('01-a'), '/photos/p/01-a/');
+    assert.equal(zh.allPhotos(), '/photos/all/');
+    assert.equal(zh.allPhotos(2), '/photos/all/2/');
+    assert.equal(zh.about(), '/photos/about/');
+    assert.equal(zh.external('/blog/'), '/blog/');
+  });
+
+  it('都以前缀开头、以 / 结尾；第 1 页没有 /1/', () => {
+    for (const r of [zh, en]) for (const u of all(r)) {
+      assert.ok(u.startsWith(`${BASE_PATH}/`) && u.endsWith('/'), u);
+      assert.ok(!u.includes('/1/'), u);
+    }
+  });
+
+  it('中英一一对应：英文就是在 /photos/ 后面插入 en/', () => {
+    const z = all(zh), e = all(en);
+    z.forEach((u, i) => assert.equal(e[i], u.replace(`${BASE_PATH}/`, `${BASE_PATH}/en/`)));
+  });
+
+  it('第一段都在 TOP_SEGMENTS 里，或者是系列 id，或者是语言前缀', () => {
+    for (const r of [zh, en]) for (const u of all(r)) {
+      const segs = u.slice(BASE_PATH.length + 1).split('/').filter(Boolean);
+      const first = segs[0] === LOCALES.en.pathPrefix ? segs[1] : segs[0];
+      if (first === undefined || first === 'bay-area-dusk') continue;
+      assert.ok(TOP_SEGMENTS.includes(first), `${u} 的第一段 ${first}`);
+    }
+  });
+});
+
+describe('toPathParam、localeOfPath', () => {
+  it('网址 → [...path] 参数', () => {
+    assert.equal(toPathParam(BASE_PATH, '/photos/'), undefined);
+    assert.equal(toPathParam(BASE_PATH, '/photos/en/'), 'en');
+    assert.equal(toPathParam(BASE_PATH, '/photos/en/bay-area-dusk/'), 'en/bay-area-dusk');
+    assert.equal(toPathParam(BASE_PATH, '/photos/page/2/#featured'), 'page/2');
+  });
+
+  it('从网址认出语言', () => {
+    assert.equal(localeOfPath(BASE_PATH, '/photos/', PATH_PREFIXES), 'zh');
+    assert.equal(localeOfPath(BASE_PATH, '/photos/en/', PATH_PREFIXES), 'en');
+    assert.equal(localeOfPath(BASE_PATH, '/photos/en/a/b/c/', PATH_PREFIXES), 'en');
+    assert.equal(localeOfPath(BASE_PATH, '/photos/english/', PATH_PREFIXES), 'zh');
+    assert.equal(localeOfPath(BASE_PATH, '/photos/404.html', PATH_PREFIXES), 'zh');
+    assert.deepEqual(LOCALE_CODES, ['zh', 'en']);
+  });
+});
