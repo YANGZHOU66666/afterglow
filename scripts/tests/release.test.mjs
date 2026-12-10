@@ -40,7 +40,8 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
         npm_config_update_notifier: 'false',
       },
     });
-    return { status: out.status, output: `${out.stdout}${out.stderr}` };
+    // stdout 单独留一份：git push 的进度写在 stderr 里，拼在一起时会跑到最后
+    return { status: out.status, output: `${out.stdout}${out.stderr}`, stdout: out.stdout };
   };
 
   before(async () => {
@@ -163,14 +164,14 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     assert.equal(git(remote, 'rev-parse', 'main'), remoteBefore, '远程仓库没有收到任何东西');
   });
 
-  it('问题 16：sync 用 --originals 指定目录（路径带空格）时，提示的命令带着同一个目录', async () => {
+  it('问题 16、21：sync 用 --originals 指定目录（路径带空格、单引号、!）时，提示的命令带着同一个目录', async () => {
     // 先恢复一张照片，再指向一个空文件夹
     await writeFile(
       path.join(originals, 'other', '01.jpg'),
       await sharp({ create: { width: 300, height: 200, channels: 3, background: '#208060' } }).jpeg().toBuffer(),
     );
     assert.equal(npmRun(['sync', '--', '--allow-delete', '--no-build']).status, 0);
-    const empty = path.join(tmp, '空的 原图目录');
+    const empty = path.join(tmp, "空的 '原图' 目录!"); // 问题 21：带单引号和 !
     await mkdir(empty, { recursive: true });
     const blocked = spawnSync('npm', ['run', 'sync', '--', '--originals', empty, '--no-build'], {
       cwd: repo,
@@ -180,9 +181,70 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     const output = `${blocked.stdout}${blocked.stderr}`;
     assert.equal(blocked.status, 1, output);
     const command = suggested(output);
-    assert.equal(command, `npm run sync -- --originals "${empty}" --no-build --allow-delete`);
+    assert.equal(command, `npm run sync -- --originals '${empty.replace(/'/g, "'\\''")}' --no-build --allow-delete`);
     const r = runInShell(command);
     assert.equal(r.status, 0, r.output);
     assert.ok(r.output.includes(`原图目录：${empty}`), '用的是同一个目录');
+  });
+  /**
+   * 中间数据损坏（补零）的 JPEG：照常处理，但会提醒「可能有损坏」（问题 17）
+   * @param {number} where 补零的位置（占文件长度的比例）
+   */
+  async function damagedJpeg(where) {
+    const [w, h] = [2400, 1600];
+    const raw = Buffer.alloc(w * h * 3);
+    let seed = 7;
+    for (let i = 0; i < raw.length; i++) {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      raw[i] = ((i % (w * 3)) / 10 + (seed >>> 28)) & 0xff;
+    }
+    const jpeg = await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 92 }).toBuffer();
+    const at = Math.floor(jpeg.length * where);
+    return jpeg.fill(0, at, at + 20_000);
+  }
+  /** 输出里某段文字之后的部分 @param {string} output @param {string} marker */
+  const after_ = (output, marker) => {
+    const i = output.lastIndexOf(marker);
+    assert.ok(i >= 0, `输出里没有「${marker}」：\n${output}`);
+    return output.slice(i + marker.length);
+  };
+
+  it('问题 23：release -- --no-push：可能有损坏的照片在输出结尾再列一次，提示用 npm run preview 看', async () => {
+    await writeFile(path.join(originals, 'other', '02-damaged.jpg'), await damagedJpeg(1 / 3));
+    const r = npmRun(['release', '--', '--no-push']);
+    assert.equal(r.status, 0, r.output);
+    const tail = after_(r.stdout, '按 --no-push 的要求，没有推送');
+    assert.match(tail, /! 还没有发布。这 1 张照片可能有损坏，请用 npm run preview 看一下显示是否正常/);
+    assert.match(tail, /^ {2}! other\/02-damaged\.jpg$/m);
+    assert.doesNotMatch(tail, /已经发布|01\.jpg/, '只列可能有损坏的那张');
+    assert.equal(tail.trim().split('\n').at(-1)?.trim(), '! other/02-damaged.jpg', '是输出的最后几行');
+  });
+
+  it('问题 23：release 推送了：结尾写「已经发布，请打开网站看一下」；没有改动时不再提醒', async () => {
+    await writeFile(path.join(originals, 'other', '02-damaged.jpg'), await damagedJpeg(1 / 2)); // 改过：重新检查
+    const r = npmRun(['release']);
+    assert.equal(r.status, 0, r.output);
+    assert.equal(git(remote, 'rev-parse', 'main'), git(repo, 'rev-parse', 'HEAD'), '推送到了（本机的假 GitHub）');
+    const tail = after_(r.stdout, '✓ 已推送');
+    assert.match(tail, /! 已经发布。这 1 张照片可能有损坏，请等网站更新后打开网站看一下显示是否正常；有花屏或者错位的话，重新导出一份放进来，再运行一次 npm run release/);
+    assert.doesNotMatch(tail, /npm run preview/, '已经发布了，不再让用户去本机预览');
+    assert.equal(tail.trim().split('\n').at(-1)?.trim(), '! other/02-damaged.jpg');
+
+    const again = npmRun(['release']);
+    assert.equal(again.status, 0, again.output);
+    assert.match(again.output, /GitHub 上已经是最新的/);
+    assert.doesNotMatch(again.output, /可能有损坏/, '没改过的照片不再检查，也不再提醒');
+  });
+  it('问题 23：推送失败时也按「还没有发布」提醒', async () => {
+    await writeFile(path.join(originals, 'other', '02-damaged.jpg'), await damagedJpeg(2 / 3));
+    git(repo, 'remote', 'set-url', 'origin', path.join(tmp, '不存在的远程仓库.git'));
+    try {
+      const r = npmRun(['release']);
+      assert.equal(r.status, 1, r.output);
+      assert.match(r.output, /推送失败。内容已经提交在本机/);
+      assert.match(after_(r.stdout, '── 推送 ──'), /! 还没有发布。这 1 张照片可能有损坏，请用 npm run preview 看一下/);
+    } finally {
+      git(repo, 'remote', 'set-url', 'origin', remote);
+    }
   });
 });

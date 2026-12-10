@@ -13,7 +13,7 @@
  * 退出码：0 成功；1 有错误（这时不要发布）。
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTO_PIPELINE } from '../site.config.mjs';
@@ -142,6 +142,10 @@ async function main() {
     log: (line) => console.log(line),
   });
 
+  // 被 release 调用时，把可能有损坏的照片交给 release，它在输出的结尾再列一次
+  if (process.env.AFTERGLOW_REPORT_FILE) {
+    writeFileSync(process.env.AFTERGLOW_REPORT_FILE, JSON.stringify({ possiblyDamaged: report.possiblyDamaged }));
+  }
   for (const w of report.warnings) console.log(`  ! ${w}`);
   if (report.errors.length) {
     console.error(`\n✗ 有 ${report.errors.length} 个问题需要先改：`);

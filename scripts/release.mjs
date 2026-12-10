@@ -16,10 +16,13 @@
  * 同步、构建或检查有任何问题，就停下，不提交也不推送。
  */
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_PATH, SITE_URL } from '../site.config.mjs';
 import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.mjs';
+import { damagedReminder } from './lib/photo-errors.mjs';
 import { explainLoadFailure, preflight } from './lib/preflight.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,7 +104,9 @@ async function main() {
   const branch = git('branch', '--show-current').out;
   if (branch !== RELEASE_BRANCH) stop(`发布要在 ${RELEASE_BRANCH} 分支上进行，现在是「${branch || '没有分支'}」`);
 
-  // 2. 同步 + 构建 + 检查
+  // 2. 同步 + 构建 + 检查。sync 把可能有损坏的照片写进 reportFile，最后再列一次
+  const reportDir = mkdtempSync(path.join(os.tmpdir(), 'afterglow-release-'));
+  const reportFile = path.join(reportDir, 'sync-report.json');
   const syncArgs = ['scripts/sync.mjs'];
   if (args.originals) syncArgs.push('--originals', String(args.originals));
   if (args.force) syncArgs.push('--force');
@@ -113,6 +118,7 @@ async function main() {
     env: {
       ...envWithoutSwallowedFlags(),
       AFTERGLOW_COMMAND: 'release',
+      AFTERGLOW_REPORT_FILE: reportFile,
       // 删除保险拦下时提示的命令：这次的参数原样带上（--no-push 绝不能丢），再加 --allow-delete。
       // 原图目录来自环境变量时也写进命令里，照着复制运行一定是同一个目录
       AFTERGLOW_ALLOW_DELETE_COMMAND: formatCommand(
@@ -122,6 +128,14 @@ async function main() {
       ),
     },
   });
+  /** @type {string[]} */
+  let possiblyDamaged = [];
+  try {
+    possiblyDamaged = JSON.parse(readFileSync(reportFile, 'utf8')).possiblyDamaged ?? [];
+  } catch {
+    // sync 提前出错时没有写
+  }
+  rmSync(reportDir, { recursive: true, force: true });
   if (synced.status !== 0) stop('同步或检查没通过，这次不发布。按上面的提示改好后再运行 npm run release');
 
   // 3. 提交（只提交同步生成的文件）
@@ -140,9 +154,21 @@ async function main() {
 
   // 4. 推送
   console.log('\n── 推送 ──');
+  const result = push(committedNow);
+
+  // 5. 可能有损坏的照片在结尾再列一次（同步时的提醒在输出中间，容易被埋掉），按有没有发布改写
+  if (possiblyDamaged.length) console.log(`\n${damagedReminder(possiblyDamaged, result === 'pushed' || result === 'up-to-date')}`);
+  if (result === 'failed') stop('推送失败。内容已经提交在本机，网络恢复后再运行一次 npm run release 即可');
+}
+
+/**
+ * @param {boolean} committedNow 这次有没有新的提交
+ * @returns {'pushed' | 'up-to-date' | 'skipped' | 'failed'}
+ */
+function push(committedNow) {
   if (args['no-push']) {
     console.log('按 --no-push 的要求，没有推送');
-    return;
+    return 'skipped';
   }
   const remotes = git('remote').out.split('\n').filter(Boolean);
   if (remotes.length === 0) {
@@ -151,22 +177,23 @@ async function main() {
         ? '还没有设置远程仓库（GitHub），这次的改动已经提交到本机，跳过推送'
         : '还没有设置远程仓库（GitHub），这次也没有新的提交，跳过推送',
     );
-    return;
+    return 'skipped';
   }
   const upstream = git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}');
   if (upstream.ok) {
     const ahead = Number(git('rev-list', '--count', '@{u}..HEAD').out || '0');
     if (ahead === 0) {
       console.log('GitHub 上已经是最新的，不用推送');
-      return;
+      return 'up-to-date';
     }
   }
   const remote = remotes.includes('origin') ? 'origin' : remotes[0];
   const pushed = upstream.ok
     ? spawnSync('git', ['push'], { cwd: ROOT, stdio: 'inherit' })
     : spawnSync('git', ['push', '-u', remote, RELEASE_BRANCH], { cwd: ROOT, stdio: 'inherit' });
-  if (pushed.status !== 0) stop('推送失败。内容已经提交在本机，网络恢复后再运行一次 npm run release 即可');
+  if (pushed.status !== 0) return 'failed';
   console.log(`\n✓ 已推送。GitHub 会在几分钟内自动更新网站：${SITE_URL}${BASE_PATH}/`);
+  return 'pushed';
 }
 
 main().catch((error) => stop(error instanceof Error ? error.message : String(error)));

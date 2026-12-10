@@ -85,11 +85,15 @@ export function readOptions(command, options, { argv = process.argv.slice(2), en
 }
 
 /**
- * 给命令行里的一个值加上引号（需要时）。路径里有空格、中文、引号都能原样复制运行。
+ * 给命令行里的一个值加上引号（需要时）。路径里有空格、中文、引号、!、$ 都能原样复制运行。
+ *
+ * 用单引号：单引号里的 !、$、反引号都不会被展开。双引号不行，交互式终端（zsh、bash）
+ * 会把双引号里的 ! 当成「历史命令」展开，报 event not found。
+ * 值里本身的单引号写成 '\''（先结束单引号，再写一个转义的 '，再重新开始单引号）。
  * @param {string} value
  */
 export function shellQuote(value) {
-  return /^[\w@%+=:,./-]+$/.test(value) ? value : `"${value.replace(/(["\\$`])/g, '\\$1')}"`;
+  return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 /**
