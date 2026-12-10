@@ -1,30 +1,47 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * 构建产物检查：npm run build && npm run verify
+ * 构建产物检查：npm run build && npm run verify（ARCHITECTURE.md 第 12 节「verify-dist 加的检查」）
  *
- * 1. 网址前缀：dist/ 里所有站内链接和资源都以 /photos/ 开头，并且指向真实存在的文件。
- * 2. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据。
- * 3. 统计：输出图片的格式、尺寸和体积。
+ * 1. 页面：网址表里的每一页都有，没有多出来的；每页的 lang、标题、描述、data-page-name；
+ *    hreflang 两边互相指向；语言按钮去的是对应的那一页；两种语言的同一页 data-key 顺序一样；
+ *    英文页上没有不带 lang 的中文；每页最多一张 fetchpriority="high"。
+ * 2. 网址：所有站内链接和资源都以 /photos/ 开头、不用相对路径，并且指向真实存在的文件；跨站链接只允许配置里写的。
+ * 3. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据。
+ * 4. 预算：每页的脚本、样式、HTML，整站体积（8.6 节）。
+ * 5. 统计：输出图片的格式、尺寸和体积。
  *
  * 有问题时退出码为 1，可以放进自动部署流程，挡住有问题的版本。
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import exifr from 'exifr';
 import sharp from 'sharp';
 import { BASE_PATH, SITE_URL } from '../site.config.mjs';
-import { PHOTO_ASSET_DIR } from '../src/lib/content-model.mjs';
-import { findMetadata } from './lib/pipeline.mjs';
+import { CATALOG_FILE, MASTER_DIR, parseCatalog } from '../src/model/catalog-schema.js';
+import { DEFAULT_LOCALE, LOCALES } from '../src/i18n/locales.js';
+import { createSite, views } from '../src/views/index.js';
+import { findMetadata } from './lib/photos/pipeline.js';
+import { scanHtml } from './lib/verify/html.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const BASE = `${BASE_PATH}/`; // "/photos/"
-/** 允许出现的跨站链接（见 docs/INTEGRATION.md 第 4 节）。 */
-const CROSS_SITE = new Set(['/', '/blog/']);
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
+/** 预算（8.6 节）：每页合计，压缩前 */
+const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: 950 * 1024 * 1024 };
+/** 切换语言时不要求两边一样的 key：关于页的段落（两种语言段数可以不同，6.5） */
+const KEY_EXEMPT = /^about:/;
+const HAN = /\p{Script=Han}/u;
+
+const catalog = parseCatalog(JSON.parse(readFileSync(path.join(ROOT, CATALOG_FILE), 'utf8')));
+const site = createSite(catalog, { basePath: BASE_PATH, resolveImage: () => ({}) });
+/** 允许出现的跨站链接：配置里写的 /、/blog/ 这类（docs/INTEGRATION.md 第 4 节），不再写死 */
+const CROSS_SITE = new Set(
+  [...catalog.links, ...catalog.about.contacts].map((l) => l.url).filter((u) => u.startsWith('/') && !u.startsWith(BASE)).map((u) => u.split(/[?#]/)[0]),
+);
 
 /** @type {string[]} */
 const problems = [];
@@ -65,6 +82,122 @@ function distFileFor(pathname) {
   return path.join(DIST, rel.endsWith('/') || rel === '' ? `${rel}index.html` : rel);
 }
 
+/** 网址 → 绝对网址 @param {string} href */
+const absolute = (href) => new URL(href, SITE_URL).href;
+/** 页面的 [...path] 参数 → dist 里的文件（相对 dist） @param {string | undefined} p */
+const pageFile = (p) => (p ? `${p}/index.html` : 'index.html');
+
+/** 每页的脚本和样式：内联的加上引用的文件 @param {ReturnType<typeof scanHtml>} doc */
+function assetBytes(doc) {
+  const size = (/** @type {string} */ href) => {
+    const file = distFileFor(href.split(/[?#]/)[0]);
+    return existsSync(file) ? readFileSync(file).length : 0;
+  };
+  let script = 0;
+  let style = 0;
+  for (const r of doc.raws) {
+    if (r.tag === 'script') script += r.attrs.src ? size(r.attrs.src) : Buffer.byteLength(r.content);
+    else style += Buffer.byteLength(r.content);
+  }
+  for (const e of doc.elements) if (e.tag === 'link' && e.attrs.rel === 'stylesheet' && e.attrs.href) style += size(e.attrs.href);
+  return { script, style };
+}
+
+async function checkPages() {
+  const entries = views.allPages(site);
+  const expected = new Map(entries.map((e) => [pageFile(e.path), e]));
+  const built = (await walk(DIST)).filter((f) => f.endsWith('.html')).map((f) => path.relative(DIST, f).split(path.sep).join('/'));
+  for (const f of built) if (!expected.has(f) && f !== '404.html') problems.push(`dist/${f}：网址表里没有这一页（多出来的页面）`);
+  /** @type {Map<string, string[]>} 页面网址 → data-key 顺序 */
+  const keysByHref = new Map();
+  let worst = { script: 0, style: 0, html: 0 };
+  for (const [file, { view }] of expected) {
+    const where = `dist/${file}`;
+    const full = path.join(DIST, file);
+    if (!existsSync(full)) {
+      problems.push(`${where}：网址表里有这一页（${view.canonical}），但没有生成`);
+      continue;
+    }
+    const html = await readFile(full, 'utf8');
+    const doc = scanHtml(html);
+    const first = (/** @type {string} */ tag) => doc.elements.find((e) => e.tag === tag);
+    const htmlLang = first('html')?.attrs.lang;
+    const wantLang = LOCALES[view.locale].tag;
+    if (htmlLang !== wantLang) problems.push(`${where}：<html lang="${htmlLang}">，这个网址应该是 ${wantLang}`);
+    const title = doc.texts.find((t) => t.parent === 'title')?.text.trim();
+    if (!title) problems.push(`${where}：没有 <title>`);
+    else if (title !== view.title) problems.push(`${where}：<title> 是「${title}」，应该是「${view.title}」`);
+    const description = doc.elements.find((e) => e.tag === 'meta' && e.attrs.name === 'description')?.attrs.content;
+    if (!description?.trim()) problems.push(`${where}：没有描述（<meta name="description">）`);
+    const pageName = first('html')?.attrs['data-page-name'];
+    if (!pageName?.trim()) problems.push(`${where}：<html> 上没有 data-page-name`);
+    else if (pageName !== view.pageName) problems.push(`${where}：data-page-name 是「${pageName}」，应该是「${view.pageName}」`);
+
+    // hreflang：每种语言的同一页（含自己）+ x-default，目标都存在
+    const links = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'alternate' && e.attrs.hreflang);
+    const got = new Map(links.map((e) => [e.attrs.hreflang, e.attrs.href]));
+    const want = new Map(view.alternates.map((a) => [a.hreflang, absolute(a.href)]));
+    const def = view.alternates.find((a) => a.locale === DEFAULT_LOCALE);
+    if (def) want.set('x-default', absolute(def.href));
+    for (const [lang, href] of want) {
+      if (got.get(lang) !== href) problems.push(`${where}：hreflang="${lang}" 应该指向 ${href}，实际是 ${got.get(lang) ?? '（没有）'}`);
+      else if (!existsSync(distFileFor(new URL(href).pathname))) problems.push(`${where}：hreflang="${lang}" 指向的 ${href} 不存在`);
+    }
+    for (const lang of got.keys()) if (!want.has(lang)) problems.push(`${where}：多出来的 hreflang="${lang}"`);
+
+    // 语言按钮去另一种语言的同一页
+    const switches = doc.elements.filter((e) => 'data-lang-switch' in e.attrs);
+    const other = view.alternates.find((a) => a.locale !== view.locale);
+    if (other) {
+      if (switches.length === 0) problems.push(`${where}：没有语言按钮（data-lang-switch）`);
+      for (const e of switches) if (e.attrs.href !== other.href) problems.push(`${where}：语言按钮去的是 ${e.attrs.href}，应该是 ${other.href}`);
+    } else if (switches.length) problems.push(`${where}：网站只开了一种语言，不应该有语言按钮`);
+
+    // 英文页上不能有不带 lang 的中文（退回显示的中文都带 lang="zh-CN"）
+    if (wantLang.startsWith('en')) {
+      const inEnglish = (/** @type {string} */ lang) => lang.toLowerCase().startsWith('en');
+      for (const t of doc.texts) {
+        if (t.parent !== 'title' && !t.hidden && inEnglish(t.lang) && HAN.test(t.text)) problems.push(`${where}：英文里出现了中文「${t.text.trim().slice(0, 20)}」，退回显示的中文要带 lang="zh-CN"`);
+      }
+      for (const e of doc.elements) {
+        if (e.hidden || !inEnglish(e.lang)) continue;
+        for (const a of ['alt', 'aria-label', 'title']) if (e.attrs[a] && HAN.test(e.attrs[a])) problems.push(`${where}：<${e.tag} ${a}="${e.attrs[a].slice(0, 20)}"> 在英文里出现了中文`);
+      }
+    }
+
+    const priority = doc.elements.filter((e) => e.attrs.fetchpriority === 'high').length;
+    if (priority > 1) problems.push(`${where}：有 ${priority} 张 fetchpriority="high"，每页最多一张`);
+
+    keysByHref.set(view.canonical, doc.elements.filter((e) => 'data-key' in e.attrs).map((e) => e.attrs['data-key']).filter((k) => !KEY_EXEMPT.test(k)));
+
+    const bytes = { ...assetBytes(doc), html: Buffer.byteLength(html) };
+    for (const k of /** @type {const} */ (['script', 'style', 'html'])) {
+      worst[k] = Math.max(worst[k], bytes[k]);
+      if (bytes[k] > BUDGET[k]) problems.push(`${where}：${{ script: '脚本', style: '样式', html: 'HTML' }[k]} ${kb(bytes[k])}，超过预算 ${kb(BUDGET[k])}`);
+    }
+  }
+
+  // 两种语言的同一页，data-key 的顺序一样（6.5）
+  let pairs = 0;
+  for (const { view } of expected.values()) {
+    if (view.locale !== DEFAULT_LOCALE) continue;
+    const mine = keysByHref.get(view.canonical);
+    for (const a of view.alternates) {
+      if (a.locale === view.locale) continue;
+      const theirs = keysByHref.get(a.href);
+      if (!mine || !theirs) continue;
+      pairs += 1;
+      const i = mine.findIndex((k, j) => k !== theirs[j]);
+      if (i >= 0 || mine.length !== theirs.length) {
+        const at = i >= 0 ? i : Math.min(mine.length, theirs.length);
+        problems.push(`${view.canonical} 和 ${a.href}：data-key 的顺序不一样（第 ${at + 1} 个：${mine[at] ?? '（没有）'} / ${theirs[at] ?? '（没有）'}）`);
+      }
+    }
+  }
+  console.log(`1. 页面：${expected.size} 页（${site.locales.join('、')}），对照了 ${pairs} 对两种语言的同一页`);
+  console.log(`   每页最大：脚本 ${kb(worst.script)}（≤ ${kb(BUDGET.script)}）、样式 ${kb(worst.style)}（≤ ${kb(BUDGET.style)}）、HTML ${kb(worst.html)}（≤ ${kb(BUDGET.html)}）`);
+}
+
 async function checkUrls() {
   const files = (await walk(DIST)).filter((f) => ['.html', '.xml', '.css'].includes(path.extname(f)));
   const site = new URL(SITE_URL);
@@ -96,7 +229,7 @@ async function checkUrls() {
       if (!existsSync(distFileFor(pathname))) problems.push(`${where}：${url} 指向的文件不存在`);
     }
   }
-  console.log(`1. 网址前缀：检查了 ${files.length} 个文件里的 ${checked} 个站内网址`);
+  console.log(`2. 网址：检查了 ${files.length} 个文件里的 ${checked} 个站内网址；允许的跨站链接：${[...CROSS_SITE].join('、') || '（没有）'}`);
 }
 
 /** @param {Buffer} buffer */
@@ -159,7 +292,7 @@ async function checkImages() {
   }
 
   // 母版图会进公开仓库，也必须干净
-  const masters = (await walk(path.join(ROOT, PHOTO_ASSET_DIR))).filter((f) =>
+  const masters = (await walk(path.join(ROOT, MASTER_DIR))).filter((f) =>
     IMAGE_EXT.has(path.extname(f).toLowerCase()),
   );
   let masterBytes = 0;
@@ -171,10 +304,15 @@ async function checkImages() {
   }
 
   console.log(
-    `2. 元数据：检查了 ${total} 张图（dist ${distImages.length} 张 + 内嵌占位图 ${inline} 张 + 母版图 ${masters.length} 张），${clean} 张没有任何元数据`,
+    `3. 元数据：检查了 ${total} 张图（dist ${distImages.length} 张 + 内嵌占位图 ${inline} 张 + 母版图 ${masters.length} 张），${clean} 张没有任何元数据`,
   );
 
-  console.log('3. 输出图片统计（dist）：');
+  let distBytes = 0;
+  for (const f of await walk(DIST)) distBytes += (await stat(f)).size;
+  if (distBytes > BUDGET.site) problems.push(`整站 ${mb(distBytes)}，超过预算 ${mb(BUDGET.site)}（GitHub Pages 上限 1GB）`);
+  console.log(`4. 整站：dist/ 共 ${mb(distBytes)}（≤ ${mb(BUDGET.site)}）；母版图 ${masters.length} 张共 ${mb(masterBytes)}（进仓库）`);
+
+  console.log('5. 输出图片统计（dist）：');
   console.log('   格式   数量   总体积      平均     宽度');
   let allBytes = 0;
   let allCount = 0;
@@ -187,9 +325,7 @@ async function checkImages() {
     );
   }
   console.log(`   合计   ${String(allCount).padStart(4)}   ${mb(allBytes).padStart(9)}`);
-  let distBytes = 0;
-  for (const f of await walk(DIST)) distBytes += (await stat(f)).size;
-  console.log(`   整个 dist/：${mb(distBytes)}；母版图 ${masters.length} 张共 ${mb(masterBytes)}（进仓库）`);
+
 }
 
 async function main() {
@@ -197,6 +333,7 @@ async function main() {
     console.error('没有 dist/，先运行 npm run build');
     process.exit(1);
   }
+  await checkPages();
   await checkUrls();
   await checkImages();
   if (problems.length) {

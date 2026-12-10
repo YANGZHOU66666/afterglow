@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import exifr from 'exifr';
 import sharp from 'sharp';
-import { extractExif, formatCamera, formatDate, formatShutter } from '../lib/exif.mjs';
-import { findMetadata, renderMaster } from '../lib/pipeline.mjs';
+import { extractExif, formatCamera, formatDate, formatShutter } from '../lib/photos/exif.js';
+import { findMetadata, renderMaster } from '../lib/photos/pipeline.js';
 
 const SETTINGS = { maxEdge: 2400, jpegQuality: 85, placeholderWidth: 16 };
 const SECRETS = ['BODY-SN-123456', 'LENS-SN-654321', 'Secret Owner', '37.8', '122.4'];

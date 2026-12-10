@@ -1,0 +1,49 @@
+---
+/**
+ * <html> 外壳（ARCHITECTURE.md 2.5、6.4）：lang、标题、描述、规范网址、hreflang、分享卡片的语言、data-page-name。
+ * 第 3 步先放最基本的；顶栏、目录、页脚等 M1 外壳做好后放进来。
+ */
+import type { PageMeta } from '../views/meta.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  meta: PageMeta;
+  chrome: ChromeView;
+}
+const { meta, chrome } = Astro.props;
+const absolute = (href: string) => new URL(href, Astro.site).href;
+const xDefault = meta.alternates[0];
+---
+<!doctype html>
+<html lang={meta.htmlLang} data-page-name={meta.pageName}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{meta.title}</title>
+    <meta name="description" content={meta.description} />
+    <link rel="canonical" href={absolute(meta.canonical)} />
+    {meta.alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={absolute(a.href)} />)}
+    {xDefault && <link rel="alternate" hreflang="x-default" href={absolute(xDefault.href)} />}
+    <meta property="og:title" content={meta.title} />
+    <meta property="og:description" content={meta.description} />
+    <meta property="og:url" content={absolute(meta.canonical)} />
+    <meta property="og:locale" content={meta.ogLocale} />
+    {meta.ogLocaleAlternates.map((l) => <meta property="og:locale:alternate" content={l} />)}
+    <slot name="head" />
+  </head>
+  <body>
+    <header>
+      <a href={chrome.homeHref} lang={chrome.siteTitle.lang}>{chrome.siteTitle.text}</a>
+      {meta.langSwitch && (
+        <a href={meta.langSwitch.href} hreflang={meta.langSwitch.hreflang} data-lang-switch>
+          {meta.langSwitch.items.map((item, i) => (
+            <>{i > 0 && ' / '}<span lang={item.lang} aria-current={item.current ? 'true' : undefined}>{item.label}</span></>
+          ))}
+          <span>{meta.langSwitch.srText}</span>
+        </a>
+      )}
+    </header>
+    <slot />
+    <footer>© {chrome.footer.year} <span lang={chrome.siteTitle.lang}>{chrome.siteTitle.text}</span></footer>
+  </body>
+</html>

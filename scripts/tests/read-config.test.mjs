@@ -9,6 +9,7 @@ import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readConfig, parseConfig, findConfigFile, checkSchemaPointer } from '../lib/config/read-config.js';
 import { formatProblems } from '../lib/problems.js';
+import { config, jpeg, put, writeConfig } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const EXAMPLE = readFileSync(path.join(ROOT, 'schema', 'afterglow.example.json'), 'utf8');
@@ -128,11 +129,29 @@ describe('npm run config:check（端到端）', () => {
   const run = (/** @type {string[]} */ args) =>
     spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'config-check.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, AFTERGLOW_CONFIG: '', AFTERGLOW_ORIGINALS: '' } });
 
-  it('示例配置能通过（原来检查 _模板 的测试换成这个，10.3 节）', () => {
-    const r = run(['--config', path.join(ROOT, 'schema', 'afterglow.example.json')]);
+  it('示例配置能通过（原来检查 _模板 的测试换成这个，10.3 节）；找不到原图目录时只查前两关', () => {
+    const r = run(['--config', path.join(ROOT, 'schema', 'afterglow.example.json'), '--originals', path.join(TMP, '没有这个目录')]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /配置文件：schema\/afterglow\.example\.json/);
+    assert.match(r.stdout, /找不到原图目录.*这次只检查了写法和字段，没有和照片文件对照/);
     assert.match(r.stdout, /✓ 写法和字段都没有问题：4 个系列/);
+  });
+
+  it('第 3 关：和照片文件对照，引用写错报在那一行；--missing-en 列出全部缺英文', async () => {
+    const originals = path.join(TMP, 'originals');
+    await put(path.join(originals, 's', '01-a.jpg'), await jpeg('#a05030'));
+    await put(path.join(originals, 's', '02-b.jpg'), await jpeg('#3050a0'));
+    const cfg = { ...config({ s: ['01-a', '02-c'] }), site: { title: '测试', languages: ['zh', 'en'] } };
+    await writeConfig(originals, cfg);
+    const bad = run(['--originals', originals]);
+    assert.equal(bad.status, 1, bad.stdout);
+    assert.match(bad.stdout, /afterglow\.json 第 \d+ 行：系列「s」里的「02-c」找不到这张照片。是不是想写「02-b」？/);
+
+    await writeConfig(originals, { ...cfg, series: [{ id: 's', title: '系列', photos: ['01-a', '02-b'] }] });
+    const ok = run(['--originals', originals, '--missing-en']);
+    assert.equal(ok.status, 0, ok.stdout);
+    assert.match(ok.stdout, /✓ 没有要改的：1 个系列，要发布 2 张照片（原图共 2 张），精选 0 张/);
+    assert.match(ok.stdout, /还没写英文的 2 处（英文页上会先显示中文）：\n {2}第 \d+ 行 {2}s 的名称\n {2}第 \d+ 行 {2}站名/);
   });
 
   it('有错时退出码 1，列出每一处', () => {

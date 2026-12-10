@@ -7,12 +7,13 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
-import { preflight } from '../lib/preflight.mjs';
+import { preflight } from '../lib/preflight.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -62,7 +63,7 @@ describe('没运行 npm ci 就运行命令', () => {
     linked = path.join(tmp, 'linked');
     const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
       .split('\n')
-      .filter(Boolean);
+      .filter((f) => f && existsSync(path.join(ROOT, f))); // 删掉了、还没提交删除的文件也会列出来
     for (const f of files) {
       await cp(path.join(ROOT, f), path.join(bare, f));
       await cp(path.join(ROOT, f), path.join(linked, f));

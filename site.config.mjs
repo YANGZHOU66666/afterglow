@@ -7,9 +7,6 @@
  */
 export const SITE_URL = 'https://yangzhou66666.github.io';
 
-/** 默认站名。originals/_site.md 里写了「标题」就用那个。 */
-export const SITE_NAME = 'Afterglow';
-
 /** 摄影站的路径前缀，对应 GitHub 仓库名 `photos`。见 docs/INTEGRATION.md 第 2 节。 */
 export const BASE_PATH = '/photos';
 

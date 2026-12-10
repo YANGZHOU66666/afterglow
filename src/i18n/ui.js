@@ -1,0 +1,111 @@
+// @ts-check
+/**
+ * 界面固定文字（ARCHITECTURE.md 7.4，键表按 DESIGN.md 第 5 节「界面固定文字总表」）。
+ * 全站只有这里写界面上的固定文字；每种语言一份，键完全一样（tests/i18n/ui.test.mjs 检查）。
+ * 带数字的写成函数，英文的单复数在这里处理。英文是设计起草的，用户和组长可以改。
+ */
+
+/** @typedef {import('./locales.js').Locale} Locale */
+/** @typedef {{ year: number, month?: number, day?: number }} DateParts */
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+const zh = {
+  /** 顶栏、抽屉 */
+  contents: '目录',
+  close: '关闭',
+  series: '系列',
+  viewing: '正在看',
+  allPhotos: '全部照片',
+  allSeries: '全部系列',
+  aboutContact: '关于 · 联系方式',
+  otherSites: '我的其他网站',
+  /** 页面名（标签页标题、「返回」） */
+  home: '首页',
+  featured: '精选',
+  about: '关于',
+  contact: '联系方式',
+  photo: '照片',
+  /** 「返回」 */
+  back: '返回',
+  backTo: (/** @type {string} */ pageName) => `返回${pageName}`,
+  /** 数量 */
+  photoCount: (/** @type {number} */ n) => `${n} 张`,
+  seriesCount: (/** @type {number} */ n) => `${n} 个`,
+  seeAllSeries: (/** @type {number} */ n) => `查看全部 ${n} 个系列`,
+  moreSeries: (/** @type {number} */ k) => `还有 ${k} 个系列没放在这里`,
+  pageOf: (/** @type {number} */ n, /** @type {number} */ total) => `第 ${n} 页，共 ${total} 页`,
+  /** 页头说明 */
+  allSeriesLede: '所有系列都在这一页。',
+  allPhotosLede: '所有系列的照片放在一起，按拍摄时间从新到旧排。',
+  byDate: '按拍摄时间',
+  continued: '接上一页',
+  dateUnknown: '时间未知',
+  /** 照片 */
+  fromSeries: (/** @type {string} */ title) => `来自 ${title}`,
+  nthInList: (/** @type {string} */ list, /** @type {number} */ n) => `${list} 第 ${n} 张`,
+  previousPhoto: '上一张',
+  nextPhoto: '下一张',
+  rotateForLarger: '横过手机，看得更大',
+  shutterUnit: ' 秒',
+  formatDate: (/** @type {DateParts} */ d) => `${d.year} 年${d.month ? ` ${d.month} 月` : ''}${d.month && d.day ? ` ${d.day} 日` : ''}`,
+  /** 语言按钮后面视觉隐藏的读屏说明，连前面的标点一起写 */
+  switchToOther: '，切换到英文',
+  /** 页脚 */
+  backToTop: '回到顶部',
+  /** 404 */
+  notFoundTitle: '找不到这一页',
+  notFoundMessage: '网址可能有误，或者这一页已经不在了。',
+  goHome: '回到首页',
+  notFoundHint: '也可以打开「目录」找找。',
+  /** 标签页标题：「页面名 · 站名」，首页只写站名 */
+  documentTitle: (/** @type {string} */ page, /** @type {string} */ site) => `${page} · ${site}`,
+};
+
+/** @typedef {typeof zh} UiStrings */
+
+/** @type {UiStrings} */
+const en = {
+  contents: 'Contents',
+  close: 'Close',
+  series: 'Series',
+  viewing: 'Viewing',
+  allPhotos: 'All Photos',
+  allSeries: 'All Series',
+  aboutContact: 'About · Contact',
+  otherSites: 'My other sites',
+  home: 'Home',
+  featured: 'Selected',
+  about: 'About',
+  contact: 'Contact',
+  photo: 'Photo',
+  back: 'Back',
+  backTo: (pageName) => `Back to ${pageName}`,
+  photoCount: (n) => (n === 1 ? '1 photo' : `${n} photos`),
+  seriesCount: (n) => `${n} series`,
+  seeAllSeries: (n) => `See all ${n} series`,
+  moreSeries: (k) => `${k} more series not shown here`,
+  pageOf: (n, total) => `Page ${n} of ${total}`,
+  allSeriesLede: 'Every series, in one place.',
+  allPhotosLede: 'Photos from every series together, newest first.',
+  byDate: 'By date taken',
+  continued: 'continued',
+  dateUnknown: 'Date unknown',
+  fromSeries: (title) => `From ${title}`,
+  nthInList: (list, n) => `${list} photo ${n}`,
+  previousPhoto: 'Previous photo',
+  nextPhoto: 'Next photo',
+  rotateForLarger: 'Turn your phone sideways to see it larger',
+  shutterUnit: ' s',
+  formatDate: (d) => (d.month ? `${d.day ? `${MONTHS[d.month - 1]} ${d.day}, ` : `${MONTHS[d.month - 1]} `}${d.year}` : String(d.year)),
+  switchToOther: ', switch to Chinese',
+  backToTop: 'Back to top',
+  notFoundTitle: 'Page not found',
+  notFoundMessage: 'The address may be wrong, or the page is no longer here.',
+  goHome: 'Go to the home page',
+  notFoundHint: 'Or open Contents to look around.',
+  documentTitle: (page, site) => `${page} · ${site}`,
+};
+
+/** @type {Readonly<Record<Locale, UiStrings>>} */
+export const UI = Object.freeze({ zh: Object.freeze(zh), en: Object.freeze(en) });

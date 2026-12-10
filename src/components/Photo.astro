@@ -1,0 +1,37 @@
+---
+/**
+ * 一张图片（ARCHITECTURE.md 7.2）：视图给的 PictureView + 用途（image-presets 的一档）。
+ * 只接收 props：图片对象、替代文字、懒不懒加载都由视图定好。
+ */
+import { Picture } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { FALLBACK_FORMAT, IMAGE_PRESETS } from '../model/image-presets.js';
+import type { PictureView } from '../views/cells.js';
+
+interface Props {
+  picture: PictureView;
+  preset: keyof typeof IMAGE_PRESETS;
+  /** 覆盖这一档默认的 sizes（例如大图用 100vw） */
+  sizes?: string;
+  class?: string;
+}
+const { picture, preset, sizes, class: className } = Astro.props;
+const p = IMAGE_PRESETS[preset];
+const image = picture.image as ImageMetadata;
+// 不放大：只出比母版图小的档位，再加上母版图本身的宽度
+const widths = [...p.widths.filter((w) => w < image.width), ...(p.widths.some((w) => w >= image.width) ? [image.width] : [])];
+---
+<Picture
+  src={image}
+  alt={picture.alt.text}
+  lang={picture.alt.lang}
+  widths={widths}
+  sizes={sizes ?? p.sizes}
+  formats={p.formats}
+  fallbackFormat={FALLBACK_FORMAT}
+  loading={picture.loading}
+  decoding="async"
+  fetchpriority={picture.priority ? 'high' : undefined}
+  class={className}
+  style={`background-color:${picture.color}`}
+/>

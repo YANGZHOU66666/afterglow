@@ -37,14 +37,23 @@ function stripComments(/** @type {string} */ text) {
 
 /** 文件里真正 import 的东西 */
 function importsOf(/** @type {string} */ file) {
+  return [...new Set(importsWithKind(file).map((i) => i.spec))];
+}
+
+/**
+ * 文件里的 import，标出哪些只引用类型（import type …：编译后整句删掉，运行时不依赖）。
+ * @param {string} file
+ * @returns {{ spec: string, typeOnly: boolean }[]}
+ */
+function importsWithKind(file) {
   const text = stripComments(readFileSync(path.join(ROOT, file), 'utf8'));
-  const specs = new Set();
-  for (const re of [
-    /(?:^|[\s;{}])import\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"]+)['"]/g,
-    /(?:^|[\s;{}])export\s+[\w*{}\s,$]*?\s+from\s+['"]([^'"]+)['"]/g,
-    /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g,
-  ]) for (const m of text.matchAll(re)) specs.add(m[1]);
-  return [...specs];
+  /** @type {{ spec: string, typeOnly: boolean }[]} */
+  const out = [];
+  for (const m of text.matchAll(/(?:^|[\s;{}])import\s+(type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"]+)['"]/g)) out.push({ spec: m[2], typeOnly: Boolean(m[1]) });
+  for (const re of [/(?:^|[\s;{}])export\s+[\w*{}\s,$]*?\s+from\s+['"]([^'"]+)['"]/g, /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g]) {
+    for (const m of text.matchAll(re)) out.push({ spec: m[1], typeOnly: false });
+  }
+  return out;
 }
 
 /** import 的目标归到哪一类 */
@@ -87,10 +96,13 @@ function areaOf(/** @type {string} */ file) {
   return m ? m[1] : undefined;
 }
 
-/** M0 留下的、第 3 步（10.2 节）整体换掉的文件：换掉之前不查。第 3 步删掉这张表。 */
-const LEGACY = new Set(['src/pages/index.astro', 'scripts/lib/scan.mjs', 'scripts/lib/sync-core.mjs']);
+/**
+ * 布局、模板、组件可以「只引用类型」地引用视图（import type，编译后整句删掉）：
+ * props 的形状由视图定义，组件拿来做类型检查，运行时仍然只接收 props。
+ */
+const TYPE_ONLY = { areas: new Set(['src/layouts', 'src/templates', 'src/components']), targets: new Set(['src/views', 'src/views/site']) };
 
-const SOURCE = [...walk('src'), ...walk('scripts/lib')].filter((f) => /\.(m?js|ts|astro)$/.test(f) && !f.endsWith('.d.ts') && !LEGACY.has(f));
+const SOURCE = [...walk('src'), ...walk('scripts/lib')].filter((f) => /\.(m?js|ts|astro)$/.test(f) && !f.endsWith('.d.ts'));
 
 describe('依赖方向（0.3 节）', () => {
   it('每个文件只引用它那一层允许的东西', () => {
@@ -101,8 +113,9 @@ describe('依赖方向（0.3 节）', () => {
       const allowed = new Set([area, ...ALLOWED[/** @type {keyof typeof ALLOWED} */ (area)]]);
       if (area === 'src/i18n') allowed.add('src/i18n/locales');
       if (area === 'src/views') allowed.add('src/views/site');
-      for (const spec of importsOf(file)) {
+      for (const { spec, typeOnly } of importsWithKind(file)) {
         const t = targetOf(file, spec);
+        if (typeOnly && TYPE_ONLY.areas.has(area) && TYPE_ONLY.targets.has(t)) continue;
         // 浏览器行为不能引用别的行为：同在 src/client 下的也不行
         if (area === 'src/client' && t === 'src/client') { bad.push(`${file} → ${spec}（行为之间不能互相引用）`); continue; }
         if (!allowed.has(t)) bad.push(`${file} → ${spec}（${t}）`);
@@ -157,6 +170,11 @@ describe('要内联的文件', () => {
 describe('data- 属性两边一致（8.2 节）', () => {
   /** 只给 CSS 用、没有脚本读的属性 */
   const CSS_ONLY = new Set(['current']);
+  /**
+   * 地基阶段先写好、M1 外壳的脚本才读的属性：page-name 归 page-memory，lang-switch 归 lang-switch.js（8.2 节）。
+   * 外壳做完时这个名单要清空（下面有一条测试管着：名单里的名字一旦有脚本读了，就要从这里删掉）。
+   */
+  const UNTIL_SHELL = new Set(['page-name', 'lang-switch']);
   const kebab = (/** @type {string} */ s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   const markup = [...walk('src/components'), ...walk('src/layouts'), ...walk('src/templates')].filter((f) => f.endsWith('.astro'));
   const scripts = walk('src/client').filter((f) => /\.m?js$/.test(f));
@@ -187,8 +205,12 @@ describe('data- 属性两边一致（8.2 节）', () => {
   });
 
   it('组件写的每个名字，都有脚本读（或者在只给 CSS 用的名单里）', () => {
-    const unused = [...written].filter((n) => !read.has(n) && !CSS_ONLY.has(n));
+    const unused = [...written].filter((n) => !read.has(n) && !CSS_ONLY.has(n) && !UNTIL_SHELL.has(n));
     assert.deepEqual(unused, []);
+  });
+
+  it('「外壳才读」名单里没有已经有脚本读的名字', () => {
+    assert.deepEqual([...UNTIL_SHELL].filter((n) => read.has(n)), []);
   });
 });
 

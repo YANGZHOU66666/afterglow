@@ -1,0 +1,69 @@
+---
+/**
+ * 第 3 步的占位页：用视图把每种页面的数据摆出来，验证数据、两种语言、网址表和图片流程。
+ * 故意不加样式。M1 外壳做好后由各种页面自己的模板代替。
+ */
+import Base from '../layouts/Base.astro';
+import Photo from '../components/Photo.astro';
+import type { PageView } from '../views/pages.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: PageView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+const { ui, drawer } = chrome;
+---
+<Base meta={view} chrome={chrome}>
+  <nav>
+    <ul>
+      {drawer.series.map((s) => <li><a href={s.href} lang={s.title.lang}>{s.title.text}</a> {ui.photoCount(s.count)}{s.current && ` · ${ui.viewing}`}</li>)}
+      {drawer.allSeries && <li><a href={drawer.allSeries.href}>{ui.seeAllSeries(drawer.allSeries.total)}</a></li>}
+      <li><a href={drawer.allPhotosHref}>{ui.allPhotos}</a></li>
+      <li><a href={drawer.aboutHref}>{ui.aboutContact}</a></li>
+      {drawer.links.map((l) => <li><a href={l.href} lang={l.label.lang}>{l.label.text}</a></li>)}
+    </ul>
+  </nav>
+  <main>
+    {view.back && <p><a href={view.back.href}>{view.back.label}</a></p>}
+    {view.kind === 'home' && (
+      <>
+        <h1 lang={chrome.siteTitle.lang}>{chrome.siteTitle.text}</h1>
+        <h2>{ui.featured}</h2>
+        <ul>{view.featured.cells.map((c) => <li lang={c.alt.lang}>{c.alt.text}</li>)}</ul>
+        <h2>{ui.series}</h2>
+        <ul>{view.series.cards.map((c) => <li><a href={c.href} lang={c.title.lang}>{c.title.text}</a> {ui.photoCount(c.count)}</li>)}</ul>
+      </>
+    )}
+    {view.kind === 'series' && (
+      <>
+        <h1 lang={view.heading.lang}>{view.heading.text}</h1>
+        {view.intro && view.intro.paragraphs.map((p) => <p lang={view.intro?.lang}>{p}</p>)}
+        {view.cells.map((c) => <figure><Photo picture={c} preset="grid" />{c.title && <figcaption lang={c.title.lang}>{c.title.text}</figcaption>}</figure>)}
+      </>
+    )}
+    {view.kind === 'all-series' && (
+      <>
+        <h1>{ui.allSeries}</h1>
+        <p>{ui.allSeriesLede}</p>
+        {view.cards.map((c) => <a href={c.href}><Photo picture={c.cover} preset="card" /><span lang={c.title.lang}>{c.title.text}</span></a>)}
+      </>
+    )}
+    {view.kind === 'all-photos' && (
+      <>
+        <h1>{ui.allPhotos}</h1>
+        <p>{ui.allPhotosLede}</p>
+        {view.years.map((y) => <h2>{y.label} · {ui.photoCount(y.total)}{y.continued && ` · ${ui.continued}`}</h2>)}
+      </>
+    )}
+    {view.kind === 'about' && (
+      <>
+        <h1>{ui.about}</h1>
+        {view.text && view.text.paragraphs.map((p) => <p lang={view.text?.lang}>{p}</p>)}
+        <h2>{ui.contact}</h2>
+        <ul>{view.contacts.map((c) => <li><a href={c.href} lang={c.label.lang}>{c.label.text}</a></li>)}</ul>
+      </>
+    )}
+  </main>
+</Base>

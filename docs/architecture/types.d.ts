@@ -234,6 +234,11 @@ export interface MasterImage {
   exif?: Partial<Exif>;
   /** 解码时有警告（M0 问题 17）：照常发布，提醒用户检查 */
   possiblyDamaged: boolean;
+  /**
+   * 生成这张母版图时的处理参数，例如 "v1;edge=2400;q=85;ph=16"（实现时加的）。
+   * 和这次的参数不一样就重新处理；原图指纹 sourceHash 一样、参数一样、文件还在，就直接用上次的。
+   */
+  pipeline: string;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -267,7 +272,8 @@ export interface Catalog {
     /** 要生成哪些语言的页面，第一种是主语言 */
     languages: Locale[];
     tagline?: Localized<string>;
-    intro: Localized<string[]>;
+    /** 实现时：没写就没有（不存空数组），下面几处长文字一样 */
+    intro?: Localized<string[]>;
   };
   settings: DisplaySettings;
   home: {
@@ -280,14 +286,14 @@ export interface Catalog {
   series: CatalogSeries[];
   /** 只含要发布的照片，顺序无意义（各个列表自己定顺序） */
   photos: CatalogPhoto[];
-  about: { text: Localized<string[]>; contacts: CatalogLink[] };
+  about: { text?: Localized<string[]>; contacts: CatalogLink[] };
   links: CatalogLink[];
 }
 
 export interface CatalogSeries {
   id: SeriesId;
   title: Localized<string>;
-  intro: Localized<string[]>;
+  intro?: Localized<string[]>;
   cover: PhotoId;
   photos: PhotoId[];
 }
@@ -295,7 +301,7 @@ export interface CatalogSeries {
 export interface CatalogPhoto extends MasterImage {
   id: PhotoId;
   title?: Localized<string>;
-  caption: Localized<string[]>;
+  caption?: Localized<string[]>;
   alt?: Localized<string>;
   /** 规范化后的拍摄时间："2025"、"2025-08"、"2025-08-12"、"2025-08-12T18:30"；配置优先，其次照片里的 */
   date?: string;
@@ -430,6 +436,7 @@ export declare function createSite(
   catalog: Catalog,
   options: { basePath: string; resolveImage(masterFile: string): ImageRef },
 ): Site;
+// 实现时 Site 还多了 basePath、locales（catalog.site.languages 对应的 LocaleInfo），视图拼网址、列语言用。
 
 /**
  * 照片的「所在列表」：「来自 X」、单张大图页的上一张和下一张、图片描述第三档都按它来（src/views/cells.js）。
@@ -473,11 +480,15 @@ export interface PageMeta {
   locale: Locale;
   /** <html lang>，例如 "zh-CN" */
   htmlLang: string;
+  /** 分享卡片的 og:locale，例如 "zh_CN"（实现时加的）；其他语言的写在 og:locale:alternate */
+  ogLocale: string;
+  ogLocaleAlternates: string[];
   /** <title> 和分享卡片标题 */
   title: string;
   description: string;
-  /** 分享卡片用的图片对象（image-presets 的分享档），组件不用自己找图 */
+  /** 分享卡片用的图片对象（image-presets 的分享档），组件不用自己找图。M5 做分享卡片时才填 */
   ogImage?: ImageRef;
+  /** 不带域名的网址，例如 "/photos/en/bay-area-dusk/"；Base 用 Astro.site 补成完整网址 */
   canonical: string;
   /** 每种语言的同一页（含自己），给 hreflang 和站点地图用 */
   alternates: { locale: Locale; hreflang: string; href: string }[];
@@ -518,8 +529,10 @@ export interface SlotWord {
 
 /** 顶栏、目录抽屉、页脚：每页都一样，只有「正在看」不同。 */
 export interface ChromeView {
-  siteTitle: string;
+  /** 站名：没写英文、站名里又有汉字时，英文页退回中文并带 lang（verify-dist 会查出没带 lang 的中文） */
+  siteTitle: TextView;
   homeHref: string;
+  locale: Locale;
   ui: UiStrings;
   /**
    * 文字槽（决定 13，DESIGN 3.1、3.2）：按钮里叠放所有语言的词，格子按最宽的词定宽，
@@ -541,7 +554,8 @@ export interface ChromeView {
     aboutHref: string;
     links: { label: TextView; href: string }[];
   };
-  footer: { links: { label: TextView; href: string }[] };
+  /** year：页脚的「© 年份」，构建时的年份 */
+  footer: { links: { label: TextView; href: string }[]; year: number };
 }
 
 /** 等高行里的一格：页面渲染格子、大图脚本读格子上的 data- 属性，都从这里来。 */
@@ -672,6 +686,7 @@ export interface Views {
   allSeries(site: Site, locale: Locale): AllSeriesView;
   about(site: Site, locale: Locale): AboutView;
   notFound(site: Site): NotFoundView;
+  /** M1 起：首页、系列、全部系列、全部照片、关于，每种语言各一套；单张大图页 M3 再加进来 */
   allPages(site: Site): PageEntry[];
 }
 
@@ -701,33 +716,56 @@ export declare const keyOf: {
 /** 读配置：文件 → 去掉开头的 BOM → 带位置的 JSON → 按 schema 校验、补默认值（版本不是 1 就报错）。 */
 export declare function readConfig(file: string): Promise<Result<LoadedConfig>>;
 
-/** 扫描 originals/：找出照片、算 id、查 id 重复和不支持的格式。不处理图片。 */
-export declare function scanOriginals(dir: string): Promise<Result<PhotoFile[]>>;
+/**
+ * 扫描 originals/：找出照片、算 id、查 id 重复和不支持的格式。不处理图片（scripts/lib/photos/scan.js）。
+ * 原图指纹有缓存（.cache/originals.json）：大小和修改时间都没变就不重算。
+ */
+export declare function scanOriginals(dir: string, options: { cache: unknown }): Promise<{ files: PhotoFile[]; problems: Problem[] }>;
 
 /**
- * 配置 + 照片文件 → 要发布的内容（还没有图片信息）。纯函数。
- * 查所有引用、算主系列、补轮播、找出没用上的照片、认出改名（同样内容的照片换了文件名）、
- * 把文字统一成 { zh, en? }、列出缺英文的地方（warning）。
+ * 配置 + 照片文件 → 要发布的内容（还没有图片信息）。纯函数（scripts/lib/catalog/plan-catalog.js）。
+ * 查所有引用、算主系列、找出没用上的照片、认出改名（同样内容的照片换了文件名）、
+ * 把文字统一成 { zh, en? }、列出缺英文的地方（一条 warning；config:check --missing-en 列全部）。
+ * 实现时：轮播放到 completeCatalog 里补（要知道宽高才能跳过全景）。
  */
 export declare function planCatalog(
   loaded: LoadedConfig,
   files: PhotoFile[],
   previous?: Catalog,
-): Result<CatalogPlan>;
+): { value?: CatalogDraft; problems: Problem[]; missingEnglish: { line?: number; what: string }[] };
 
-export interface CatalogPlan {
-  /** 除了图片信息以外都已经定好的 catalog */
-  draft: Omit<Catalog, 'photos'> & { photos: Omit<CatalogPhoto, keyof MasterImage>[] };
-  /** 要处理的照片：新增的、内容变了的、处理参数变了的 */
-  toProcess: PhotoFile[];
+/** 除了图片信息和首图轮播以外都已经定好的 catalog */
+export interface CatalogDraft {
+  catalog: Omit<Catalog, 'home' | 'photos'> & { home: Omit<Catalog['home'], 'hero'> };
+  /** 配置里写的首图轮播（照片已换成 id）；不写是 undefined */
+  hero: { series: SeriesId; photo?: PhotoId }[] | undefined;
+  /** 要发布的照片：除了母版图的信息都有了，source 是原图的相对路径 */
+  photos: (Omit<CatalogPhoto, 'file' | 'width' | 'height' | 'placeholder' | 'color' | 'possiblyDamaged' | 'pipeline'> & { source: string })[];
 }
 
-/** 处理图片：只处理 toProcess 里的；同样内容、同样参数的直接用上次的结果。 */
-export declare function processImages(
-  plan: CatalogPlan,
-  previous: Catalog | undefined,
-  settings: PipelineSettings,
-): Promise<Result<{ catalog: Catalog; staged: Map<string, Uint8Array> }>>;
+/**
+ * 处理图片（scripts/lib/catalog/process.js）：同样的原图、同样的参数、母版图还在，就直接用上次的；
+ * 其余的生成到暂存区 .cache/stage。任何一张失败都是 error，整次不发布。
+ * 没有 sips 时：新的 HEIC 是 error；已经发布过的 HEIC 保留现有版本（warning）。
+ */
+export declare function processImages(options: {
+  root: string;
+  originalsDir: string;
+  stageDir: string;
+  draft: CatalogDraft;
+  previous?: Catalog;
+  settings: PipelineSettings;
+  force?: boolean;
+}): Promise<{
+  masters: Map<PhotoId, MasterImage & { sourceHash: string }>;
+  staged: string[];
+  problems: Problem[];
+  possiblyDamaged: string[];
+  changes: { added: PhotoId[]; updated: PhotoId[]; unchanged: number };
+}>;
+
+/** 草稿 + 图片信息 → 完整的 Catalog；补轮播（没写就用首页系列的封面，跳过全景）。纯函数。 */
+export declare function completeCatalog(draft: CatalogDraft, masters: Map<PhotoId, MasterImage>): { catalog: Catalog; problems: Problem[] };
 
 export interface PipelineSettings {
   maxEdge: number;
@@ -736,17 +774,35 @@ export interface PipelineSettings {
 }
 
 /**
- * 发布：先写新的母版图（文件名带指纹，不会覆盖旧的），再一次性替换 catalog.json，最后删掉不再用的母版图。
+ * 发布（scripts/lib/publish.js）：先把暂存区的新母版图搬进 src/assets/photos/（文件名带指纹，不会覆盖旧的），
+ * 再一次性替换 catalog.json，最后删掉不再用的母版图。
  * 任何一步失败，仓库里的 catalog.json 和母版图仍然是上一次完整的版本。
  */
-export declare function publish(root: string, catalog: Catalog, staged: Map<string, Uint8Array>): Promise<Result<PublishSummary>>;
+export declare function publish(options: { root: string; catalog: Catalog; stageDir: string; staged: string[] }): Promise<{ written: boolean; removed: string[] }>;
 
-export interface PublishSummary {
+/** 和上次发布的比（scripts/lib/catalog/diff.js）：只加、删、换了照片不算文字改动。 */
+export declare function diffCatalog(previous: Catalog | undefined, next: Catalog): {
   added: PhotoId[];
-  updated: PhotoId[];
   removed: PhotoId[];
+  updated: PhotoId[];
   textChanged: boolean;
-}
+};
+
+/** 整个 sync（scripts/lib/sync.js）：读配置 → 扫描 → planCatalog → 删除保险 → processImages → completeCatalog → publish */
+export declare function syncSite(options: {
+  root: string;
+  originalsDir: string;
+  configFile: string;
+  settings: PipelineSettings;
+  force?: boolean;
+  allowMassDelete?: boolean;
+}): Promise<{
+  problems: Problem[];
+  possiblyDamaged: string[];
+  changes: { added: PhotoId[]; updated: PhotoId[]; removed: PhotoId[]; unchanged: number; textChanged: boolean; written: boolean };
+  totals?: { series: number; photos: number };
+  missingEnglish: { line?: number; what: string }[];
+}>;
 
 // ─────────────────────────────────────────────────────────────
 // 10. 浏览器行为（src/client）：每个行为一个文件，互不 import，只认 HTML 上的 data- 属性。

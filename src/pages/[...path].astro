@@ -1,0 +1,14 @@
+---
+/**
+ * 全站唯一的页面入口（ARCHITECTURE.md 7.1）：getStaticPaths 直接用网址表 allPages，按页面种类交给模板。
+ */
+import { site } from '../data/site-data.js';
+import { views } from '../views/index.js';
+import PlaceholderPage from '../templates/PlaceholderPage.astro';
+
+export const getStaticPaths = () =>
+  views.allPages(site).map(({ path, view, chrome }) => ({ params: { path }, props: { view, chrome } }));
+
+const { view, chrome } = Astro.props;
+---
+<PlaceholderPage view={view} chrome={chrome} />

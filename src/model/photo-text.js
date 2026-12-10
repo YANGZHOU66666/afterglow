@@ -19,11 +19,11 @@ const entries = /** @type {[PhotoTextField, (typeof PHOTO_TEXT_FIELDS)[PhotoText
 const meta = (/** @type {{ title: string, description: string }} */ f) => (f.description ? { title: f.title, description: f.description } : { title: f.title });
 
 /** 配置文件里的写法：都可以不写 */
-export const PhotoTextFields = /** @type {{ [K in PhotoTextField]: z.ZodOptional<typeof ConfigLine | typeof ConfigText> }} */ (
+export const PhotoTextFields = /** @type {{ [K in PhotoTextField]: z.ZodOptional<(typeof PHOTO_TEXT_FIELDS)[K]['kind'] extends 'line' ? typeof ConfigLine : typeof ConfigText> }} */ (
   Object.fromEntries(entries.map(([k, f]) => [k, (f.kind === 'line' ? ConfigLine : ConfigText).optional().meta(meta(f))]))
 );
 
 /** 发布数据里的形状：统一成 { zh, en? } */
-export const PhotoTextCatalogFields = /** @type {{ [K in PhotoTextField]: z.ZodOptional<typeof LocalizedLine | typeof LocalizedText> }} */ (
+export const PhotoTextCatalogFields = /** @type {{ [K in PhotoTextField]: z.ZodOptional<(typeof PHOTO_TEXT_FIELDS)[K]['kind'] extends 'line' ? typeof LocalizedLine : typeof LocalizedText> }} */ (
   Object.fromEntries(entries.map(([k, f]) => [k, (f.kind === 'line' ? LocalizedLine : LocalizedText).optional()]))
 );
