@@ -794,8 +794,9 @@ originals/
 - **到达时**：一段内联脚本 `CarryRuntime`，不打包，和等高行同一种做法（8.3），分两处：
   - **`<head>` 里**（约 0.4KB）：读记录，网址对得上、15 秒以内才算数。算数时：
     - 给 `<html>` 加 `carried`；
-    - 插入 `<link rel="expect" href="#ag-end" blocking="render">`，让浏览器等整页读完再第一次显示（`#ag-end` 是 `<body>` 最后的一个空元素）。只在切换语言时插，平时打开页面不受影响；
-    - 登记 `pagereveal`（见上）。
+    - 留着 `<head>` 里的 `<link rel="expect" href="#ag-end" blocking="render">`，让浏览器等整页读完再第一次显示（`#ag-end` 是 `<body>` 最后的一个空元素）。这个 link 每页都写在 HTML 里，紧挨在这段脚本前面（和原型一样）；不算数时脚本马上删掉它，平时打开页面不用等；
+    - 登记 `pagereveal`（见上）；
+    - 登记 `unhandledrejection`：浏览器自己放弃的跨页过渡（例如新页面在过渡开始前已经显示出来，Chrome 报「Transition was aborted because of invalid state. Page already revealed」），页面拿不到那个过渡，没法在它的 promise 上接住，只能在这里认出来、不让它进控制台。只认 `InvalidStateError`/`AbortError` 且消息以「Transition was aborted/skipped」开头的，别的拒绝照常报。
   - **`<body>` 最后、`#ag-end` 前面**（约 0.6KB），在第一次显示之前：
     - 滚到「同一块离屏幕顶端同样远」的地方。按那一块对齐，不按滚动距离：两种语言页头文字长短不同，同一张照片离页面顶部的距离不一样（设计实测系列页差 30–40px）；
     - 新页面上找不到那一块时（比如关于页两种语言的段数不同），对齐它所在的大块；记录是在最顶上的，就留在最顶上；
@@ -822,7 +823,8 @@ originals/
 
 **实现时还要实测**（质检）：
 - iPhone 上的 Safari：有没有淡入、停没停在原来那张。caniuse 上 iOS 的 Safari 还不支持 `rel="expect"`，第一次显示的时机由浏览器自己决定：如果整页没读完就先显示了，会在淡入以后再跳一下。要实测多不多；
-- Chrome 认不认脚本插入的 `rel="expect"`：不认的话改成每页都写在 HTML 里（原型就是这样）。代价是每次打开都要等整页 HTML 读完才显示；我们的页面 HTML 压缩后十几 KB，影响很小，但 Lighthouse 要复测；
+- ~~Chrome 认不认脚本插入的 `rel="expect"`~~（M1 已改）：组长在应用内浏览器（Chrome 156）里切换语言后，新页面控制台报 `Uncaught (in promise) InvalidStateError: … Page already revealed`。这是新页面的跨页过渡被浏览器放弃时拒绝的 `ready`：新页面在过渡开始前就显示出来了，页面拿不到这个过渡。改成每页都写在 HTML 里，不算数时脚本马上删掉（普通打开不用等整页读完），再加上面的 `unhandledrejection` 兜底。本机 Chrome 158 上新旧两种写法都停在原处、都不报错，应用内浏览器里也只偶尔出现过一次，所以没能稳定复现原来的报错；Lighthouse 要复测；
+- 控制台不能有错误：`npm run check:browser`（构建以后）在无界面 Chrome 里来回点语言按钮（鼠标、键盘）、点普通链接、404 原地换块，正常显示、不画帧各跑一遍，有错误就失败；
 - 不支持跨页过渡的浏览器（Firefox）：没有淡入，但停在原位；
 - 减少动态效果：不淡入，停在原位；
 - 没有脚本时：普通跳转，回到顶上。

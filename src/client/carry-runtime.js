@@ -3,7 +3,11 @@
  * 切换语言，到达的这一边（ARCHITECTURE.md 6.5，DESIGN 3.16；原型 v8.js 第 11 段和每页头部的内联脚本）。
  * 不打包：CarryRuntime.astro 剥掉 export、内联进每一页（和等高行同一种做法，8.3）：
  * - <head> 里调用 carryHead：加 js 类；读 lang-switch.js 写的记录，是给这一页的、15 秒以内才算数；
- *   算数时给 <html> 加 carried，插入 <link rel="expect" blocking="render">，让浏览器等整页读完再第一次显示；
+ *   算数时给 <html> 加 carried，留着 <head> 里的 <link rel="expect" blocking="render">，让浏览器等整页读完再第一次显示；
+ *   不算数时马上删掉这个 link，普通打开的页面不用等。
+ *   这个 link 写在 HTML 里，不由脚本插入（原型 v8 也是这样）：脚本插入的在有的浏览器里可能挡不住第一次显示
+ *  （应用内浏览器 Chrome 156 上出过下面的报错；Chrome 158 上两种写法都没出过）。新页面要是在过渡开始前就显示出来，
+ *   浏览器只好放弃过渡（「Page already revealed」），那个过渡页面拿不到，控制台报 Uncaught (in promise)。
  *   只给语言切换做跨页过渡：别的跳转在 pageswap（旧页面）、pagereveal（新页面）里跳过。
  * - <body> 最后、#ag-end 前面调用 window.__agArrive：第一次显示前滚到「同一块离屏幕顶端同样远」的地方。
  * 这里只能有 export function（architecture.test 检查），不能 import。
@@ -16,6 +20,16 @@
  */
 export function carryFits(rec, path, now) {
   return !!rec && typeof rec === 'object' && rec.to === path && typeof rec.at === 'number' && now - rec.at >= 0 && now - rec.at < 15000;
+}
+
+/**
+ * 浏览器放弃的跨页过渡留下的拒绝：页面拿不到那个过渡（例如「Page already revealed」时 pagereveal 早就触发过了），
+ * 没法在 promise 上接住，只能在 unhandledrejection 里认出来、不让它进控制台。只认过渡的「放弃」「跳过」，别的错误照常报。
+ * @param {any} reason
+ * @returns {boolean}
+ */
+export function isAbandonedTransition(reason) {
+  return !!reason && (reason.name === 'InvalidStateError' || reason.name === 'AbortError') && /^Transition was (aborted|skipped)\b/.test(String(reason.message));
 }
 
 /**
@@ -44,17 +58,19 @@ export function carryHead(w, o) {
       // 删不了也没关系：15 秒后就不算数了
     }
   }
+  // <head> 里写好的 <link rel="expect" blocking="render">（CarryRuntime.astro）：语言切换才留着，别的打开方式马上删掉
+  const expect = d.querySelector('link[rel="expect"][href="#' + o.end + '"]');
   if (ok) {
     root.classList.add('carried');
-    const link = d.createElement('link');
-    link.rel = 'expect';
-    link.href = '#' + o.end;
-    link.setAttribute('blocking', 'render');
-    d.head.appendChild(link);
     w.__agArrive = function () {
       carryArrive(w, rec);
     };
+  } else if (expect) {
+    expect.remove();
   }
+  w.addEventListener('unhandledrejection', function (/** @type {any} */ e) {
+    if (isAbandonedTransition(e.reason)) e.preventDefault();
+  });
   let first = ok;
   // 跳过过渡时、浏览器自己放弃过渡时（例如页面在后台），过渡的几个 promise 会拒绝：一律接住，免得控制台报错
   const quiet = (/** @type {any} */ v) => {

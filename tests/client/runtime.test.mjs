@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { carryFits } from '../../src/client/carry-runtime.js';
+import { carryFits, isAbandonedTransition } from '../../src/client/carry-runtime.js';
 import { nfLangOf } from '../../src/client/not-found-runtime.js';
 import { inlineScript } from '../../src/core/inline-script.js';
 
@@ -22,6 +22,23 @@ describe('carryFits：切换语言的记录算不算数', () => {
     assert.equal(carryFits('x', '/photos/', 0), false);
     assert.equal(carryFits({ to: '/photos/' }, '/photos/', 0), false);
     assert.equal(carryFits(rec, '/photos/en/about/', 999_000), false);
+  });
+});
+
+describe('isAbandonedTransition：浏览器放弃的过渡留下的拒绝（页面拿不到那个过渡，只能在 unhandledrejection 里认）', () => {
+  const dom = (/** @type {string} */ message, /** @type {string} */ name) => ({ name, message });
+  it('认：过渡被放弃、被跳过', () => {
+    assert.equal(isAbandonedTransition(dom('Transition was aborted because of invalid state. Page already revealed', 'InvalidStateError')), true);
+    assert.equal(isAbandonedTransition(dom('Transition was aborted because of invalid state. Document hidden', 'InvalidStateError')), true);
+    assert.equal(isAbandonedTransition(dom('Transition was skipped', 'AbortError')), true);
+  });
+  it('不认：别的错误照常报', () => {
+    assert.equal(isAbandonedTransition(dom('Failed to fetch', 'TypeError')), false);
+    assert.equal(isAbandonedTransition(dom('The operation is insecure.', 'InvalidStateError')), false);
+    assert.equal(isAbandonedTransition(dom('Transitional state', 'InvalidStateError')), false);
+    assert.equal(isAbandonedTransition(new Error('Transition was aborted')), false, '普通 Error 不算');
+    assert.equal(isAbandonedTransition(undefined), false);
+    assert.equal(isAbandonedTransition('Transition was skipped'), false);
   });
 });
 

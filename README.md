@@ -67,6 +67,7 @@ originals/
 | `npm test` | 自动测试（配置检查、图片处理、增删改同步、页面数据） |
 | `npm run schema` | 改了配置的格式以后，重新生成 `schema/afterglow.schema.json` |
 | `npm run check` | TypeScript 类型检查 |
+| `npm run check:browser` | 构建以后，在本机的 Chrome（无界面）里点一遍语言按钮、普通链接、404，控制台有错误就失败。找不到 Chrome 时跳过 |
 
 命令的参数要写在 `--` 后面，例如 `npm run release -- --no-push`。少写了中间的 `--`，npm 会把参数当成它自己的设置；脚本会认出来、照你的意思办，并提醒下次的完整写法（`--no-push` 被吞掉时也绝不会推送）。
 

@@ -210,6 +210,12 @@ function checkShell(doc, where) {
     const after = doc.elements.slice(doc.elements.indexOf(ends[0]) + 1).filter((e) => e.tag !== 'script');
     if (after.length) problems.push(`${where}：#ag-end 后面还有 <${after[0].tag}>，它应该在 <body> 的最后`);
   }
+  // 切换语言时等整页读完再显示的 link：写在 HTML 里（不由脚本插入），指向 #ag-end
+  const expects = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'expect');
+  if (expects.length !== 1) problems.push(`${where}：<link rel="expect"> 应该正好一个，实际 ${expects.length} 个`);
+  else if (expects[0].attrs.href !== '#ag-end' || expects[0].attrs.blocking !== 'render') {
+    problems.push(`${where}：<link rel="expect"> 应该是 href="#ag-end" blocking="render"，实际 href="${expects[0].attrs.href ?? ''}" blocking="${expects[0].attrs.blocking ?? ''}"`);
+  }
   const fonts = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'preload' && e.attrs.as === 'font');
   if (fonts.length === 0) problems.push(`${where}：没有预加载字体`);
   for (const f of fonts) if (!('crossorigin' in f.attrs)) problems.push(`${where}：预加载字体 ${f.attrs.href} 要带 crossorigin，不然会下载两次`);
