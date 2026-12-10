@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { hasSips } from '../lib/heic.mjs';
-import { MAX_INPUT_PIXELS } from '../lib/pipeline.mjs';
+import { HARMLESS_WARNINGS, MAX_INPUT_PIXELS, onlyHarmlessWarnings } from '../lib/pipeline.mjs';
 import { PhotoProblem, explainPhotoError } from '../lib/photo-errors.mjs';
 import { syncGallery } from '../lib/sync-core.mjs';
 
@@ -211,5 +211,54 @@ describe('问题 17：中间数据损坏（花屏）的 JPEG', () => {
     const again = await syncGallery({ root: path.join(tmp, 'repo'), originalsDir: originals, settings: SETTINGS });
     assert.equal(again.changes.unchanged, 4);
     assert.ok(!again.warnings.some((x) => x.includes('可能有损坏')));
+  });
+  it('问题 22：能确认无害的警告（SOS 参数写错、少量多余字节）不提醒；超过白名单的照样提醒', async () => {
+    const sos = good.indexOf(Buffer.from([0xff, 0xda]));
+    const ss = sos + 5 + good[sos + 4] * 2; // 扫描头里 Ss、Se、Ah/Al 的位置
+    assert.deepEqual([good[ss], good[ss + 1], good[ss + 2]], [0, 63, 0], '普通 JPEG 的扫描头');
+    /** @param {number} offset @param {number} value */
+    const sosVariant = (offset, value) => {
+      const b = Buffer.from(good);
+      b[ss + offset] = value;
+      return b;
+    };
+    const dqt = good.indexOf(Buffer.from([0xff, 0xdb]));
+    /** @param {number} n 在 DQT 标记前插入 n 个多余字节 */
+    const extra = (n) => Buffer.concat([good.subarray(0, dqt), Buffer.alloc(n, 7), good.subarray(dqt)]);
+    const samples = {
+      'sos-se0': sosVariant(1, 0), // 质检的复现：Se 从 63 改成 0
+      'sos-ss1': sosVariant(0, 1),
+      'sos-ahal': sosVariant(2, 0x11),
+      'extra-99': extra(99),
+      'extra-100': extra(100),
+    };
+
+    // 解码器确实报了这些警告，而且画面和原图逐像素相同
+    const reference = await sharp(good).raw().toBuffer();
+    for (const name of /** @type {const} */ (['sos-se0', 'sos-ss1', 'sos-ahal'])) {
+      await assert.rejects(sharp(samples[name], { failOn: 'warning' }).stats(), /Invalid SOS parameters for sequential JPEG/, name);
+      // 和正常处理一样用 failOn: 'error' 解码（sharp 默认遇到警告就停）
+      assert.ok((await sharp(samples[name], { failOn: 'error' }).raw().toBuffer()).equals(reference), `${name} 画面和原图相同`);
+    }
+
+    const originals = path.join(tmp, 'originals-22');
+    await mkdir(path.join(originals, 's'), { recursive: true });
+    for (const [name, data] of Object.entries(samples)) await writeFile(path.join(originals, 's', `${name}.jpg`), data);
+    const r = await syncGallery({ root: path.join(tmp, 'repo-22'), originalsDir: originals, settings: SETTINGS });
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.changes.added.length, 5, '都照常处理');
+    const flagged = r.warnings.filter((w) => w.includes('可能有损坏')).map((w) => w.split('：')[0]);
+    assert.deepEqual(flagged, ['s/extra-100.jpg'], '只有超过白名单的 100 个多余字节被提醒');
+  });
+
+  it('问题 22：白名单只认完整的一条警告；几条警告里有一条不在白名单，照样提醒', () => {
+    assert.ok(onlyHarmlessWarnings('VipsJpeg: Invalid SOS parameters for sequential JPEG'));
+    assert.ok(onlyHarmlessWarnings('Input buffer has corrupt header: VipsJpeg: Corrupt JPEG data: 3 extraneous bytes before marker 0xdb'));
+    assert.ok(!onlyHarmlessWarnings('VipsJpeg: Corrupt JPEG data: 64883 extraneous bytes before marker 0xda'));
+    assert.ok(!onlyHarmlessWarnings('VipsJpeg: Corrupt JPEG data: premature end of data segment'));
+    assert.ok(!onlyHarmlessWarnings('VipsJpeg: Invalid SOS parameters for sequential JPEG\nVipsJpeg: Corrupt JPEG data: bad Huffman code'));
+    assert.ok(!onlyHarmlessWarnings('VipsJpeg: Invalid SOS parameters for sequential JPEG and more'));
+    assert.ok(!onlyHarmlessWarnings('pngload: libpng read error'), '认不出来的按可能有损坏算');
+    for (const { source } of HARMLESS_WARNINGS) assert.ok(source.length > 10, '每条都写了来源');
   });
 });
