@@ -22,6 +22,21 @@ export const POSSIBLY_DAMAGED =
   '有花屏或者错位的话，请重新导出一份放进来';
 
 /**
+ * npm run release 结尾再列一次可能有损坏的照片（同步时的提醒在输出中间，容易被埋掉），
+ * 按这次有没有发布改写：已经推送的，照片已经在网站上了。
+ * @param {string[]} photos 原图路径
+ * @param {boolean} published 这次的内容已经在 GitHub 上了
+ */
+export function damagedReminder(photos, published) {
+  const head = published
+    ? `! 已经发布。这 ${photos.length} 张照片可能有损坏，请等网站更新后打开网站看一下显示是否正常；` +
+      '有花屏或者错位的话，重新导出一份放进来，再运行一次 npm run release：'
+    : `! 还没有发布。这 ${photos.length} 张照片可能有损坏，请用 npm run preview 看一下显示是否正常；` +
+      '有花屏或者错位的话，重新导出一份放进来再发布：';
+  return [head, ...photos.map((photo) => `  ! ${photo}`)].join('\n');
+}
+
+/**
  * 图片太大时的说明。
  * @param {number} width @param {number} height @param {number} limit 像素上限
  */

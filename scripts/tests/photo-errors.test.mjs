@@ -15,7 +15,7 @@ import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { hasSips } from '../lib/heic.mjs';
 import { HARMLESS_WARNINGS, MAX_INPUT_PIXELS, onlyHarmlessWarnings } from '../lib/pipeline.mjs';
-import { PhotoProblem, explainPhotoError } from '../lib/photo-errors.mjs';
+import { PhotoProblem, damagedReminder, explainPhotoError } from '../lib/photo-errors.mjs';
 import { syncGallery } from '../lib/sync-core.mjs';
 
 const SETTINGS = { maxEdge: 400, jpegQuality: 80, placeholderWidth: 16 };
@@ -260,5 +260,18 @@ describe('问题 17：中间数据损坏（花屏）的 JPEG', () => {
     assert.ok(!onlyHarmlessWarnings('VipsJpeg: Invalid SOS parameters for sequential JPEG and more'));
     assert.ok(!onlyHarmlessWarnings('pngload: libpng read error'), '认不出来的按可能有损坏算');
     for (const { source } of HARMLESS_WARNINGS) assert.ok(source.length > 10, '每条都写了来源');
+  });
+});
+
+describe('问题 23：release 结尾的「可能有损坏」提醒', () => {
+  it('按有没有发布改写措辞，列出每张照片', () => {
+    assert.equal(
+      damagedReminder(['a/1.jpg', 'b/2.jpg'], false),
+      '! 还没有发布。这 2 张照片可能有损坏，请用 npm run preview 看一下显示是否正常；有花屏或者错位的话，重新导出一份放进来再发布：\n' +
+        '  ! a/1.jpg\n  ! b/2.jpg',
+    );
+    const published = damagedReminder(['a/1.jpg'], true);
+    assert.match(published, /^! 已经发布。这 1 张照片可能有损坏，请等网站更新后打开网站看一下显示是否正常；/);
+    assert.doesNotMatch(published, /preview/);
   });
 });

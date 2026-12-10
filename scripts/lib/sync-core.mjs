@@ -60,6 +60,7 @@ const MASS_DELETE_MIN = 5;
  * @typedef {object} SyncReport
  * @property {string[]} errors
  * @property {string[]} warnings
+ * @property {string[]} possiblyDamaged 这次处理的照片里可能有损坏的（原图路径），release 结尾会再列一次
  * @property {{ added: string[], updated: string[], removed: string[], unchanged: number, textChanged: boolean, written: boolean }} changes
  * @property {{ series: number, photos: number }} totals
  */
@@ -158,6 +159,7 @@ async function syncOnce(
   const report = {
     errors: [...scan.errors],
     warnings: [...scan.warnings],
+    possiblyDamaged: [],
     changes: { added: [], updated: [], removed: [], unchanged: 0, textChanged: false, written: false },
     totals: { series: scan.series.length, photos: scan.series.reduce((n, s) => n + s.photos.length, 0) },
   };
@@ -254,7 +256,10 @@ async function syncOnce(
           image = { width: master.width, height: master.height, placeholder: master.placeholder };
           report.changes[old ? 'updated' : 'added'].push(photo.source);
           log(`  ✓ ${photo.source}  ${master.width}×${master.height}  ${Math.round(master.data.length / 1024)} KB`);
-          if (master.possiblyDamaged) report.warnings.push(`${photo.source}：${POSSIBLY_DAMAGED}`);
+          if (master.possiblyDamaged) {
+            report.warnings.push(`${photo.source}：${POSSIBLY_DAMAGED}`);
+            report.possiblyDamaged.push(photo.source);
+          }
         }
 
         // 手写的拍摄参数覆盖 EXIF 里的同名字段
