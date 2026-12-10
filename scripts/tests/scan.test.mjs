@@ -86,3 +86,12 @@ describe('问题 14：文件夹名的建议不能和已有的重复', () => {
     assert.match(joined, /文件夹「kyoto_2025」.*比如改成「kyoto-2025-2」（「kyoto-2025」已经有了）/);
   });
 });
+
+describe('问题 18：拍摄日期不存在时，报错带文件名和行号', () => {
+  it('s/01.md 第 3 行：「拍摄日期」没有 13 月', async () => {
+    await put('s/01.jpg');
+    await put('s/01.md', '---\n标题: A\n拍摄日期: 2025-13-45\n---\n');
+    const { errors } = await scanOriginals(originals);
+    assert.deepEqual(errors, ['s/01.md 第 3 行：「拍摄日期」没有 13 月，现在写的是「2025-13-45」']);
+  });
+});

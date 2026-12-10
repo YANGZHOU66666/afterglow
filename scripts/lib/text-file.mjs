@@ -101,9 +101,19 @@ function integer(v) {
 function date(v) {
   const m = half(v).match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
   if (!m) throw new Error('写成 2025-10-12 或 2025-10-12 18:30 这样');
+  // 日期、时间要真实存在
+  const [year, month, day] = [m[1], m[2], m[3]].map(Number);
+  if (month < 1 || month > 12) throw new Error(`没有 ${month} 月`);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day < 1 || day > daysInMonth) throw new Error(`${year} 年 ${month} 月没有 ${day} 日（这个月只有 ${daysInMonth} 天）`);
+  if (m[4] !== undefined) {
+    if (Number(m[4]) > 23) throw new Error(`没有 ${Number(m[4])} 点（小时写 0–23）`);
+    if (Number(m[5]) > 59) throw new Error(`分钟写错了（分钟写 00–59）`);
+    if (m[6] !== undefined && Number(m[6]) > 59) throw new Error(`秒写错了（秒写 00–59）`);
+  }
   const pad = (/** @type {string} */ s) => s.padStart(2, '0');
-  const day = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
-  return m[4] ? `${day}T${pad(m[4])}:${m[5]}:${m[6] ?? '00'}` : day;
+  const ymd = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  return m[4] ? `${ymd}T${pad(m[4])}:${m[5]}:${m[6] ?? '00'}` : ymd;
 }
 
 /** @type {Record<string, Normalizer>} */

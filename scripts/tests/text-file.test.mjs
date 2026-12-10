@@ -248,6 +248,31 @@ describe('问题 2、3、7：冒号后面的内容一律当纯文本', () => {
   });
 });
 
+describe('问题 18：拍摄日期要真实存在', () => {
+  /** @param {string} value */
+  const parse = (value) => parseTextFile(`---\n拍摄日期: ${value}\n---\n`, 'photo');
+
+  it('不存在的日期、时间：中文报错，带行号和原文', () => {
+    assert.deepEqual(parse('2025-13-45').errors, ['第 2 行：「拍摄日期」没有 13 月，现在写的是「2025-13-45」']);
+    assert.deepEqual(parse('2025-00-10').errors, ['第 2 行：「拍摄日期」没有 0 月，现在写的是「2025-00-10」']);
+    assert.deepEqual(parse('2025-02-29').errors, ['第 2 行：「拍摄日期」2025 年 2 月没有 29 日（这个月只有 28 天），现在写的是「2025-02-29」']);
+    assert.match(parse('2025-04-31').errors[0], /2025 年 4 月没有 31 日（这个月只有 30 天）/);
+    assert.match(parse('2025-04-00').errors[0], /2025 年 4 月没有 0 日/);
+    assert.match(parse('2025年10月32日').errors[0], /^第 2 行：「拍摄日期」2025 年 10 月没有 32 日/);
+    assert.match(parse('2025-10-12 24:00').errors[0], /没有 24 点（小时写 0–23）/);
+    assert.match(parse('2025-10-12 18:60').errors[0], /分钟写错了/);
+    assert.match(parse('2025-10-12 18:30:61').errors[0], /秒写错了/);
+  });
+
+  it('真实存在的日期照常认：闰年 2 月 29 日、月底、午夜', () => {
+    assert.equal(parse('2024-02-29').fields.takenAt, '2024-02-29');
+    assert.equal(parse('2000-2-29').fields.takenAt, '2000-02-29');
+    assert.match(parse('1900-02-29').errors[0] ?? '', /1900 年 2 月没有 29 日/);
+    assert.equal(parse('2025-12-31 23:59:59').fields.takenAt, '2025-12-31T23:59:59');
+    assert.equal(parse('2025/1/1 0:00').fields.takenAt, '2025-01-01T00:00:00');
+  });
+});
+
 describe('正文里的注释', () => {
   it('<!-- … --> 不会出现在正文里', () => {
     const r = parseTextFile('---\n标题: A\n---\n<!-- 这里写说明\n可以多行 -->\n\n真正的说明。<!-- 行内注释 -->', 'photo');
