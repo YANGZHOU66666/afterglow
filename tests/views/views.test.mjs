@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EAGER_COUNT } from '../../src/model/image-presets.js';
 import { pickParagraphs, pickText } from '../../src/views/text.js';
-import { contextList, photoCell, photoContext } from '../../src/views/cells.js';
+import { contextList, listPosition, photoCell, photoContext } from '../../src/views/cells.js';
 import { views } from '../../src/views/index.js';
 import { allPhotosOrder, handleView } from '../../src/views/pages.js';
 import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
@@ -197,7 +197,22 @@ describe('系列页', () => {
     assert.deepEqual(v.cells.map((c) => c.loading), [...Array(EAGER_COUNT).fill('eager'), 'lazy']);
     assert.deepEqual(v.cells.map((c) => Boolean(c.priority)), [true, false, false, false, false, false, false]);
     assert.ok(v.cells.every((c) => c.key === `p:${c.id}` && c.from === undefined));
-    assert.equal(v.cells[0].href, '/photos/p/11-shanghai-suzhou-creek-overcast/');
+  });
+
+  it('点照片打开母版图文件（M2，组长定：甲；M3 改成单张大图页）；悬停说明第二行是「01 / 07」', () => {
+    const v = views.seriesPages(site, 'zh').find((s) => s.id === 'shanghai-summer');
+    assert.ok(v);
+    const file = site.photo(v.cells[0].id).file;
+    assert.equal(v.cells[0].href, `/photos/_astro/${file}`);
+    assert.deepEqual(v.cells.map((c) => c.note), ['01 / 07', '02 / 07', '03 / 07', '04 / 07', '05 / 07', '06 / 07', '07 / 07']);
+    const en = views.seriesPages(site, 'en').find((s) => s.id === 'shanghai-summer');
+    assert.deepEqual(en?.cells.map((c) => [c.href, c.note]), v.cells.map((c) => [c.href, c.note]), '两种语言一样');
+  });
+
+  it('listPosition：至少两位，超过 99 张照常写', () => {
+    assert.equal(listPosition(1, 5), '01 / 05');
+    assert.equal(listPosition(12, 120), '12 / 120');
+    assert.equal(listPosition(100, 120), '100 / 120');
   });
 
   it('缺英文：英文页退回中文并带 lang（夹具里 blue-hour 的介绍去掉了英文）', () => {

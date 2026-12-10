@@ -273,9 +273,9 @@ flowchart LR
 
 | 模块 | 职责 | 接口 |
 |---|---|---|
-| `site.js` | 发布数据 → 查找用的索引：照片、系列、照片在哪些系列里、母版图对应的图片对象、每种语言的网址。纯函数 | `createSite(catalog, { basePath, resolveImage })` |
+| `site.js` | 发布数据 → 查找用的索引：照片、系列、照片在哪些系列里、母版图对应的图片对象和网址、每种语言的网址。纯函数 | `createSite(catalog, { basePath, resolveImage, resolveImageUrl })`；`imageUrl(id)`：母版图文件的网址（M2 点照片去这里，见 8.3） |
 | `text.js` | 从 `{ zh, en? }` 里取当前语言的文字；缺了就退回中文，并标出实际语言 | `pickText(localized, locale) → TextView` |
-| `cells.js` | 照片 → 一张图片、等高行的一格（替代文字、拍摄信息、「来自 X」、懒不懒加载）；照片的所在列表 | `photoCell(site, locale, id, { from })`、`photoContext(site, id)` |
+| `cells.js` | 照片 → 一张图片、等高行的一格（替代文字、拍摄信息、「来自 X」、懒不懒加载、**点了去哪**、悬停时的小字）；照片的所在列表；列表里的位置「03 / 07」 | `photoCell(site, locale, id, { from })`、`photoContext(site, id)`、`listPosition(n, total)` |
 | `pager.js` | 翻页条：每页的网址带上这一块的锚点；锚点名只在这里写 | `pagerView(hrefs, current, anchor)` |
 | `keys.js` | 切换语言时认「同一块」的 key，两种语言一样（6.5） | `keyOf` |
 | `chrome.js` | 顶栏、目录、页脚：列前 X 个系列、「查看全部 N 个」、「正在看」、其他站入口、当前语言的界面文字；「目录」「关闭」按钮的文字槽（所有语言的词） | `Views.chrome` |
@@ -289,7 +289,7 @@ flowchart LR
 
 - **依赖**：L0、L1。
 - **不能知道**：Astro、文件、屏幕宽度。
-- **测试**：示例配置（17 张，中英双语、故意缺几处英文）组装出 `Catalog`，再 `createSite(catalog, { basePath: '/photos', resolveImage: () => 占位 })` 做夹具，检查每种视图在两种语言下的结果。不用构建，也不用 Astro。
+- **测试**：示例配置（17 张，中英双语、故意缺几处英文）组装出 `Catalog`，再 `createSite(catalog, { basePath: '/photos', resolveImage: () => 占位, resolveImageUrl: (file) => 占位网址 })` 做夹具，检查每种视图在两种语言下的结果。不用构建，也不用 Astro。
 
 ### 2.5 L4 页面
 
@@ -606,7 +606,7 @@ originals/
 
 | 用途 | 宽度 | `sizes` | 加载 |
 |---|---|---|---|
-| 等高行的格子（也给大图用） | 400、800、1200、1600、2400 | 按行高估算 | 每页最先看到的那一块：前 `EAGER_COUNT` 张不懒加载，第 1 张加 `fetchpriority="high"`；其余懒加载（8.6） |
+| 等高行的格子（也给大图用） | 400、800、1200、1600、2400 | 按行高估算：每张照片按自己的宽高比算（`gridSizes(ratio)`）。电脑上宽度约为「行高 × 宽高比」，行高最高到 1.3 H 也够清楚；手机上横图整行宽、竖图半行宽（M2） | 每页最先看到的那一块：前 `EAGER_COUNT` 张不懒加载，第 1 张加 `fetchpriority="high"`；其余懒加载（8.6） |
 | 首图轮播 | 960、1600、2400 | `100vw` | 第一张不懒加载，首页第 1 页它还加 `fetchpriority="high"`；其余懒加载 |
 | 系列卡片 | 400、800 | 卡片宽度 | 懒加载；全部系列页上前几张同格子的规则 |
 | 目录里的小图 | 120、240 | 固定 | 懒加载 |
@@ -618,6 +618,7 @@ originals/
 **体积和时间预算**（实验数据见附录 B）：
 - **实验**：10 张长边 2000 的样张，3 档宽度加回退图，每张照片平均 467KB。冷构建 6.4 秒，有缓存时 0.8 秒。
 - **估算**：长边 2400、5 档宽度时，每张照片约 0.8–1MB。GitHub Pages 每个站最多 1GB，大约 1000 张以内没问题。英文页只多出 HTML，几十 KB 一页，不影响这个估算。
+  - M2 到 M3 之间，点照片打开的是母版图文件本身（8.3），所以母版图也进了 `dist/`，每张多约 0.3–0.7MB（示例 17 张共 4.4MB）。M3 有了单张大图页，格子不再链接母版图，它就不进 `dist/` 了。
 - **检查**：`verify-dist` 在 `dist/` 超过 700MB 时提醒，超过 950MB 时报错，并说明可以减少的档位。
 - **时间**：500 张冷构建估计 10 分钟左右，只有第一次这么久。部署流程已经缓存了优化过的图片（`withastro/action`），之后只处理新照片。
 - **仓库体积**：母版图每张约 0.4–0.7MB，500 张约 300MB，在 GitHub 建议的 1GB 以内。
@@ -915,7 +916,8 @@ const { view, chrome } = Astro.props;
 | `Text.astro` | `TextView` / `ParagraphsView`：输出文字，需要时带 `lang` | — |
 | `Photo.astro` | 一张图片 `PictureView` + 用途（对应 `image-presets` 的一档）；按视图给的 `loading`、`priority` 输出 | `fade` |
 | `RowsRuntime.astro` | 无。把等高行脚本内联进 `<head>`，每页一次（8.3） | — |
-| `JustifiedRows.astro` | `PhotoCellView[]`、大图范围的名字；容器后面放一行调用 | 等高行内联脚本、`lightbox` |
+| `JustifiedRows.astro` | `PhotoCellView[]`、大图范围的名字（M3 加）；容器后面放一行调用 | 等高行内联脚本、`lightbox` |
+| `PhotoCell.astro` | 一个 `PhotoCellView`：链接、`--r`、`data-key`；图片用 `Photo`（`grid` 档、`gridSizes`）；悬停时的标题和位置 | `fade` |
 | `Pager.astro` | `PagerView`（链接已带锚点） | 不需要（普通链接） |
 | `YearGroup.astro` | 一年的标题、张数、「接上一页」、格子 | — |
 | `HeroCarousel.astro` | `HomeView.hero`（精选每一页都有） | `carousel` |
@@ -948,6 +950,7 @@ const { view, chrome } = Astro.props;
 - 唯一的例外是网站图标（DESIGN 3.17，F15）：`favicon.svg`、`favicon.ico`、`apple-touch-icon.png` 是设计给的成品（`design/m1/favicon/`，由那里的 `_build/make.py` 生成），原样放在 `public/`，颜色写死在文件里。架构测试的「颜色只在 tokens.css」把这三个文件列为例外；`tests/styles/icons.test.mjs` 对照 token：SVG 的 `fill`、ICO 里两张 PNG 的圆点都等于 `--acc`，主屏幕图标的圆点等于 `--acc`、底色等于 `--bg`。改了这两个 token，测试会失败，提醒重新生成图标。
 - 每页 `<head>` 里的图标由 `components/SiteIcons.astro` 写：三条 `<link>` 的顺序和属性照 `SITE_ICONS`（ICO 在前、标 `sizes="32x32"`，Chrome 才会用 SVG），地址用 `base` 拼；再加 `<meta name="apple-mobile-web-app-title">`，内容是配置里的站名（视图的 `appName`），从哪一页加到 iPhone 主屏幕，默认名字都是站名。不做 web app manifest。
 - 脚本要知道断点时（例如宽度 ≤720px 时等高行不接手），不在 JS 里写 `720`，而是读 CSS 变量。例如 `tokens.css` 在 `@media (max-width: 720px)` 里设 `--rows-js: 0`，脚本读这个值。断点只写在 CSS 里。
+- 等高行的数值（DESIGN 4.1–4.3）也在 `tokens.css`：基准行高 `--rows-h`、间距 `--rows-gap`、单张最高 `--rows-cap`、`--rows-js`，手机上另有一组；悬停小字的渐变 `--cap-clear`、`--cap-shade`，淡入 `--t-cap`，行高 `--lh-cap`。`image-presets.js` 算 `sizes` 时要用基准行高，那里的 `ROWS_H` 和 `--rows-h` 由 `tests/styles/tokens.test.mjs` 对照，改一处忘了另一处就失败。
 - 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `html[lang="en"]` 切换（理由同上）。
 
 ---
@@ -971,7 +974,7 @@ const { view, chrome } = Astro.props;
 | 行为 | 文件 | 认哪些属性（组件写） | 做什么 | 没有脚本时 |
 |---|---|---|---|---|
 | 图片淡入 | `fade.js` | `img[data-fade]` | 图片加载完再淡入 | CSS 只在 `html.js` 时才先隐藏图片，所以没有脚本时直接显示 |
-| 等高行 | 内联脚本，不打包（`RowsRuntime`，8.3） | `[data-rows]` 容器；格子 `[data-cell]` 上用 `style="--r: 1.5"` 写宽高比；排好后加 `data-laid` | 量容器宽度，用 `justifyRows` 算每行几张，写 `flex-basis`；窗口变化时重排 | CSS 按宽高比换行，除最后一行外都铺满 |
+| 等高行 | 内联脚本，不打包（`RowsRuntime`，8.3） | `[data-rows]` 容器；格子 `[data-cell]` 上用 `style="--r: 1.5"` 写宽高比；排好后加 `data-laid` | 量容器宽度，用 `justifyRows` 算每行几张，写每格的 `flex`；窗口变化时重排 | CSS 按宽高比换行，除最后一行外都铺满 |
 | 目录抽屉 | `drawer.js` | `[data-drawer-toggle]`（`aria-controls` 指向）、`[data-drawer]`；按钮文字槽里当前那个词 `[data-label]`，按钮上 `data-label-open`、`data-label-closed`（这一页语言的「关闭」「目录」） | 打开、关闭、焦点只在抽屉里循环、Esc 关闭、关上后焦点回到原处；打开、关上时换按钮上的字（格子宽度不变） | 按钮是指向 `#menu` 的链接，用 CSS `:target` 也能打开抽屉 |
 | 「返回」（丁） | `back.js` | `a[data-back]`、`data-back-template`；`<html data-page-name>` | 见 8.4 | 写着「返回首页」的首页链接 |
 | 单张大图 | `lightbox.js` | 见下面的说明 | 打开、左右切换、滑动、Esc、点任意处关闭；地址栏跟着换（第 6.2 节） | 格子是去单张大图页的普通链接 |
@@ -1026,9 +1029,9 @@ const { view, chrome } = Astro.props;
 3. **有脚本时：每页一段内联脚本，所有事都在里面**：
    - 内容由两个源文件拼成：
      - `src/core/justify.js`：算每行几张，单元测试测的就是这一份；
-     - `src/client/rows-runtime.js`：量容器宽度、读每格的 `--r`、写 `flex-basis`；窗口宽度变化时用 `ResizeObserver` 重排。
+     - `src/client/rows-runtime.js`：量容器宽度、读每格的 `--r`、写每格的 `flex`；窗口宽度变化时用 `ResizeObserver` 重排。
    - `RowsRuntime.astro` 把它放进 `<head>`，**每页只输出一次**。只有用到等高行的模板（首页、系列页、全部照片）才放 `RowsRuntime`。
-   - 每个等高行容器后面**只放一行调用**：`<script>__agRows(document.currentScript.previousElementSibling)</script>`，约 70 字节。全部照片每个年份组是一个容器，也只是一行，不会各内联一份。
+   - 每个等高行容器后面**只放一行调用**：`<script>self.__agRows&&__agRows(document.currentScript.previousElementSibling)</script>`，87 字节（`self.__agRows&&`：头部那段没运行时，这一行也不报错）。全部照片每个年份组是一个容器，也只是一行，不会各内联一份。
    - 容器一出现就排好，浏览器第一次绘制时已经是对的。
    - **不再打包 `rows.js`**，`justify` 也只下发这一次。
 4. **宽度 ≤720px**（原型定的）：脚本不接手，CSS 已经能行行铺满。断点从 CSS 变量读（第 7.4 节）。
@@ -1037,7 +1040,7 @@ const { view, chrome } = Astro.props;
 - 两个源文件都写成普通的 ES 模块（`export function …`），单元测试直接 `import`。
 - `RowsRuntime.astro` 用 Vite 的 `?raw` 读进源码，构建时把行首的 `export ` 剥掉，拼起来，最后加一句 `installRows(justifyRows, window)`。
 - 为了让这一步靠得住，`architecture.test.mjs` 检查这两个文件：没有 `import`；顶层只有 `export function`；剥掉以后能用 `new Function` 直接运行。
-- 不加压缩工具：两个文件合起来约 2KB，压缩后省不了多少。
+- 不加压缩工具：两个文件合起来约 3KB，压缩后省不了多少。
 
 **先隐藏、排好再显示**：
 - 有脚本时，CSS 让还没排好的容器先不显示，但占着位置：`.rows-on [data-rows]:not([data-laid]) { visibility: hidden }`。排好以后，脚本给容器加 `data-laid`。
@@ -1048,10 +1051,21 @@ const { view, chrome } = Astro.props;
 
 **实验验证**：Astro 7 能用 `?raw` 把源码原样内联进页面，并且同步执行（附录 B 第 8 项）。
 
-**M2 必测**：
-- 先隐藏、排好再显示：慢网、刷新、从别的页后退回来时，格子都不会先以 CSS 的样子闪一下再变；
-- 出错的路径：故意让排版函数抛错，或者删掉一个容器后面的调用，照片照样显示出来；
-- Lighthouse 量 CLS < 0.1：首页、系列页、全部照片，手机和电脑都量；
+**M2 的实现**：
+- **基准行高 H 从 CSS 来**：容器里放一个看不见的 `.probe`，高度是 `--rows-h`，脚本量它。H 只写在 `tokens.css`。
+- **每格写 `flex`，不写像素**：`justifyRows(ratios, { width, gap, targetHeight: H })` 给出每行几张，`rowFlex` 把每格写成 `grow grow calc((100% - (k-1) × 间距 - 1px) × r / 这一行的 r 之和)`。宽度用百分比写，所以 `ResizeObserver` 来得晚一点也不会溢出；`grow` 补上那 1px，每行正好铺满（包括最后一行）。
+- **CSS 退路**（没有脚本、脚本出错、宽度 ≤720px）：每格 `flex: (r×100) 1 (r × --rows-h)`，容器最后放一个弹簧占住最后一行的空白，最后一行不会被拉大；单张高度不超过 `--rows-cap`（电脑 1.5 H，手机 75svh）。脚本排好时加 `.jr`，去掉弹簧和高度上限。
+- **图片裁切**：格子用容器查询，`img` 的高度是 `min(100cqi / r, --cap)`、`object-fit: cover`。正常情况下不裁；只有退路里超过上限的竖图会上下裁一点。
+- **行高的范围**：DESIGN 4.1 的 0.7–1.45 H 是算法里的重罚，不是绝对不允许。照片少、比例一样时，怎么分都可能超出（例如 5 张 3:2 横图在 1280 宽：3 + 2，第二行 1.57 H，原型也一样）。`check:browser` 只在「有一种分法能都在范围里，算法却没选」时算错，否则记为备注。
+- **点照片去哪**（组长定：甲）：M2 还没有单张大图页和大图，格子链接到这张照片最大的图片文件，也就是母版图本身（长边不超过 2400、去掉了元数据）。地址只在 `views/cells.js` 里定（`site.imageUrl(id)`，由 `site-data.js` 的 `resolveImageUrl` 给出 Astro 输出的文件地址）。不加 `aria-haspopup`，鼠标不变放大镜。M3 改成 `routes.photo(id)`，母版图就不再进 `dist/`（5.3）。
+- **在照片中间切换语言**：每格的 `data-key` 是 `p:<id>`，两种语言的格子顺序一样，切过去以后同一张照片离顶端的距离不变（6.5）。
+
+**M2 必测**（除 Lighthouse 外都已自动化）：
+- 先隐藏、排好再显示：慢网、刷新、从别的页后退回来时，格子都不会先以 CSS 的样子闪一下再变。`check:browser` 在每一帧画之前看一眼，没排好的容器不能是显示着的；
+- 出错的路径：故意让排版函数抛错，或者删掉一个容器后面的调用，照片照样显示出来。`check:browser` 的本地服务器带 `?break=throw`、`?break=nocall` 时故意改坏网页；
+- 每行铺满（包括最后一行）、同一行等高、电脑上每行张数和算法一样：`check:browser` 在 320、390、1280、2560 宽量每个系列页，再在页面里复制出一个 60 张的长等高行（真实的系列最多 7 张）；判断写在 `scripts/lib/verify/rows-layout.js`，有单元测试；
+- 在照片中间切换语言，同一张离顶端的距离差不超过 1px：`check:browser`，1280、390 宽；
+- Lighthouse 量 CLS < 0.1：首页、系列页、全部照片，手机和电脑都量（质检）；
 - 每页最多一段等高行脚本，每个 `[data-rows]` 后面紧跟一行调用：`verify-dist` 检查（第 12 节）。
 
 ### 8.4 「返回」（丁）：上一页的名字从哪来
@@ -1304,6 +1318,7 @@ const { view, chrome } = Astro.props;
 | 构建结果 | `verify-dist` 扩展 | 见下 | 工程写，CI 每次跑 |
 | 浏览器 | 交互、还原度、手机、Safari、性能、无障碍 | 质检在临时目录里用 Lighthouse、axe-core 等免费工具（组长 2026-12-09 定的质检做法） | 质检 |
 | 浏览器控制台 | 切换语言、普通链接、404 换块时控制台没有错误；不向 `/photos/` 以外要东西 | `npm run check:browser`（构建以后）：本机 Chrome 无界面，正常显示、不画帧各跑一遍（6.5） | 工程 |
+| 等高行 | 各种宽度下铺满、等高、不闪、出错照样显示、切换语言停在同一张 | `npm run check:browser` 的第二段（8.3「M2 必测」）；判断逻辑 `scripts/lib/verify/rows-layout.js` 有单元测试 | 工程 |
 
 **`verify-dist` 加的检查**：
 - **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
@@ -1316,12 +1331,12 @@ const { view, chrome } = Astro.props;
 - **链接**：站内链接都能打开；跨站链接只允许 `links` 和 `about.contacts` 里的。
 - **前缀和隐私**：沿用 M0 的前缀检查、图片元数据检查。
 - **不用相对路径**：所有页面（尤其是 404）的 `href`、`src`、`srcset` 都以 `/photos/` 开头，或者是允许的跨站链接、`#`、`mailto:`、`data:`；出现 `../`、`./` 或不带斜杠开头的路径就失败。
-- **等高行脚本**：用到等高行的页面正好有一段，每个 `[data-rows]` 后面紧跟一行调用（第 8.3 节）。
+- **等高行脚本**：用到等高行的页面正好有一段，放在 `<head>` 里；没有等高行的页面一段也没有；每个 `[data-rows]` 的下一个兄弟元素就是那一行调用；容器不是空的，每格有 `data-cell` 和 `--r`（第 8.3 节）。
 - **加载**：每页最多一张 `fetchpriority="high"`。
 - **预算**：脚本、样式、HTML、整站体积（第 8.6 节）。
 
 **和质检的分工**：
-- **工程**保证规则和数据对：上表的前八层，外加构建检查。
+- **工程**保证规则和数据对：上表的前八层和最后两层，外加构建检查。
 - **质检**保证用户看到的对：
   - 和原型一致；
   - 各设备和浏览器；

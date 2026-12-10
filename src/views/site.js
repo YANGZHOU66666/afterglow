@@ -2,7 +2,7 @@
 /**
  * 发布数据 → 查找用的索引（ARCHITECTURE.md 2.4）。和语言无关，不引用 Astro、不读文件。
  * - 构建时：src/data/site-data.js 读 catalog.json、用 import.meta.glob 找到母版图，再调用它；
- * - 测试和 verify-dist 里：resolveImage 返回一个占位。
+ * - 测试和 verify-dist 里：resolveImage、resolveImageUrl 返回占位。
  */
 import { createRoutes } from '../core/routes.js';
 import { LOCALES } from '../i18n/locales.js';
@@ -15,9 +15,10 @@ import { LOCALES } from '../i18n/locales.js';
 
 /**
  * @param {Catalog} catalog
- * @param {{ basePath: string, resolveImage(masterFile: string): unknown }} options
+ * @param {{ basePath: string, resolveImage(masterFile: string): unknown, resolveImageUrl(masterFile: string): string }} options
+ *   resolveImage：母版图对应的图片对象（交给 <Picture> 出各档）；resolveImageUrl：母版图文件本身的网址
  */
-export function createSite(catalog, { basePath, resolveImage }) {
+export function createSite(catalog, { basePath, resolveImage, resolveImageUrl }) {
   const photos = new Map(catalog.photos.map((p) => [p.id, p]));
   const series = new Map(catalog.series.map((s) => [s.id, s]));
   /** @type {Map<string, CatalogSeries[]>} */
@@ -59,6 +60,8 @@ export function createSite(catalog, { basePath, resolveImage }) {
       if (!images.has(id)) images.set(id, resolveImage(photo(id).file));
       return images.get(id);
     },
+    /** 母版图文件本身的网址（长边 2400 的 JPEG，元数据已去掉，和格子最大那一档一样大） @param {string} id */
+    imageUrl: (id) => resolveImageUrl(photo(id).file),
   };
 }
 

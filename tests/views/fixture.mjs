@@ -53,4 +53,4 @@ export function exampleCatalog(edit) {
 
 /** 图片对象的占位：记下是哪个母版图 @param {(config: any) => void} [edit] */
 export const exampleSite = (edit) =>
-  createSite(exampleCatalog(edit), { basePath: '/photos', resolveImage: (file) => ({ placeholder: file }) });
+  createSite(exampleCatalog(edit), { basePath: '/photos', resolveImage: (file) => ({ placeholder: file }), resolveImageUrl: (file) => `/photos/_astro/${file}` });

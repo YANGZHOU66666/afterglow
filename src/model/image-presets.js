@@ -7,6 +7,24 @@
 
 /** @typedef {{ widths: number[], formats: ('avif' | 'webp')[], sizes: string }} ImagePreset */
 
+/**
+ * 等高行的基准行高 H（DESIGN 4.1）：min(19vw, 320px)。只用来估每一格显示多宽（gridSizes），
+ * 排版用的是 tokens.css 的 --rows-h，两处一样（tests/styles/tokens.test 核对）。
+ */
+export const ROWS_H = Object.freeze({ vw: 19, max: 320 });
+
+/**
+ * 等高行一格的 sizes：按这张照片的宽高比估它显示多宽，浏览器按它挑档位（DESIGN 第 4 节）。
+ * - 电脑上：一格宽约「宽高比 × 行高」，行高在 H 上下浮动，按 1.3 H 估，不超过整屏宽；
+ * - 手机上（≤720px）：横图、方图一行一张（整行宽），竖图一行两张（半行宽）。
+ * @param {number} ratio 宽高比
+ * @returns {string}
+ */
+export function gridSizes(ratio) {
+  const r = ratio * 1.3;
+  return `(max-width: 720px) ${ratio < 0.9 ? 50 : 100}vw, min(100vw, ${+(r * ROWS_H.vw).toFixed(1)}vw, ${Math.round(r * ROWS_H.max)}px)`;
+}
+
 /** 回退图格式：WebP（Chrome、Safari 都支持，不再另出 JPEG） */
 export const FALLBACK_FORMAT = 'webp';
 

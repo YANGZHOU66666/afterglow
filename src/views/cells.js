@@ -28,7 +28,9 @@ import { pickParagraphs, pickText } from './text.js';
  *   id: string, key: string, href: string,
  *   title?: TextView, caption?: ParagraphsView, meta?: string,
  *   from?: { title: TextView, href: string },
+ *   note?: string,
  * }} PhotoCellView
+ * note：悬停说明的第二行（DESIGN 3.4），由用到格子的那一页写，例如系列页的「01 / 05」
  */
 /** @typedef {{ kind: 'series', series: string } | { kind: 'featured' }} PhotoContext */
 
@@ -86,6 +88,9 @@ export function picture(site, id, { alt, loading = 'lazy', priority = false }) {
   };
 }
 
+/** 系列页悬停说明里的位置，至少两位：「01 / 05」（DESIGN 3.4） @param {number} n 第几张，从 1 起 @param {number} total */
+export const listPosition = (n, total) => `${String(n).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+
 /** 拍摄时间（年、月）和参数拼成一行，例如「2025 年 8 月 · 35mm · f/4 · 1/15 秒 · ISO 100」 @param {Site} site @param {Locale} locale @param {string} id */
 export function photoMeta(site, locale, id) {
   const p = site.photo(id);
@@ -127,7 +132,8 @@ export function photoCell(site, locale, id, { from = false, loading = 'lazy', pr
     ...picture(site, id, { alt, loading, priority }),
     id,
     key: keyOf.photo(id),
-    href: routes.photo(id),
+    // 点照片去哪：只在这里定。M2 先打开母版图文件（组长定：甲）；M3 有了单张大图页，改成 routes.photo(id)
+    href: site.imageUrl(id),
     ...(title ? { title } : {}),
     ...(p.caption ? { caption: pickParagraphs(p.caption, locale) } : {}),
     ...(meta ? { meta } : {}),

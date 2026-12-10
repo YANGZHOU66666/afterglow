@@ -21,7 +21,8 @@ export const decodeEntities = (s) =>
   });
 
 /**
- * @typedef {{ tag: string, attrs: Record<string, string>, lang: string, hidden: boolean }} HtmlElement
+ * @typedef {{ tag: string, attrs: Record<string, string>, lang: string, hidden: boolean, parent: number, content?: string }} HtmlElement
+ *   parent：父元素在 elements 里的位置（-1 是最外层）；content：<script>、<style> 里的原文
  * lang：自己或最近的祖先写的 lang；hidden：自己或祖先有 aria-hidden="true"
  * @typedef {{ text: string, lang: string, hidden: boolean, parent: string }} HtmlText
  * @typedef {{ tag: 'script' | 'style', attrs: Record<string, string>, content: string }} HtmlRaw
@@ -38,8 +39,8 @@ export function scanHtml(html) {
   const texts = [];
   /** @type {HtmlRaw[]} */
   const raws = [];
-  /** @type {{ tag: string, lang: string, hidden: boolean }[]} */
-  const stack = [{ tag: '#root', lang: '', hidden: false }];
+  /** @type {{ tag: string, lang: string, hidden: boolean, index: number }[]} */
+  const stack = [{ tag: '#root', lang: '', hidden: false, index: -1 }];
   TOKEN.lastIndex = 0;
   for (let m = TOKEN.exec(html); m; m = TOKEN.exec(html)) {
     const [, close, rawTag, rawAttrs, selfClose, text] = m;
@@ -62,15 +63,37 @@ export function scanHtml(html) {
     for (let a = ATTR.exec(rawAttrs ?? ''); a; a = ATTR.exec(rawAttrs ?? '')) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '');
     const lang = attrs.lang ?? top.lang;
     const hidden = top.hidden || attrs['aria-hidden'] === 'true';
-    elements.push({ tag, attrs, lang, hidden });
+    /** @type {HtmlElement} */
+    const element = { tag, attrs, lang, hidden, parent: top.index };
+    elements.push(element);
     if (RAW.has(tag)) {
       const end = html.toLowerCase().indexOf(`</${tag}`, TOKEN.lastIndex);
       const stop = end < 0 ? html.length : end;
-      raws.push({ tag: /** @type {'script' | 'style'} */ (tag), attrs, content: html.slice(TOKEN.lastIndex, stop) });
+      element.content = html.slice(TOKEN.lastIndex, stop);
+      raws.push({ tag: /** @type {'script' | 'style'} */ (tag), attrs, content: element.content });
       TOKEN.lastIndex = end < 0 ? html.length : html.indexOf('>', end) + 1;
       continue;
     }
-    if (!VOID.has(tag) && !selfClose) stack.push({ tag, lang, hidden });
+    if (!VOID.has(tag) && !selfClose) stack.push({ tag, lang, hidden, index: elements.length - 1 });
   }
   return { elements, texts, raws };
+}
+
+/**
+ * 紧跟在第 i 个元素后面的那个兄弟元素（同一个父元素，跳过第 i 个元素里面的东西）；它是父元素里最后一个时没有
+ * @param {HtmlElement[]} elements @param {number} i
+ * @returns {HtmlElement | undefined}
+ */
+export function nextSibling(elements, i) {
+  for (let j = i + 1; j < elements.length; j++) {
+    if (isInside(elements, j, i)) continue;
+    return elements[j].parent === elements[i].parent ? elements[j] : undefined;
+  }
+  return undefined;
+}
+
+/** 第 a 个元素在不在第 b 个元素里面 @param {HtmlElement[]} elements @param {number} a @param {number} b */
+function isInside(elements, a, b) {
+  for (let p = elements[a].parent; p >= 0; p = elements[p].parent) if (p === b) return true;
+  return false;
 }

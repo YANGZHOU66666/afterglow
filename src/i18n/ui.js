@@ -26,6 +26,8 @@ const zh = {
   about: '关于',
   contact: '联系方式',
   photo: '照片',
+  /** 等高行那一块的名字（读屏，原型 section.srows 的 aria-label） */
+  photosRegion: '照片',
   /** 「返回」 */
   back: '返回',
   backTo: (/** @type {string} */ pageName) => `返回${pageName}`,
@@ -79,6 +81,7 @@ const en = {
   about: 'About',
   contact: 'Contact',
   photo: 'Photo',
+  photosRegion: 'Photos',
   back: 'Back',
   backTo: (pageName) => `Back to ${pageName}`,
   photoCount: (n) => (n === 1 ? '1 photo' : `${n} photos`),

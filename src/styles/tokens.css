@@ -16,6 +16,8 @@
   --edge: rgba(255, 255, 255, .06);        /* 照片、卡片封面的 1px 内描边 */
   --edge-hover: rgba(255, 255, 255, .24);
   --scrim: rgba(5, 5, 6, .55);             /* 目录遮罩 */
+  --cap-clear: rgba(11, 11, 12, 0);        /* 照片悬停说明的渐变：上端（3.4） */
+  --cap-shade: rgba(11, 11, 12, .82);      /* 照片悬停说明的渐变：下端 */
 
   /* 2.5 玻璃：正常 / 不支持模糊时 / 系统要求降低透明度时 */
   --bar-glass: rgba(11, 11, 12, .70);
@@ -41,6 +43,7 @@
   --lh-body: 1.75;
   --lh-about: 1.85;
   --lh-desc: 1.7;
+  --lh-cap: 1.6;                           /* 照片悬停说明 */
 
   /* 2.3 间距和尺寸 */
   --pad: clamp(20px, 5vw, 72px);
@@ -52,6 +55,13 @@
   --back-lift: calc(-12px - clamp(16px, 2.7vw, 40px));   /* 页头上的「返回」往上提（3.8） */
   --drawer-w: min(420px, 88vw);
 
+  /* 第 4 节 等高行：基准行高 H、照片间距、没有脚本时一行最多放大到多高（再高就上下裁）。
+     --rows-js：宽度 ≤720px 时是 0，等高行脚本不接手，CSS 已经行行铺满（断点只写在 CSS 里，ARCHITECTURE 7.4） */
+  --rows-h: clamp(120px, 19vw, 320px);
+  --rows-gap: clamp(6px, .7vw, 10px);
+  --rows-cap: calc(var(--rows-h) * 1.5);
+  --rows-js: 1;
+
   /* 2.6 动效 */
   --t-fade: .6s;                           /* 照片加载后淡入 */
   --t-bar: .4s;                            /* 顶栏透明 ↔ 玻璃 */
@@ -59,6 +69,7 @@
   --ease-drawer: cubic-bezier(.2, .7, .2, 1);
   --t-scrim: .3s;
   --t-hover: .3s;
+  --t-cap: .35s;                           /* 照片悬停说明淡入 */
   --t-lang: .25s;                          /* 切换语言的整页淡入（3.16） */
 
   /* 2.7 层级 */
@@ -72,6 +83,11 @@
     --bar: 56px;
     --gap: 72px;
     --fs-mark: 19px;
+    /* 等高行（4.2）：基准行高约为可用宽度的 55%，横图一行一张、竖图一行两张；单独一张竖图最高 75svh */
+    --rows-h: calc((100vw - 2 * var(--pad)) / 1.8);
+    --rows-gap: 6px;
+    --rows-cap: 75svh;
+    --rows-js: 0;
   }
 }
 
@@ -80,4 +96,5 @@ html[lang="en"] {
   --lh-body: 1.6;
   --lh-about: 1.65;
   --lh-desc: 1.55;
+  --lh-cap: 1.5;
 }

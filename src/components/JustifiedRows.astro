@@ -1,0 +1,32 @@
+---
+/**
+ * 等高行（ARCHITECTURE.md 8.3，DESIGN 第 4 节）：[data-rows] 容器，里面每张照片一格，容器后面紧跟一行调用，
+ * 一出现就由内联脚本排好（用到它的页面要在 <head> 里放一次 RowsRuntime）。系列页在用；首页精选、全部照片（M4）也用它。
+ * 参数（基准行高、间距、手机上的排法）都在 tokens.css 的 --rows-*。
+ */
+import PhotoCell from './PhotoCell.astro';
+import type { PhotoCellView } from '../views/cells.js';
+
+interface Props {
+  cells: PhotoCellView[];
+}
+const { cells } = Astro.props;
+---
+<div class="rows" data-rows>{cells.map((cell) => <PhotoCell cell={cell} />)}</div><script is:inline>self.__agRows&&__agRows(document.currentScript.previousElementSibling)</script>
+
+<style>
+  .rows { --cap: var(--rows-cap); position: relative; display: flex; flex-wrap: wrap; gap: var(--rows-gap); }
+  /* 没有脚本时：最后一行后面一个「弹簧」，把多出来的宽度吃掉，最后一行不被拉大（4.3） */
+  .rows::after { content: ""; flex: 100000000 1 0px; height: 0; }
+  /* 脚本排好的：每一行都正好铺满，照片按自己的比例、不裁，不要弹簧 */
+  .rows:global(.jr) { --cap: 100000px; }
+  .rows:global(.jr)::after { display: none; }
+  /* 有脚本时，还没排好的先不显示，但占着位置；排好、出错都会加 data-laid（rows-runtime.js） */
+  :global(.rows-on) .rows:not([data-laid]) { visibility: hidden; }
+  /* 量基准行高用的隐形元素（脚本放进来） */
+  .rows :global(.probe) { position: absolute; visibility: hidden; width: 0; height: var(--rows-h); pointer-events: none; }
+  /* 手机上每一行本来就是一张或两张铺满全宽，最后一行也铺满才一致（4.2） */
+  @media (max-width: 720px) {
+    .rows::after { display: none; }
+  }
+</style>

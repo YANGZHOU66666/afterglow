@@ -12,11 +12,16 @@ import { BASE_PATH } from '../../site.config.mjs';
 const masters = import.meta.glob('../assets/photos/*.jpg', { eager: true, import: 'default' });
 const byFile = new Map(Object.entries(masters).map(([file, image]) => [file.slice(file.lastIndexOf('/') + 1), image]));
 
+/** @param {string} file */
+const master = (file) => {
+  const image = byFile.get(file);
+  if (!image) throw new Error(`找不到母版图 src/assets/photos/${file}。重新运行 npm run sync 即可`);
+  return image;
+};
+
 export const site = createSite(parseCatalog(catalogJson), {
   basePath: BASE_PATH,
-  resolveImage(file) {
-    const image = byFile.get(file);
-    if (!image) throw new Error(`找不到母版图 src/assets/photos/${file}。重新运行 npm run sync 即可`);
-    return image;
-  },
+  resolveImage: master,
+  // 母版图文件本身：用到它的网址，Astro 才把它放进 dist/_astro/
+  resolveImageUrl: (file) => master(file).src,
 });

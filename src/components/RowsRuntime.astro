@@ -1,0 +1,12 @@
+---
+/**
+ * 等高行的内联脚本（ARCHITECTURE.md 8.3）：core/justify.js + client/rows-runtime.js 剥掉 export，内联进 <head>，
+ * 最后调用 installRows(justifyRows, window)。只有用到等高行的模板放它，每页一次（verify-dist 检查）。
+ */
+import justifySource from '../core/justify.js?raw';
+import rowsSource from '../client/rows-runtime.js?raw';
+import { inlineScript } from '../core/inline-script.js';
+
+const code = inlineScript(`${justifySource}\n${rowsSource}`, 'installRows(justifyRows,window);');
+---
+<script is:inline set:html={code} />

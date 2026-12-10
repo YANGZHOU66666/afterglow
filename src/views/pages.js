@@ -9,7 +9,7 @@ import { EAGER_COUNT } from '../model/image-presets.js';
 import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.js';
 import { hasHan } from '../model/localized.js';
 import { UI } from '../i18n/ui.js';
-import { photoCell } from './cells.js';
+import { listPosition, photoCell } from './cells.js';
 import { seriesCard } from './cards.js';
 import { chrome } from './chrome.js';
 import { keyOf } from './keys.js';
@@ -131,7 +131,10 @@ export function seriesPages(site, locale) {
       }),
       heading,
       ...(s.intro ? { intro: pickParagraphs(s.intro, locale) } : {}),
-      cells: s.photos.map((id, i) => photoCell(site, locale, id, { loading: i < EAGER_COUNT ? 'eager' : 'lazy', priority: i === 0 })),
+      cells: s.photos.map((id, i) => ({
+        ...photoCell(site, locale, id, { loading: i < EAGER_COUNT ? 'eager' : 'lazy', priority: i === 0 }),
+        note: listPosition(i + 1, s.photos.length),
+      })),
     };
   });
 }

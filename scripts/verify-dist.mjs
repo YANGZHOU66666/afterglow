@@ -25,7 +25,7 @@ import { CATALOG_FILE, MASTER_DIR, parseCatalog } from '../src/model/catalog-sch
 import { DEFAULT_LOCALE, LOCALES } from '../src/i18n/locales.js';
 import { createSite, views } from '../src/views/index.js';
 import { findMetadata } from './lib/photos/pipeline.js';
-import { decodeEntities, scanHtml } from './lib/verify/html.js';
+import { decodeEntities, nextSibling, scanHtml } from './lib/verify/html.js';
 import { checkLanguagePairs } from './lib/verify/languages.js';
 import { describeFailure } from './lib/crash.js';
 import { cssVar } from '../src/styles/token-value.js';
@@ -44,7 +44,7 @@ const THEME_COLOR = cssVar(readFileSync(path.join(ROOT, 'src', 'styles', 'tokens
 const HAN = /\p{Script=Han}/u;
 
 const catalog = parseCatalog(JSON.parse(readFileSync(path.join(ROOT, CATALOG_FILE), 'utf8')));
-const site = createSite(catalog, { basePath: BASE_PATH, resolveImage: () => ({}) });
+const site = createSite(catalog, { basePath: BASE_PATH, resolveImage: () => ({}), resolveImageUrl: () => '' });
 /** 允许出现的跨站链接：配置里写的 /、/blog/ 这类（docs/INTEGRATION.md 第 4 节），不再写死 */
 const CROSS_SITE = new Set(
   [...catalog.links, ...catalog.about.contacts].map((l) => l.url).filter((u) => u.startsWith('/') && !u.startsWith(BASE)).map((u) => u.split(/[?#]/)[0]),
@@ -151,6 +151,7 @@ async function checkPages() {
       switches: doc.elements.filter((e) => 'data-lang-switch' in e.attrs).map((e) => ({ href: e.attrs.href, hreflang: e.attrs.hreflang })),
     });
     checkShell(doc, where, view.appName);
+    checkRows(doc, where);
 
     // 英文页上不能有不带 lang 的中文（退回显示的中文都带 lang="zh-CN"）
     if (wantLang.startsWith('en')) {
@@ -233,6 +234,31 @@ function checkShell(doc, where, appName) {
   }
   const appTitle = doc.elements.filter((e) => e.tag === 'meta' && e.attrs.name === 'apple-mobile-web-app-title').map((e) => e.attrs.content);
   if (appTitle.length !== 1 || appTitle[0] !== appName) problems.push(`${where}：<meta name="apple-mobile-web-app-title"> 应该正好一个、写站名「${appName}」，实际是 ${appTitle.join('、') || '没有'}`);
+}
+
+/** 等高行容器后面紧跟的那一行调用（JustifiedRows.astro） */
+const ROWS_CALL = 'self.__agRows&&__agRows(document.currentScript.previousElementSibling)';
+
+/**
+ * 等高行（8.3）：用到等高行的页面，<head> 里正好一段等高行脚本；没用到的页面没有。
+ * 每个 [data-rows] 容器后面紧跟那一行调用，里面每一格都带 data-cell、宽高比 --r。
+ * @param {ReturnType<typeof scanHtml>} doc @param {string} where
+ */
+function checkRows(doc, where) {
+  const containers = doc.elements.flatMap((e, i) => ('data-rows' in e.attrs ? [i] : []));
+  const runtimes = doc.elements.filter((e) => e.tag === 'script' && e.content?.includes('installRows('));
+  const head = doc.elements.findIndex((e) => e.tag === 'head');
+  if (containers.length && runtimes.length !== 1) problems.push(`${where}：有等高行，等高行脚本应该正好一段，实际 ${runtimes.length} 段`);
+  if (!containers.length && runtimes.length) problems.push(`${where}：没有等高行，却放了等高行脚本`);
+  if (runtimes.some((r) => r.parent !== head)) problems.push(`${where}：等高行脚本应该在 <head> 里`);
+  containers.forEach((index, n) => {
+    const next = nextSibling(doc.elements, index);
+    if (next?.tag !== 'script' || next.content?.trim() !== ROWS_CALL) problems.push(`${where}：第 ${n + 1} 个等高行容器后面没有紧跟那一行调用（${ROWS_CALL}）`);
+    const cells = doc.elements.filter((e) => e.parent === index);
+    if (!cells.length) problems.push(`${where}：第 ${n + 1} 个等高行是空的`);
+    const bad = cells.filter((e) => !('data-cell' in e.attrs) || !/--r:\s*[\d.]+/.test(e.attrs.style ?? ''));
+    if (bad.length) problems.push(`${where}：第 ${n + 1} 个等高行里有 ${bad.length} 格没有 data-cell 或宽高比 --r`);
+  });
 }
 
 /** 网站图标的文件（DESIGN 3.17）：每页都引用，dist 里要有、不能是空的 */
