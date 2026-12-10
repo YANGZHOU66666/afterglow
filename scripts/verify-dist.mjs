@@ -14,7 +14,7 @@
  *
  * 有问题时退出码为 1，可以放进自动部署流程，挡住有问题的版本。
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,7 @@ import { checkLanguagePairs } from './lib/verify/languages.js';
 import { describeFailure } from './lib/crash.js';
 import { cssVar } from '../src/styles/token-value.js';
 import { SITE_LIMIT_BYTES, checkSiteSize } from './lib/verify/site-size.js';
+import { SITE_ICONS } from '../src/core/routes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -149,7 +150,7 @@ async function checkPages() {
       alternates: doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'alternate' && e.attrs.hreflang).map((e) => [e.attrs.hreflang, e.attrs.href ?? '']),
       switches: doc.elements.filter((e) => 'data-lang-switch' in e.attrs).map((e) => ({ href: e.attrs.href, hreflang: e.attrs.hreflang })),
     });
-    checkShell(doc, where);
+    checkShell(doc, where, view.appName);
 
     // 英文页上不能有不带 lang 的中文（退回显示的中文都带 lang="zh-CN"）
     if (wantLang.startsWith('en')) {
@@ -200,10 +201,10 @@ async function checkPages() {
 
 /**
  * 每页都要有的外壳（6.5、7.4）：<body> 最后的 #ag-end（切换语言时等它读到再第一次显示）只有一个，
- * 并且是页面里最后一个元素（后面只能有脚本）；字体预加载。
- * @param {ReturnType<typeof scanHtml>} doc @param {string} where
+ * 并且是页面里最后一个元素（后面只能有脚本）；字体预加载；theme-color；网站图标三条 link 和主屏幕上的名字（DESIGN 3.17）。
+ * @param {ReturnType<typeof scanHtml>} doc @param {string} where @param {string} appName 站名
  */
-function checkShell(doc, where) {
+function checkShell(doc, where, appName) {
   const ends = doc.elements.filter((e) => e.attrs.id === 'ag-end');
   if (ends.length !== 1) problems.push(`${where}：#ag-end 应该正好一个，实际 ${ends.length} 个`);
   else {
@@ -222,6 +223,24 @@ function checkShell(doc, where) {
   // 地址栏、状态栏的颜色 = 页面底色 --bg（DESIGN 2.1）
   const theme = doc.elements.filter((e) => e.tag === 'meta' && e.attrs.name === 'theme-color').map((e) => e.attrs.content);
   if (theme.length !== 1 || theme[0] !== THEME_COLOR) problems.push(`${where}：<meta name="theme-color"> 应该正好一个、写 ${THEME_COLOR}（tokens.css 的 --bg），实际是 ${theme.join('、') || '没有'}`);
+  // 网站图标（DESIGN 3.17）：正好这三条、这个顺序，地址在 /photos/ 下面，文件在 dist 里；主屏幕上的名字是站名
+  const icons = doc.elements.filter((e) => e.tag === 'link' && /(^|\s)(icon|apple-touch-icon)(\s|$)/.test(e.attrs.rel ?? ''));
+  const show = (/** @type {Record<string, string | undefined>} */ a) => ['rel', 'href', 'sizes', 'type'].filter((k) => a[k] !== undefined).map((k) => `${k}="${a[k]}"`).join(' ');
+  const want = SITE_ICONS.map((i) => show({ rel: i.rel, href: BASE + i.file, sizes: i.sizes, type: i.type }));
+  const got = icons.map((e) => show(e.attrs));
+  if (got.join('\n') !== want.join('\n')) {
+    problems.push(`${where}：图标的 <link> 应该是这 ${want.length} 条、这个顺序：${want.map((w) => `<link ${w}>`).join(' ')}；实际是 ${got.map((g) => `<link ${g}>`).join(' ') || '没有'}`);
+  }
+  const appTitle = doc.elements.filter((e) => e.tag === 'meta' && e.attrs.name === 'apple-mobile-web-app-title').map((e) => e.attrs.content);
+  if (appTitle.length !== 1 || appTitle[0] !== appName) problems.push(`${where}：<meta name="apple-mobile-web-app-title"> 应该正好一个、写站名「${appName}」，实际是 ${appTitle.join('、') || '没有'}`);
+}
+
+/** 网站图标的文件（DESIGN 3.17）：每页都引用，dist 里要有、不能是空的 */
+function checkIconFiles() {
+  for (const i of SITE_ICONS) {
+    const f = path.join(DIST, i.file);
+    if (!existsSync(f) || statSync(f).size === 0) problems.push(`dist/${i.file}：网站图标不在（每页都引用它，public/ 里应该有）`);
+  }
 }
 
 /**
@@ -256,7 +275,7 @@ async function checkNotFound() {
     if (ids.length !== 1) problems.push(`${where}：#menu${v.idSuffix} 应该正好一个，实际 ${ids.length} 个`);
   }
   if (doc.elements.some((e) => 'data-lang-switch' in e.attrs)) problems.push(`${where}：404 的语言按钮不跳转，不能带 data-lang-switch`);
-  checkShell(doc, where);
+  checkShell(doc, where, view.variants[0].appName);
   const sitemaps = (await walk(DIST)).filter((f) => /sitemap.*\.xml$/.test(f));
   for (const f of sitemaps) if ((await readFile(f, 'utf8')).includes('404')) problems.push(`${path.relative(ROOT, f)}：站点地图里不能有 404 页`);
   console.log(`   404：${view.variants.map((v) => v.htmlLang).join('、')} 各一块`);
@@ -404,6 +423,7 @@ async function main() {
   }
   await checkPages();
   await checkNotFound();
+  checkIconFiles();
   await checkUrls();
   await checkImages();
   if (warnings.length) console.log(`\n${warnings.map((w) => `! ${w}`).join('\n')}`);

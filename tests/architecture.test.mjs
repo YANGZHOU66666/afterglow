@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ASSET_DIRS } from '../src/core/routes.js';
+import { ASSET_DIRS, SITE_ICONS } from '../src/core/routes.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const rel = (/** @type {string} */ p) => path.relative(ROOT, p).split(path.sep).join('/');
@@ -138,9 +138,11 @@ describe('同一件事只写一次（0.2 节）', () => {
     assert.deepEqual(bad, []);
   });
 
-  it('颜色值只出现在 tokens.css', () => {
+  it('颜色值只出现在 tokens.css（public/ 里设计给的图标除外，颜色由 styles/icons.test 对照 token）', () => {
     const bad = [];
-    for (const f of CODE.filter((f) => f.startsWith('src/') && !f.endsWith('tokens.css') && !f.startsWith('src/content/'))) {
+    const icons = SITE_ICONS.map((i) => `public/${i.file}`);
+    const publicText = walk('public').filter((f) => /\.(svg|css|m?js|html|json|webmanifest)$/.test(f) && !icons.includes(f));
+    for (const f of [...CODE.filter((f) => f.startsWith('src/') && !f.endsWith('tokens.css') && !f.startsWith('src/content/')), ...publicText]) {
       const text = stripComments(readFileSync(path.join(ROOT, f), 'utf8'));
       const m = text.match(/(?<![\w&])#[0-9a-fA-F]{3,8}(?![\w-])|\b(?:rgba?|hsla?)\(/);
       if (m) bad.push(`${f}：${m[0]}`);
@@ -210,6 +212,12 @@ describe('静态文件夹（3.2 节）', () => {
     const dir = path.join(ROOT, 'public');
     const dirs = existsSync(dir) ? readdirSync(dir).filter((n) => statSync(path.join(dir, n)).isDirectory()) : [];
     assert.deepEqual(dirs.filter((d) => !ASSET_DIRS.includes(d)), []);
+  });
+
+  it('public/ 顶层的文件只有网站图标（SITE_ICONS，设计给的成品，原样复制，DESIGN 3.17），一个不少', () => {
+    const dir = path.join(ROOT, 'public');
+    const files = readdirSync(dir).filter((n) => statSync(path.join(dir, n)).isFile() && n !== '.DS_Store');
+    assert.deepEqual(files.sort(), SITE_ICONS.map((i) => i.file).sort());
   });
 
   it('Astro 的 build.assets 没有改（默认 _astro，在 ASSET_DIRS 里）', () => {

@@ -12,6 +12,18 @@ export const TOP_SEGMENTS = Object.freeze(['p', 'page', 'all', 'series', 'about'
 export const ASSET_DIRS = Object.freeze(['_astro', 'fonts']);
 
 /**
+ * 网站图标（DESIGN 3.17，F15）：public/ 顶层只放这几个文件，是设计给的成品（design/m1/favicon/），原样复制、不在构建时生成。
+ * 每页（包括 404）的 <head> 按这个顺序写：ICO 在前、标 sizes="32x32"，Chrome 才会用 SVG。
+ * 网址是 /photos/ 下面的（根目录的 /favicon.ico 是根站的，INTEGRATION 第 3 节）。架构测试检查 public/ 顶层没有别的文件。
+ * @type {readonly { rel: string, file: string, sizes?: string, type?: string }[]}
+ */
+export const SITE_ICONS = Object.freeze([
+  Object.freeze({ rel: 'icon', file: 'favicon.ico', sizes: '32x32' }),
+  Object.freeze({ rel: 'icon', file: 'favicon.svg', type: 'image/svg+xml' }),
+  Object.freeze({ rel: 'apple-touch-icon', file: 'apple-touch-icon.png' }),
+]);
+
+/**
  * @typedef {object} Routes
  * @property {string} locale
  * @property {() => string} home

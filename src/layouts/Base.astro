@@ -20,7 +20,7 @@ const { meta, chrome } = Astro.props;
 const absolute = (href: string) => new URL(href, Astro.site).href;
 const xDefault = meta.alternates[0];
 ---
-<Document lang={meta.htmlLang} title={meta.title} pageName={meta.pageName}>
+<Document lang={meta.htmlLang} title={meta.title} appName={meta.appName} pageName={meta.pageName}>
   <Fragment slot="head">
     <meta name="description" content={meta.description} />
     <link rel="canonical" href={absolute(meta.canonical)} />

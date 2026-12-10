@@ -14,7 +14,7 @@ interface Props {
 const { view } = Astro.props;
 const [first] = view.variants;
 ---
-<Document lang={first.htmlLang} title={first.documentTitle}>
+<Document lang={first.htmlLang} title={first.documentTitle} appName={first.appName}>
   <Fragment slot="head">
     <meta name="robots" content="noindex" />
     <NotFoundRuntime view={view} part="head" />

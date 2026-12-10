@@ -24,6 +24,7 @@ import { plain } from './text.js';
  * @property {string} ogLocale 分享卡片的 og:locale，例如 "zh_CN"
  * @property {string[]} ogLocaleAlternates 其他语言的 og:locale
  * @property {string} title <title> 和分享卡片标题
+ * @property {string} appName 加到 iPhone 主屏幕时的默认名字：站名（DESIGN 3.17）
  * @property {string} description
  * @property {unknown} [ogImage]
  * @property {string} canonical 网址（不带域名；布局补上域名）
@@ -75,6 +76,7 @@ export function pageMeta(site, locale, { href, pageName, description, isHome = f
     ogLocale: LOCALES[locale].ogLocale,
     ogLocaleAlternates: site.locales.filter((l) => l !== locale).map((l) => LOCALES[l].ogLocale),
     title: isHome && !titleName ? name : ui.documentTitle(titleName ?? pageName, name),
+    appName: name,
     description,
     ...(ogImage === undefined ? {} : { ogImage }),
     canonical: href(routes),

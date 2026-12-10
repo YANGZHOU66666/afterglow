@@ -96,7 +96,7 @@
 | 规则 | 只写在这里 | 谁会用 |
 |---|---|---|
 | `/photos` 前缀、域名 | `site.config.mjs` | `astro.config.mjs`、`core/routes`、`verify-dist` |
-| 每种页面的网址长什么样（含语言前缀）；用到哪些顶层网址段（`TOP_SEGMENTS`）、静态文件夹（`ASSET_DIRS`） | `src/core/routes.js` | 视图、网址表、`verify-dist`、保留名单 |
+| 每种页面的网址长什么样（含语言前缀）；用到哪些顶层网址段（`TOP_SEGMENTS`）、静态文件夹（`ASSET_DIRS`）、网站图标的文件（`SITE_ICONS`） | `src/core/routes.js` | 视图、网址表、`verify-dist`、保留名单、`SiteIcons.astro`、架构测试 |
 | 系列 id 不能用的名字 | 不手写：`src/model/reserved.js` 把 `TOP_SEGMENTS`、`ASSET_DIRS`、所有语言代码合起来 | 配置校验 |
 | 翻页链接的锚点名（`featured`、`by-date`） | `src/views/pager.js` | 首页、全部照片的视图；组件拿它当那一块的 `id` |
 | 切换语言时认「同一块」的 key（`p:<照片 id>`、`s:<系列 id>`、块名） | `src/views/keys.js`（`keyOf`） | 视图、组件写 `data-key`；`CarryRuntime` 只按 key 找，不认识它的写法（6.5） |
@@ -222,7 +222,7 @@ flowchart LR
 | `dates.js` | 拍摄时间的校验、规范化、拆出年月日 | `parsePhotoDate` | 无 | 配置字段名、显示成什么样 | 单元测试：闰年、月底、不存在的日期（沿用 M0 问题 18 的用例） |
 | `paginate.js` | 分页规则 | `pageSizes`、`mergeShortTail`、`paginateByYear` | 无 | 照片、页面 | 单元测试 + 性质测试：总数不变、顺序不变、除最后一页外每页正好 N 张、最后一页 ≥ N/3、一年不被切出一小截 |
 | `justify.js` | 等高行的换行（动态规划，算法参考原型 v6） | `justifyRows` | 无。**不能有 import，顶层只有 `export function`**：构建时剥掉 `export` 内联进页面（8.3） | DOM、屏幕 | 单元测试：每行高度在 0.7–1.45 倍之间、顺序不变、全景照片、只有 1 张 |
-| `routes.js` | 所有网址，含语言前缀；网站占用的顶层网址段和静态文件夹 | `createRoutes(basePath, locale, pathPrefix)`、`toPathParam`、`localeOfPath`、`TOP_SEGMENTS`、`ASSET_DIRS` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应、第一段都在 `TOP_SEGMENTS` 里 |
+| `routes.js` | 所有网址，含语言前缀；网站占用的顶层网址段和静态文件夹；网站图标的文件和 `<link>` 写法 | `createRoutes(basePath, locale, pathPrefix)`、`toPathParam`、`localeOfPath`、`TOP_SEGMENTS`、`ASSET_DIRS`、`SITE_ICONS` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应、第一段都在 `TOP_SEGMENTS` 里 |
 
 ### 2.2 L1 数据契约和语言 `src/model/`、`src/i18n/`
 
@@ -344,6 +344,7 @@ flowchart LR
   - 构建输出和 `public/` 的顶层文件夹 `ASSET_DIRS`，现在是 `_astro`、`fonts`；
   - 所有语言代码，现在是 `zh`、`en`。
 - 以后加一种页面、加一个静态文件夹、加一种语言，名单自动跟上。漏了的话架构测试会报：`routes` 生成的网址第一段不在 `TOP_SEGMENTS` 里，或者 `public/` 下多了一个不在 `ASSET_DIRS` 里的文件夹。
+- `public/` 顶层还有网站图标的三个文件（`SITE_ICONS`，DESIGN 3.17）。文件名带点，系列 id 只能用小写字母、数字、连字符，不会重名，所以不进保留名单。架构测试检查 `public/` 顶层只有这三个文件。
 
 ### 3.3 文件改名、换图
 
@@ -653,7 +654,8 @@ originals/
   - 只在 `/photos/` 下面，`/photos/` 仍然是摄影站的入口；
   - 跨站链接只用 `/`、`/blog/`，由 `routes.external` 原样输出、不加任何前缀；
   - 站点地图在 `/photos/sitemap-index.xml`，和第 3 节根站 `robots.txt` 要列的地址一致；
-  - `verify-dist` 允许的跨站链接从发布数据的 `links` 和 `about.contacts` 读，不再写死。
+  - `verify-dist` 允许的跨站链接从发布数据的 `links` 和 `about.contacts` 读，不再写死；
+  - 网站图标用 `/photos/` 下面自己的三份（INTEGRATION v1.2 第 3 节，DESIGN 3.17）：每页（包括 404）的 `<head>` 都写明，不靠根目录的 `/favicon.ico`（那是根站的）。`npm run check:browser` 里浏览器要了 `/photos/` 以外的地址就算错。
 
 ### 6.2 单张大图的网址
 
@@ -943,6 +945,8 @@ const { view, chrome } = Astro.props;
 - 英文页和中文页的不同（行高、换行、长单词），照 DESIGN 2.9 用 `html[lang="en"]` 写在同一份样式里，数值也来自 `tokens.css`。不用 `:lang(en)`：那样会连中文页上带 `lang="en"` 的字（语言按钮的「EN」、文字槽里的「Contents」）也一起改掉。
 - 组件的样式写在组件里（Astro 会自动限定作用范围），只用 `var(--…)`。
 - 不在 CSS 里、但要用颜色的地方，也从 `tokens.css` 读，不另写颜色值：`<meta name="theme-color">` 要的是 `--bg`（DESIGN 2.1），`Document.astro` 构建时读 `tokens.css` 取出来（`styles/token-value.js`）；`verify-dist` 核对每页都有一个、值等于 `--bg`。
+- 唯一的例外是网站图标（DESIGN 3.17，F15）：`favicon.svg`、`favicon.ico`、`apple-touch-icon.png` 是设计给的成品（`design/m1/favicon/`，由那里的 `_build/make.py` 生成），原样放在 `public/`，颜色写死在文件里。架构测试的「颜色只在 tokens.css」把这三个文件列为例外；`tests/styles/icons.test.mjs` 对照 token：SVG 的 `fill`、ICO 里两张 PNG 的圆点都等于 `--acc`，主屏幕图标的圆点等于 `--acc`、底色等于 `--bg`。改了这两个 token，测试会失败，提醒重新生成图标。
+- 每页 `<head>` 里的图标由 `components/SiteIcons.astro` 写：三条 `<link>` 的顺序和属性照 `SITE_ICONS`（ICO 在前、标 `sizes="32x32"`，Chrome 才会用 SVG），地址用 `base` 拼；再加 `<meta name="apple-mobile-web-app-title">`，内容是配置里的站名（视图的 `appName`），从哪一页加到 iPhone 主屏幕，默认名字都是站名。不做 web app manifest。
 - 脚本要知道断点时（例如宽度 ≤720px 时等高行不接手），不在 JS 里写 `720`，而是读 CSS 变量。例如 `tokens.css` 在 `@media (max-width: 720px)` 里设 `--rows-js: 0`，脚本读这个值。断点只写在 CSS 里。
 - 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `html[lang="en"]` 切换（理由同上）。
 
@@ -1296,13 +1300,14 @@ const { view, chrome } = Astro.props;
 | 组装 | `planCatalog` | 纯函数用例：多系列、主系列、轮播补齐、没用上的照片、改名、空精选、缺英文的清单 | 工程 |
 | 同步 | 端到端 | 临时目录（M0 的做法）：增删改名换图、中途失败后仓库仍完整、第二次同步 0 张重新处理 | 工程 |
 | 视图 | 每种页面的数据 | `createSite(示例数据, 占位图片)` 做夹具，两种语言各测：目录列前 X 个、分页、翻页链接带锚点、每页都有首图、年份分段、返回的去处、语言按钮的去处、前几张不懒加载、只在精选里的照片（没有「来自」、上一张下一张在精选里、图片描述「精选 第 N 张」） | 工程 |
-| 架构 | 依赖方向、单一来源 | `architecture.test.mjs`（第 0.3 节）：依赖方向；`data-` 属性名两边一致；保留名单齐全；要内联的文件能剥掉 `export` | 工程 |
+| 架构 | 依赖方向、单一来源 | `architecture.test.mjs`（第 0.3 节）：依赖方向；`data-` 属性名两边一致；保留名单齐全；`public/` 顶层只有图标；要内联的文件能剥掉 `export` | 工程 |
 | 构建结果 | `verify-dist` 扩展 | 见下 | 工程写，CI 每次跑 |
 | 浏览器 | 交互、还原度、手机、Safari、性能、无障碍 | 质检在临时目录里用 Lighthouse、axe-core 等免费工具（组长 2026-12-09 定的质检做法） | 质检 |
+| 浏览器控制台 | 切换语言、普通链接、404 换块时控制台没有错误；不向 `/photos/` 以外要东西 | `npm run check:browser`（构建以后）：本机 Chrome 无界面，正常显示、不画帧各跑一遍（6.5） | 工程 |
 
 **`verify-dist` 加的检查**：
 - **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
-- **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`、一个等于 `--bg` 的 `theme-color`（404 也有）。
+- **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`、一个等于 `--bg` 的 `theme-color`、写在 HTML 里的 `<link rel="expect">`，网站图标的三条 `<link>`（顺序、属性照 `SITE_ICONS`）和一个写站名的 `apple-mobile-web-app-title`（404 也有）；图标文件在 `dist/` 里。
 - **语言**：
   - 只看 `dist/` 里的网页本身，不拿视图和自己比：每页的 `hreflang` 两边互相指向、目标存在；`/en/` 下的页和去掉 `/en` 的中文页一一对应；
   - 语言按钮去的是对应的那一页（404 除外，第 6.4 节）；

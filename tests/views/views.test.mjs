@@ -79,6 +79,14 @@ describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
     assert.equal(en.langSwitch?.srText, ', switch to Chinese');
   });
 
+  it('主屏幕上的名字（DESIGN 3.17）：每一页、404 的每一块都是这种语言的站名，不是这一页的标题', () => {
+    for (const p of views.allPages(site)) assert.equal(p.view.appName, 'Afterglow', p.view.canonical);
+    assert.deepEqual(views.notFound(site).variants.map((v) => v.appName), ['Afterglow', 'Afterglow']);
+    const named = exampleSite((cfg) => (cfg.site.title = { zh: '余晖', en: 'Afterglow' }));
+    assert.equal(views.seriesPages(named, 'zh')[0].appName, '余晖');
+    assert.equal(views.seriesPages(named, 'en')[0].appName, 'Afterglow');
+  });
+
   it('每一页（每种页面、每种语言）：hreflang 和语言按钮都按网址规则去另一种语言的同一页，对方也指回来', () => {
     const pages = views.allPages(site);
     const byHref = new Map(pages.map((p) => [p.view.canonical, p.view]));

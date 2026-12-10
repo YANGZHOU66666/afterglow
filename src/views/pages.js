@@ -53,6 +53,7 @@ import { pickParagraphs, pickText } from './text.js';
  * @property {Locale} locale
  * @property {string} htmlLang
  * @property {string} documentTitle
+ * @property {string} appName 加到 iPhone 主屏幕时的默认名字：站名（DESIGN 3.17）
  * @property {string} heading
  * @property {string} message
  * @property {{ href: string, label: string }} home
@@ -273,6 +274,7 @@ export function notFound(site, options = {}) {
         locale,
         htmlLang: LOCALES[locale].tag,
         documentTitle: ui.documentTitle(ui.notFoundTitle, siteName(site, locale)),
+        appName: siteName(site, locale),
         heading: ui.notFoundTitle,
         message: ui.notFoundMessage,
         home: { href: site.routes(locale).home(), label: ui.goHome },

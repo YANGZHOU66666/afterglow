@@ -9,7 +9,8 @@
  * - 404：打开不存在的网址，语言按钮原地换块，来回两次；
  * - 「浏览器放弃的过渡」那种拒绝不进控制台，别的拒绝照常报（守卫只认过渡的）。
  * 跑两遍：正常显示；不给画帧（像应用内浏览器面板藏起来时，pagereveal 不触发）。
- * 收集每一页的未处理异常、console.error、浏览器报的错误；只放过 /favicon.ico 和故意打开的 404 网址的「404」。
+ * 收集每一页的未处理异常、console.error、浏览器报的错误；只放过故意打开的 404 网址的「404」。
+ * 浏览器要了 /photos/ 以外的地址（例如根目录的 /favicon.ico，那是根站的）也算错（DESIGN 3.17）。
  * 找不到 Chrome 时跳过（退出码 0），可以用环境变量 AFTERGLOW_CHROME 指定。
  */
 import { spawn } from 'node:child_process';
@@ -43,10 +44,16 @@ function findChrome() {
   return candidates.find((c) => c && existsSync(c));
 }
 
-/** 只读的本地服务器：网址前缀和线上一样，找不到的返回 404.html @returns {Promise<{ url: string, close: () => void }>} */
+/**
+ * 只读的本地服务器：网址前缀和线上一样，找不到的返回 404.html。记下浏览器要过的 /photos/ 以外的地址
+ * @returns {Promise<{ url: string, outside: Set<string>, close: () => void }>}
+ */
 function serveDist() {
+  /** @type {Set<string>} */
+  const outside = new Set();
   const server = createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    if (!pathname.startsWith(`${BASE_PATH}/`)) outside.add(pathname);
     let file = pathname.startsWith(`${BASE_PATH}/`) ? path.join(DIST, pathname.slice(BASE_PATH.length)) : '';
     if (file && !file.startsWith(DIST)) file = '';
     if (file && existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
@@ -56,12 +63,12 @@ function serveDist() {
       return;
     }
     res.writeHead(404, { 'content-type': TYPES['.html'] });
-    res.end(pathname === '/favicon.ico' ? '' : readFileSync(path.join(DIST, '404.html')));
+    res.end(readFileSync(path.join(DIST, '404.html')));
   });
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const address = /** @type {import('node:net').AddressInfo} */ (server.address());
-      resolve({ url: `http://127.0.0.1:${address.port}`, close: () => server.close() });
+      resolve({ url: `http://127.0.0.1:${address.port}`, outside, close: () => server.close() });
     });
   });
 }
@@ -135,7 +142,7 @@ async function run(chrome, base, { noFrames }) {
   /** @type {string[]} */
   const errors = [];
   let step = '';
-  const allowed = (/** @type {string} */ url) => url.endsWith('/favicon.ico') || url.endsWith(MISSING);
+  const allowed = (/** @type {string} */ url) => url.endsWith(MISSING);
   b.on((d) => {
     if (d.method === 'Runtime.exceptionThrown') {
       const x = d.params.exceptionDetails;
@@ -261,8 +268,9 @@ async function main() {
   } finally {
     server.close();
   }
+  for (const p of server.outside) problems.push(`浏览器要了 ${BASE_PATH}/ 以外的地址 ${p}（图标、样式、脚本都要在 ${BASE_PATH}/ 下面）`);
   if (problems.length) {
-    console.error(`\n✗ 控制台有 ${problems.length} 个错误：\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    console.error(`\n✗ 有 ${problems.length} 个错误：\n${problems.map((p) => `  - ${p}`).join('\n')}`);
     return 1;
   }
   console.log('\n✓ 全部通过');
