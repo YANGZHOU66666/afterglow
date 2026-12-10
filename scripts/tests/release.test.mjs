@@ -30,16 +30,18 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
 
   /** @param {string} cwd @param {string[]} args */
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
-  /** @param {string[]} args */
-  const npmRun = (args) => {
+  /** @param {string[]} args @param {{ env?: Record<string, string>, input?: string }} [o] */
+  const npmRun = (args, { env = {}, input } = {}) => {
     const out = spawnSync('npm', ['run', ...args], {
       cwd: repo,
       encoding: 'utf8',
+      input,
       env: {
         ...process.env,
         AFTERGLOW_ORIGINALS: originals,
         npm_config_cache: path.join(tmp, 'npm-cache'),
         npm_config_update_notifier: 'false',
+        ...env,
       },
     });
     // stdout 单独留一份：git push 的进度写在 stderr 里，拼在一起时会跑到最后
@@ -92,6 +94,30 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '1', '被拦下时没有提交');
   });
 
+  it('另一个窗口正在更新（锁还在、进程还在）：说「已经在更新了」，什么都不动（独立审查第 4 条）', async () => {
+    const lock = path.join(repo, '.cache', 'update.lock');
+    await mkdir(path.dirname(lock), { recursive: true });
+    await writeFile(lock, JSON.stringify({ pid: process.pid, command: 'release', at: Date.now() }));
+    for (const args of [['release', '--', '--no-push', '--allow-delete'], ['sync', '--', '--allow-delete', '--no-build']]) {
+      const r = npmRun(args);
+      assert.equal(r.status, 1, r.output);
+      assert.match(r.output, /✗ 已经在更新了，请等上一个窗口跑完（npm run release 从 \d\d:\d\d 开始运行，进程号 \d+）/);
+    }
+    assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '1', '没有提交');
+    assert.equal(git(repo, 'status', '--porcelain', '--', 'src'), '', '仓库里的内容没动');
+    await rm(lock);
+  });
+
+  it('双击「更新网站」时删除保险在窗口里问：列出要删哪几张；不回答 y 就什么都不改（独立审查第 8 条）', () => {
+    const r = npmRun(['release', '--', '--no-push'], { env: { AFTERGLOW_ASK_DELETE: '1' }, input: 'n\n' });
+    assert.equal(r.status, 1, r.output);
+    assert.match(r.output, /这次会从网站上删掉 \d+ 张照片（原来共 \d+ 张）：\n {2}- /);
+    assert.match(r.output, /确定要从网站上删掉这些照片吗？输入 y 回车就删；直接回车就不删，这次什么都不改：/);
+    assert.match(r.output, /✗ 没有删除。这次什么都没改/);
+    assert.ok(!r.output.includes('--allow-delete'), '不叫双击的人加参数');
+    assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '1', '没有提交');
+  });
+
   it('npm run release --no-push --allow-delete：照常提交，但绝不推送', () => {
     const remoteBefore = git(remote, 'rev-parse', 'main');
     const r = npmRun(['release', '--no-push', '--allow-delete']);
@@ -101,6 +127,7 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     assert.match(r.output, /按 --no-push 的要求，没有推送/);
     assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '2', '本机多了一个提交');
     assert.equal(git(remote, 'rev-parse', 'main'), remoteBefore, '远程仓库没有收到任何东西');
+    assert.equal(existsSync(path.join(repo, '.cache', 'update.lock')), false, '跑完不留锁');
   });
 
   it('配置里的文字进了两种语言的网页；缺英文的退回中文并带 lang；没写进配置的照片不发布', async () => {
@@ -195,6 +222,19 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     const r = runInShell(command);
     assert.equal(r.status, 0, r.output);
     assert.ok(r.output.includes(`原图目录：${empty}`), '用的是同一个目录');
+  });
+
+  it('双击「更新网站」时删除保险在窗口里问，回答 y：照常删掉、发布（独立审查第 8 条）', async () => {
+    const back = npmRun(['sync', '--', '--allow-delete', '--no-build']);
+    assert.equal(back.status, 0, back.output);
+    const empty = path.join(tmp, "另一个 '原图' 目录!");
+    const r = npmRun(['sync', '--', '--originals', empty, '--no-build'], { env: { AFTERGLOW_ASK_DELETE: '1' }, input: 'y\n' });
+    assert.equal(r.status, 0, r.output);
+    assert.match(r.output, /这次会从网站上删掉 6 张照片（原来共 6 张）：\n {2}- 01\n {2}- 02\n {2}- 03\n {2}- 04\n {2}- 05\n {2}- 06\n/);
+    assert.match(r.output, /好的，继续。/);
+    assert.ok(!r.output.includes('--allow-delete'), r.output);
+    const catalog = JSON.parse(await readFile(path.join(repo, 'src', 'content', 'catalog.json'), 'utf8'));
+    assert.deepEqual(catalog.photos.map((/** @type {{ id: string }} */ p) => p.id), ['x']);
   });
   /**
    * 中间数据损坏（补零）的 JPEG：照常处理，但会提醒「可能有损坏」（问题 17）

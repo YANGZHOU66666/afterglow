@@ -26,7 +26,7 @@ describe('更新网站.command', { skip }, () => {
   // 假的 npm：记下在哪个文件夹、用什么参数运行，按 FAKE_STATUS 退出
   const bin = path.join(tmp, 'bin');
   mkdirSync(bin);
-  writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\necho "假 npm：$* @ $(pwd)"\nexit "${FAKE_STATUS:-0}"\n');
+  writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\necho "假 npm：$* @ $(pwd)"\necho "询问删除：${AFTERGLOW_ASK_DELETE:-没有}"\nexit "${FAKE_STATUS:-0}"\n');
   chmodSync(path.join(bin, 'npm'), 0o755);
 
   /** @param {string} file @param {Record<string, string>} [env] */
@@ -49,6 +49,7 @@ describe('更新网站.command', { skip }, () => {
     const r = run(path.join(repo, NAME));
     assert.equal(r.status, 0, r.output);
     assert.ok(r.output.includes(`假 npm：run release @ ${repo}`), r.output);
+    assert.match(r.output, /询问删除：1/, '删除保险拦下时在窗口里问（双击的人没法加 --allow-delete）');
     assert.match(r.output, /── 更新网站 ──/);
     assert.match(r.output, /✓ 做完了。/);
     assert.match(r.output, /按任意键关闭这个窗口……/);

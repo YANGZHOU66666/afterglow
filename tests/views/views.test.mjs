@@ -79,6 +79,29 @@ describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
     assert.equal(en.langSwitch?.srText, ', switch to Chinese');
   });
 
+  it('每一页（每种页面、每种语言）：hreflang 和语言按钮都按网址规则去另一种语言的同一页，对方也指回来', () => {
+    const pages = views.allPages(site);
+    const byHref = new Map(pages.map((p) => [p.view.canonical, p.view]));
+    const kinds = new Set();
+    const zhOf = (/** @type {string} */ href) => href.replace(/^\/photos\/en\//, '/photos/');
+    const enOf = (/** @type {string} */ href) => href.replace(/^\/photos\//, '/photos/en/');
+    for (const { view } of pages) {
+      kinds.add(view.kind);
+      const zh = zhOf(view.canonical);
+      assert.deepEqual(
+        view.alternates.map((a) => [a.hreflang, a.href]),
+        [['zh-CN', zh], ['en', enOf(zh)]],
+        view.canonical,
+      );
+      const other = view.locale === 'zh' ? enOf(zh) : zh;
+      assert.deepEqual([view.langSwitch?.href, view.langSwitch?.hreflang], [other, view.locale === 'zh' ? 'en' : 'zh-CN'], view.canonical);
+      const there = byHref.get(other);
+      assert.ok(there, `${other} 是一页`);
+      assert.equal(there?.alternates.find((a) => a.locale === view.locale)?.href, view.canonical, `${other} 指回 ${view.canonical}`);
+    }
+    assert.deepEqual([...kinds].sort(), ['about', 'all-photos', 'all-series', 'home', 'series'], '每种页面都查到了');
+  });
+
   it('只开中文：没有语言按钮，只有一种语言的 hreflang', () => {
     const zhOnly = exampleSite((cfg) => (cfg.site.languages = ['zh']));
     const v = views.about(zhOnly, 'zh');

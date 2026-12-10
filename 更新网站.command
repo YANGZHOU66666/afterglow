@@ -43,6 +43,8 @@ echo "── 更新网站 ──"
 echo "网站代码：$repo"
 echo
 
+# 双击运行的人没法加 --allow-delete：删除保险拦下时，在窗口里列出要删哪几张，问「确定吗？」，输入 y 才继续
+export AFTERGLOW_ASK_DELETE=1
 npm run release
 status=$?
 

@@ -26,13 +26,16 @@ import { DEFAULT_LOCALE, LOCALES } from '../src/i18n/locales.js';
 import { createSite, views } from '../src/views/index.js';
 import { findMetadata } from './lib/photos/pipeline.js';
 import { decodeEntities, scanHtml } from './lib/verify/html.js';
+import { checkLanguagePairs } from './lib/verify/languages.js';
+import { describeFailure } from './lib/crash.js';
+import { SITE_LIMIT_BYTES, checkSiteSize } from './lib/verify/site-size.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const BASE = `${BASE_PATH}/`; // "/photos/"
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
 /** 预算（8.6 节）：每页合计，压缩前 */
-const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: 950 * 1024 * 1024 };
+const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
 /** 切换语言时不要求两边一样的 key：关于页的段落（两种语言段数可以不同，6.5） */
 const KEY_EXEMPT = /^about:/;
 const HAN = /\p{Script=Han}/u;
@@ -46,6 +49,8 @@ const CROSS_SITE = new Set(
 
 /** @type {string[]} */
 const problems = [];
+/** 不算失败、但要提醒的 @type {string[]} */
+const warnings = [];
 
 /** @param {string} dir @returns {Promise<string[]>} */
 async function walk(dir) {
@@ -84,8 +89,6 @@ function distFileFor(pathname) {
   return path.join(DIST, rel.endsWith('/') || rel === '' ? `${rel}index.html` : rel);
 }
 
-/** 网址 → 绝对网址 @param {string} href */
-const absolute = (href) => new URL(href, SITE_URL).href;
 /** 页面的 [...path] 参数 → dist 里的文件（相对 dist） @param {string | undefined} p */
 const pageFile = (p) => (p ? `${p}/index.html` : 'index.html');
 
@@ -112,6 +115,8 @@ async function checkPages() {
   for (const f of built) if (!expected.has(f) && f !== '404.html') problems.push(`dist/${f}：网址表里没有这一页（多出来的页面）`);
   /** @type {Map<string, string[]>} 页面网址 → data-key 顺序 */
   const keysByHref = new Map();
+  /** @type {import('./lib/verify/languages.js').BuiltPage[]} */
+  const builtPages = [];
   let worst = { script: 0, style: 0, html: 0 };
   for (const [file, { view }] of expected) {
     const where = `dist/${file}`;
@@ -125,7 +130,6 @@ async function checkPages() {
     const first = (/** @type {string} */ tag) => doc.elements.find((e) => e.tag === tag);
     const htmlLang = first('html')?.attrs.lang;
     const wantLang = LOCALES[view.locale].tag;
-    if (htmlLang !== wantLang) problems.push(`${where}：<html lang="${htmlLang}">，这个网址应该是 ${wantLang}`);
     const title = doc.texts.find((t) => t.parent === 'title')?.text.trim();
     if (!title) problems.push(`${where}：没有 <title>`);
     else if (title !== view.title) problems.push(`${where}：<title> 是「${title}」，应该是「${view.title}」`);
@@ -135,28 +139,14 @@ async function checkPages() {
     if (!pageName?.trim()) problems.push(`${where}：<html> 上没有 data-page-name`);
     else if (pageName !== view.pageName) problems.push(`${where}：data-page-name 是「${pageName}」，应该是「${view.pageName}」`);
 
-    // hreflang：每种语言的同一页（含自己）+ x-default，目标都存在
-    const links = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'alternate' && e.attrs.hreflang);
-    const got = new Map(links.map((e) => [e.attrs.hreflang, e.attrs.href]));
-    const want = new Map(view.alternates.map((a) => [a.hreflang, absolute(a.href)]));
-    const def = view.alternates.find((a) => a.locale === DEFAULT_LOCALE);
-    if (def) want.set('x-default', absolute(def.href));
-    for (const [lang, href] of want) {
-      if (got.get(lang) !== href) problems.push(`${where}：hreflang="${lang}" 应该指向 ${href}，实际是 ${got.get(lang) ?? '（没有）'}`);
-      else if (!existsSync(distFileFor(new URL(href).pathname))) problems.push(`${where}：hreflang="${lang}" 指向的 ${href} 不存在`);
-    }
-    for (const lang of got.keys()) if (!want.has(lang)) problems.push(`${where}：多出来的 hreflang="${lang}"`);
-
-    // 语言按钮去另一种语言的同一页，hreflang 写目标语言
-    const switches = doc.elements.filter((e) => 'data-lang-switch' in e.attrs);
-    const other = view.alternates.find((a) => a.locale !== view.locale);
-    if (other) {
-      if (switches.length === 0) problems.push(`${where}：没有语言按钮（data-lang-switch）`);
-      for (const e of switches) {
-        if (e.attrs.href !== other.href) problems.push(`${where}：语言按钮去的是 ${e.attrs.href}，应该是 ${other.href}`);
-        if (e.attrs.hreflang !== other.hreflang) problems.push(`${where}：语言按钮的 hreflang 是 ${e.attrs.hreflang ?? '（没有）'}，应该是 ${other.hreflang}`);
-      }
-    } else if (switches.length) problems.push(`${where}：网站只开了一种语言，不应该有语言按钮`);
+    // hreflang、语言按钮：先收集，全部读完后只按 HTML 本身和网址规则对照（lib/verify/languages.js）
+    builtPages.push({
+      where,
+      pathname: BASE + file.replace(/index\.html$/, ''),
+      htmlLang,
+      alternates: doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'alternate' && e.attrs.hreflang).map((e) => [e.attrs.hreflang, e.attrs.href ?? '']),
+      switches: doc.elements.filter((e) => 'data-lang-switch' in e.attrs).map((e) => ({ href: e.attrs.href, hreflang: e.attrs.hreflang })),
+    });
     checkShell(doc, where);
 
     // 英文页上不能有不带 lang 的中文（退回显示的中文都带 lang="zh-CN"）
@@ -174,7 +164,7 @@ async function checkPages() {
     const priority = doc.elements.filter((e) => e.attrs.fetchpriority === 'high').length;
     if (priority > 1) problems.push(`${where}：有 ${priority} 张 fetchpriority="high"，每页最多一张`);
 
-    keysByHref.set(view.canonical, doc.elements.filter((e) => 'data-key' in e.attrs).map((e) => e.attrs['data-key']).filter((k) => !KEY_EXEMPT.test(k)));
+    keysByHref.set(BASE + file.replace(/index\.html$/, ''), doc.elements.filter((e) => 'data-key' in e.attrs).map((e) => e.attrs['data-key']).filter((k) => !KEY_EXEMPT.test(k)));
 
     const bytes = { ...assetBytes(doc), html: Buffer.byteLength(html) };
     for (const k of /** @type {const} */ (['script', 'style', 'html'])) {
@@ -183,23 +173,25 @@ async function checkPages() {
     }
   }
 
-  // 两种语言的同一页，data-key 的顺序一样（6.5）
-  let pairs = 0;
-  for (const { view } of expected.values()) {
-    if (view.locale !== DEFAULT_LOCALE) continue;
-    const mine = keysByHref.get(view.canonical);
-    for (const a of view.alternates) {
-      if (a.locale === view.locale) continue;
-      const theirs = keysByHref.get(a.href);
-      if (!mine || !theirs) continue;
-      pairs += 1;
-      const i = mine.findIndex((k, j) => k !== theirs[j]);
-      if (i >= 0 || mine.length !== theirs.length) {
-        const at = i >= 0 ? i : Math.min(mine.length, theirs.length);
-        problems.push(`${view.canonical} 和 ${a.href}：data-key 的顺序不一样（第 ${at + 1} 个：${mine[at] ?? '（没有）'} / ${theirs[at] ?? '（没有）'}）`);
-      }
+  const languages = checkLanguagePairs(builtPages, {
+    base: BASE,
+    siteUrl: SITE_URL,
+    locales: [DEFAULT_LOCALE, ...site.locales.filter((l) => l !== DEFAULT_LOCALE)].filter((l) => site.locales.includes(l)).map((code) => ({ code, ...LOCALES[code] })),
+  });
+  problems.push(...languages.problems);
+
+  // 两种语言的同一页，data-key 的顺序一样（6.5）。哪两页是同一页按网址规则定，不看视图
+  for (const [a, b] of languages.pairs) {
+    const mine = keysByHref.get(a);
+    const theirs = keysByHref.get(b);
+    if (!mine || !theirs) continue;
+    const i = mine.findIndex((k, j) => k !== theirs[j]);
+    if (i >= 0 || mine.length !== theirs.length) {
+      const at = i >= 0 ? i : Math.min(mine.length, theirs.length);
+      problems.push(`${a} 和 ${b}：data-key 的顺序不一样（第 ${at + 1} 个：${mine[at] ?? '（没有）'} / ${theirs[at] ?? '（没有）'}）`);
     }
   }
+  const pairs = languages.pairs.length;
   console.log(`1. 页面：${expected.size} 页（${site.locales.join('、')}），对照了 ${pairs} 对两种语言的同一页`);
   console.log(`   每页最大：脚本 ${kb(worst.script)}（≤ ${kb(BUDGET.script)}）、样式 ${kb(worst.style)}（≤ ${kb(BUDGET.style)}）、HTML ${kb(worst.html)}（≤ ${kb(BUDGET.html)}）`);
 }
@@ -322,6 +314,8 @@ async function checkImageMetadata(buffer, label) {
 async function checkImages() {
   /** @type {Map<string, { count: number, bytes: number, widths: number[] }>} */
   const stats = new Map();
+  /** 按宽度合计（整站太大时说明哪几档最占地方） @type {Map<number, number>} */
+  const bytesByWidth = new Map();
   let clean = 0;
   let total = 0;
 
@@ -339,6 +333,7 @@ async function checkImages() {
     s.bytes += buffer.length;
     s.widths.push(width);
     stats.set(format, s);
+    bytesByWidth.set(width, (bytesByWidth.get(width) ?? 0) + buffer.length);
   }
 
   // HTML 里内嵌的占位图
@@ -370,7 +365,9 @@ async function checkImages() {
 
   let distBytes = 0;
   for (const f of await walk(DIST)) distBytes += (await stat(f)).size;
-  if (distBytes > BUDGET.site) problems.push(`整站 ${mb(distBytes)}，超过预算 ${mb(BUDGET.site)}（GitHub Pages 上限 1GB）`);
+  const size = checkSiteSize(distBytes, bytesByWidth);
+  if (size.level === 'error') problems.push(size.message);
+  if (size.level === 'warning') warnings.push(size.message);
   console.log(`4. 整站：dist/ 共 ${mb(distBytes)}（≤ ${mb(BUDGET.site)}）；母版图 ${masters.length} 张共 ${mb(masterBytes)}（进仓库）`);
 
   console.log('5. 输出图片统计（dist）：');
@@ -398,6 +395,7 @@ async function main() {
   await checkNotFound();
   await checkUrls();
   await checkImages();
+  if (warnings.length) console.log(`\n${warnings.map((w) => `! ${w}`).join('\n')}`);
   if (problems.length) {
     console.error(`\n✗ 发现 ${problems.length} 个问题：\n${problems.map((p) => `  - ${p}`).join('\n')}`);
     process.exitCode = 1;
@@ -407,6 +405,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error(`\n${describeFailure(error)}`);
   process.exitCode = 1;
 });

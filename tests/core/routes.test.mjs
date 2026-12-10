@@ -4,6 +4,8 @@ import { describe, it } from 'node:test';
 import { createRoutes, toPathParam, localeOfPath, TOP_SEGMENTS } from '../../src/core/routes.js';
 import { LOCALES, LOCALE_CODES, PATH_PREFIXES } from '../../src/i18n/locales.js';
 import { BASE_PATH } from '../../site.config.mjs';
+import { views } from '../../src/views/index.js';
+import { exampleSite } from '../views/fixture.mjs';
 
 const zh = createRoutes(BASE_PATH, 'zh', LOCALES.zh.pathPrefix);
 const en = createRoutes(BASE_PATH, 'en', LOCALES.en.pathPrefix);
@@ -38,13 +40,28 @@ describe('createRoutes', () => {
     z.forEach((u, i) => assert.equal(e[i], u.replace(`${BASE_PATH}/`, `${BASE_PATH}/en/`)));
   });
 
-  it('第一段都在 TOP_SEGMENTS 里，或者是系列 id，或者是语言前缀', () => {
-    for (const r of [zh, en]) for (const u of all(r)) {
-      const segs = u.slice(BASE_PATH.length + 1).split('/').filter(Boolean);
-      const first = segs[0] === LOCALES.en.pathPrefix ? segs[1] : segs[0];
-      if (first === undefined || first === 'bay-area-dusk') continue;
-      assert.ok(TOP_SEGMENTS.includes(first), `${u} 的第一段 ${first}`);
+  it('第一段都在 TOP_SEGMENTS 里，或者是系列 id，或者是语言前缀（网址从全站网址表和 createRoutes 的每个函数生成，不手写）', () => {
+    const site = exampleSite();
+    const seriesIds = new Set(site.catalog.series.map((/** @type {{ id: string }} */ x) => x.id));
+    const urls = views.allPages(site).map((p) => p.view.canonical);
+    // 还没进网址表的（单张大图页，M3）：createRoutes 的每个函数都调用一次
+    for (const r of [zh, en]) {
+      for (const [name, fn] of Object.entries(r)) {
+        if (typeof fn !== 'function' || name === 'external') continue;
+        const call = /** @type {(arg: unknown) => string} */ (fn);
+        urls.push(call(name === 'series' ? [...seriesIds][0] : name === 'photo' ? '01-a' : 2));
+      }
     }
+    assert.ok(urls.length > 20, `${urls.length} 个网址`);
+    const kinds = new Set();
+    for (const u of urls) {
+      const segs = u.slice(BASE_PATH.length + 1).split('/').filter(Boolean);
+      const first = Object.values(PATH_PREFIXES).includes(segs[0]) ? segs[1] : segs[0];
+      if (first === undefined || seriesIds.has(first)) continue;
+      assert.ok(TOP_SEGMENTS.includes(first), `${u} 的第一段 ${first}`);
+      kinds.add(first);
+    }
+    assert.deepEqual([...kinds].sort(), [...TOP_SEGMENTS].sort(), 'TOP_SEGMENTS 里没有用不上的名字');
   });
 });
 

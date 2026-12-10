@@ -44,6 +44,17 @@ describe('readConfig', () => {
     assert.deepEqual(parseConfig('[1]', 'a.json').problems.map((p) => p.message), ['配置文件应该是{ … }，现在写的是 [1]']);
   });
 
+  it('独立审查发现的三处提示：「photos」写成 []、1e999、"6"', () => {
+    const S = '"series": [{ "id": "s", "title": "t", "photos": ["a"] }]';
+    const messages = (/** @type {string} */ text) => parseConfig(`{ "version": 1, ${S}, ${text} }`, 'a.json').problems.map((p) => p.message);
+    assert.deepEqual(messages('"photos": []'), ['「photos」（照片的文字）应该是{ … }，现在写的是 []'], '不是「应该是record」');
+    assert.deepEqual(messages('"settings": { "heroCount": 1e999 }'), ['「heroCount」（首图轮播张数）写的数太大了，超出了能表示的范围。请写一个普通的数字'], '不是「现在写的是 null」');
+    assert.deepEqual(messages('"settings": { "heroCount": -1e999 }'), ['「heroCount」（首图轮播张数）写的数太小了，超出了能表示的范围。请写一个普通的数字']);
+    assert.deepEqual(messages('"settings": { "heroCount": "6" }'), ['「heroCount」（首图轮播张数）应该是数字，现在写的是 "6"（数字不用加引号）'], '引号不能丢');
+    assert.deepEqual(messages('"settings": { "heroCount": "六" }'), ['「heroCount」（首图轮播张数）应该是数字，现在写的是 "六"']);
+    assert.deepEqual(messages('"home": "x"'), ['「home」（首页）应该是{ … }，现在写的是 "x"']);
+  });
+
   it('positionOf：缺了的字段指向它所在的对象', () => {
     const r = parseConfig(EXAMPLE, 'a.json');
     assert.equal(r.value?.positionOf(['series', 1, 'nothing'])?.line, 68);
@@ -160,6 +171,17 @@ describe('npm run config:check（端到端）', () => {
     assert.equal(ok.status, 0, ok.stdout);
     assert.match(ok.stdout, /✓ 没有要改的：1 个系列，要发布 2 张照片（原图共 2 张），精选 0 张/);
     assert.match(ok.stdout, /还没写英文的 2 处（英文页上会先显示中文）：\n {2}第 \d+ 行 {2}s 的名称\n {2}第 \d+ 行 {2}站名/);
+  });
+
+  it('意外的错误（例如括号套了几万层）：先用中文说，再附技术信息，不直接打出英文堆栈；退出码 1', () => {
+    const file = path.join(TMP, 'deep.json');
+    writeFileSync(file, `{ "version": 1, "x": ${'['.repeat(50000)}${']'.repeat(50000)} }`);
+    const r = run(['--config', file]);
+    assert.equal(r.status, 1);
+    const at = r.stderr.indexOf('✗ 出了意外的错误，这次没有做完。');
+    assert.ok(at >= 0, r.stderr.slice(0, 300));
+    assert.ok(r.stderr.indexOf('── 技术信息 ──') > at, '技术信息在中文说明后面');
+    assert.match(r.stderr, /请把下面「技术信息」这一段整个复制下来，发给维护网站代码的人看/);
   });
 
   it('有错时退出码 1，列出每一处', () => {

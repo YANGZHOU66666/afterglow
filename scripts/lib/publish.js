@@ -13,12 +13,17 @@ import { CATALOG_FILE, MASTER_DIR } from '../../src/model/catalog-schema.js';
 
 /** @typedef {import('../../src/model/catalog-schema.js').Catalog} Catalog */
 
-/** @param {string} file @param {string | Buffer} data */
+/** 先写临时文件再改名；失败时把写了一半的临时文件删掉 @param {string} file @param {string | Buffer} data */
 export async function writeAtomic(file, data) {
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
-  await writeFile(tmp, data);
-  await rename(tmp, file);
+  try {
+    await writeFile(tmp, data);
+    await rename(tmp, file);
+  } catch (error) {
+    await rm(tmp, { force: true });
+    throw error;
+  }
 }
 
 /** catalog.json 的内容：固定的格式，方便在 git 里看改了什么 @param {Catalog} catalog */

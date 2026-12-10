@@ -24,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { BASE_PATH, SITE_URL } from '../site.config.mjs';
 import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.js';
 import { damagedReminder } from './lib/photos/photo-errors.js';
+import { describeFailure } from './lib/crash.js';
+import { LOCK_OWNER_ENV, holdLock } from './lib/lock.js';
 import { explainLoadFailure, preflight } from './lib/preflight.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -106,6 +108,9 @@ async function main() {
   if (!top.ok || path.resolve(top.out) !== ROOT) stop(`${ROOT} 不是 git 仓库的根目录`);
   const branch = git('branch', '--show-current').out;
   if (branch !== RELEASE_BRANCH) stop(`发布要在 ${RELEASE_BRANCH} 分支上进行，现在是「${branch || '没有分支'}」`);
+  // 同时只能跑一个（双击两次「更新网站」）。下面启动的 sync 用这把锁
+  const busy = holdLock(ROOT, 'release');
+  if (busy) stop(busy);
 
   // 2. 同步 + 构建 + 检查。sync 把可能有损坏的照片写进 reportFile，最后再列一次
   const reportDir = mkdtempSync(path.join(os.tmpdir(), 'afterglow-release-'));
@@ -122,6 +127,7 @@ async function main() {
     env: {
       ...envWithoutSwallowedFlags(),
       AFTERGLOW_COMMAND: 'release',
+      [LOCK_OWNER_ENV]: String(process.pid),
       AFTERGLOW_REPORT_FILE: reportFile,
       // 删除保险拦下时提示的命令：这次的参数原样带上（--no-push 绝不能丢），再加 --allow-delete。
       // 原图目录来自环境变量时也写进命令里，照着复制运行一定是同一个目录
@@ -204,4 +210,7 @@ function push(committedNow) {
   return 'pushed';
 }
 
-main().catch((error) => stop(error instanceof Error ? error.message : String(error)));
+main().catch((error) => {
+  console.error(`\n${describeFailure(error)}`);
+  process.exit(1);
+});

@@ -19,6 +19,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTO_PIPELINE } from '../site.config.mjs';
 import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.js';
+import { describeFailure } from './lib/crash.js';
+import { holdLock } from './lib/lock.js';
+import { ASK_DELETE_ENV, askYes, deletePrompt } from './lib/confirm-delete.js';
 import { explainLoadFailure, preflight } from './lib/preflight.js';
 import { displayPath, findOriginalsDir } from './lib/locate.js';
 // 用到依赖（sharp、astro……）的模块在 main() 里检查过依赖之后再加载，见 lib/preflight.js
@@ -81,6 +84,12 @@ async function main() {
     for (const p of problems) console.error(`✗ ${p}`);
     return 1;
   }
+  // 同时只能跑一个（release 启动的 sync 用 release 的锁）
+  const busy = holdLock(ROOT, COMMAND);
+  if (busy) {
+    console.error(`✗ ${busy}`);
+    return 1;
+  }
   /** @type {typeof import('./lib/sync.js')} */
   let core;
   /** @type {typeof import('./lib/problems.js')} */
@@ -108,7 +117,8 @@ async function main() {
   const configName = displayPath(ROOT, config.file);
   console.log(`── 同步 originals → 网站 ──\n原图目录：${originals.dir}\n配置文件：${configName}`);
 
-  const report = await core.syncSite({
+  /** @type {Parameters<typeof core.syncSite>[0]} */
+  const syncOptions = {
     root: ROOT,
     originalsDir: originals.dir,
     configFile: config.file,
@@ -121,7 +131,24 @@ async function main() {
       process.env.AFTERGLOW_ALLOW_DELETE_COMMAND ??
       formatCommand('sync', { ...args, originals: explicitOriginals, 'allow-delete': true }, OPTIONS),
     log: (line) => console.log(line),
-  });
+  };
+  let report = await core.syncSite(syncOptions);
+
+  // 双击「更新网站」运行时没法加 --allow-delete：删除保险拦下时在窗口里问，回答 y 才继续
+  if (report.blockedDelete && process.env[ASK_DELETE_ENV] === '1') {
+    const prompt = deletePrompt(report.blockedDelete);
+    console.log(`\n${prompt.text}`);
+    if (await askYes(prompt.question)) {
+      console.log('好的，继续。');
+      report = await core.syncSite({ ...syncOptions, allowMassDelete: true });
+    } else {
+      const others = report.problems.filter((p) => p.code !== 'sync.mass-delete' && p.code !== 'sync.catalog-unreadable');
+      const otherLines = fmt.formatProblems(others, { maxWarnings: 10, moreHint: '运行 npm run config:check 看全部' });
+      if (otherLines.length) console.log(`\n${otherLines.join('\n')}`);
+      console.error('\n✗ 没有删除。这次什么都没改');
+      return 1;
+    }
+  }
 
   // 被 release 调用时，把可能有损坏的照片交给 release，它在输出的结尾再列一次
   if (process.env.AFTERGLOW_REPORT_FILE) {
@@ -158,7 +185,7 @@ main().then(
     process.exitCode = code;
   },
   (error) => {
-    console.error(`\n✗ ${error instanceof Error ? error.message : error}`);
+    console.error(`\n${describeFailure(error)}`);
     process.exitCode = 1;
   },
 );

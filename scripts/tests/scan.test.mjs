@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * 扫描原图目录（ARCHITECTURE.md 5.1）：npm test
- * 任意层文件夹、_ 开头的不读、网址重名（质检问题 6）、不支持的格式（问题 10）、指纹缓存。
+ * 任意层文件夹、_ 开头的文件夹不读、网址重名（质检问题 6）、不支持的格式（问题 10）、指纹缓存。
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -33,14 +33,15 @@ after(async () => {
 });
 
 describe('照片放在哪里', () => {
-  it('任意层文件夹都读，文件夹没有含义；_ 和 . 开头的文件、文件夹不读；配置和其他文件不管', async () => {
+  it('任意层文件夹都读，文件夹没有含义；_ 和 . 开头的文件夹、. 开头的文件不读；配置和其他文件不管', async () => {
     await put('01-a.jpg');
     await put('2025/湾区/02-b.jpg');
     await put('2025/湾区/深一层/03-c.png');
     await put('_模板/04-d.jpg');
-    await put('2025/_草稿.jpg');
+    await put('2025/_草稿/06-f.jpg');
     await put('.git/05-e.jpg');
     await put('2025/.DS_Store');
+    await put('2025/.隐藏.jpg');
     await put('afterglow.json', '{}');
     await put('notes.txt');
     const r = await scan();
@@ -51,6 +52,19 @@ describe('照片放在哪里', () => {
       ['03-c', '2025/湾区/深一层/03-c.png'],
     ]);
     for (const f of r.files) assert.match(f.hash, /^sha256:[0-9a-f]{64}$/);
+  });
+
+  it('_ 开头的文件照常读（佳能、索尼 Adobe RGB 模式的文件名 _MG_1234.JPG、_DSC1234.JPG）', async () => {
+    await put('canon/_MG_1234.JPG');
+    await put('canon/IMG_1235.JPG');
+    await put('sony/_DSC1234.JPG');
+    const r = await scan();
+    assert.deepEqual(r.problems, []);
+    assert.deepEqual(r.files.map((f) => [f.id, f.source]), [
+      ['mg-1234', 'canon/_MG_1234.JPG'],
+      ['img-1235', 'canon/IMG_1235.JPG'],
+      ['dsc1234', 'sony/_DSC1234.JPG'],
+    ]);
   });
 
   it('文件名在不同文件夹里重复也算重名（网址只看文件名）', async () => {
@@ -94,7 +108,7 @@ describe('问题 10：不支持的格式要提示，不能悄悄跳过', () => {
     await put('s/05.CR3');
     await put('s/06.mov');
     await put('s/.DS_Store');
-    await put('s/_草稿.gif');
+    await put('s/.草稿.gif');
     await put('s/notes.txt');
     const r = await scan();
     assert.deepEqual(warnings(r), [

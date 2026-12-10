@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { CATALOG_FILE, CatalogSchema, catalogInconsistencies } from '../../src/model/catalog-schema.js';
+import { CATALOG_FILE, CATALOG_FORMAT, CatalogSchema, catalogInconsistencies } from '../../src/model/catalog-schema.js';
 import { readConfig } from './config/read-config.js';
 import { loadSourceCache } from './photos/cache.js';
 import { scanOriginals } from './photos/scan.js';
@@ -16,6 +16,7 @@ import { processImages } from './catalog/process.js';
 import { diffCatalog } from './catalog/diff.js';
 import { publish } from './publish.js';
 import { hasErrors } from './problems.js';
+import { Halt } from './crash.js';
 
 /** @typedef {import('./problems.js').Problem} Problem */
 /** @typedef {import('../../src/model/catalog-schema.js').Catalog} Catalog */
@@ -31,18 +32,40 @@ export const STAGE_DIR = '.cache/stage';
 const MASS_DELETE_MIN = 5;
 
 /**
- * 读上次发布的 catalog.json。没有、或者格式不对（旧格式），就当作第一次同步。
+ * 读上次发布的 catalog.json。
+ * - 没有这个文件：第一次同步，返回 {}；
+ * - 有、但读不出来或格式不对（git 合并留下的冲突标记、手改坏了、以后改了格式版本）：返回 { unreadable: 原因 }。
+ *   这时不知道上次发布了哪些照片，删除保险算不出这次要删几张，不能照常发布（见 syncOnce）。
  * @param {string} root
- * @returns {Promise<Catalog | undefined>}
+ * @returns {Promise<{ catalog?: Catalog, unreadable?: string }>}
  */
 export async function readPreviousCatalog(root) {
+  const file = path.join(root, CATALOG_FILE);
+  if (!existsSync(file)) return {};
+  /** @type {string} */
+  let text;
   try {
-    const r = CatalogSchema.safeParse(JSON.parse(await readFile(path.join(root, CATALOG_FILE), 'utf8')));
-    return r.success ? r.data : undefined;
-  } catch {
-    return undefined;
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    return { unreadable: `打不开（${/** @type {NodeJS.ErrnoException} */ (error).code ?? String(error)}）` };
   }
+  if (/^(<{7}|={7}|>{7})(\s|$)/m.test(text)) return { unreadable: '里面有 git 合并留下的冲突标记（<<<<<<<、=======、>>>>>>>）' };
+  /** @type {unknown} */
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { unreadable: '不是完整的 JSON，可能被手改过，或者只写了一半' };
+  }
+  const r = CatalogSchema.safeParse(json);
+  if (r.success) return { catalog: r.data };
+  const format = json && typeof json === 'object' && 'format' in json ? json.format : undefined;
+  if (format !== CATALOG_FORMAT) return { unreadable: `格式版本是 ${JSON.stringify(format) ?? '（没写）'}，这个程序只认 ${CATALOG_FORMAT}` };
+  return { unreadable: '内容和发布数据的格式对不上，可能被手改过' };
 }
+
+/** 母版图文件名（照片 id.指纹.jpg）里的照片 id @param {string} file */
+const idOfMaster = (file) => path.posix.basename(file).split('.')[0];
 
 /**
  * @typedef {object} SyncOptions
@@ -66,6 +89,7 @@ export async function readPreviousCatalog(root) {
  * @property {{ added: string[], updated: string[], removed: string[], unchanged: number, textChanged: boolean, written: boolean }} changes
  * @property {{ series: number, photos: number }} totals
  * @property {import('./catalog/plan-catalog.js').MissingEnglish[]} missingEnglish
+ * @property {import('./confirm-delete.js').BlockedDelete} [blockedDelete] 删除保险拦下时：拦下的是哪一种，要删哪些
  */
 
 /**
@@ -79,7 +103,7 @@ export async function syncSite(options) {
   // 临时文件绝不能写进原图目录
   for (const dir of [heicTmpDir, stageDir]) {
     const rel = path.relative(originalsDir, dir);
-    if (!rel.startsWith('..') && !path.isAbsolute(rel)) throw new Error(`临时目录 ${dir} 在原图目录里面，拒绝运行`);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) throw new Halt(`临时目录 ${dir} 在原图目录里面，拒绝运行`);
   }
   await rm(heicTmpDir, { recursive: true, force: true });
   await rm(stageDir, { recursive: true, force: true });
@@ -121,7 +145,22 @@ async function syncOnce(o, heicTmpDir, stageDir) {
   await cache.save();
 
   // 2. 组装
-  const previous = await readPreviousCatalog(root);
+  const last = await readPreviousCatalog(root);
+  const allowDelete = o.allowDeleteCommand ?? 'npm run sync -- --allow-delete';
+  if (last.unreadable && !o.allowMassDelete) {
+    report.blockedDelete = { kind: 'catalog-unreadable', file: CATALOG_FILE, reason: last.unreadable };
+    // 不知道上次发布了哪些照片，就算不出这次会删掉哪些：整次停下，仓库什么都不动
+    report.problems.push({
+      level: 'error',
+      code: 'sync.catalog-unreadable',
+      message:
+        `上次发布的 ${CATALOG_FILE} ${last.unreadable}。不知道上次发布了哪些照片，就算不出这次会从网站上删掉哪些；为了不误删，这次什么都没改。` +
+        `可以这样处理：用 git 把它恢复成上一次提交的样子（git checkout -- ${CATALOG_FILE}），再运行一次；` +
+        `或者，确定现在配置里的就是网站上要有的全部照片，这样再运行一次：${allowDelete}（配置里没有的旧母版图会被删掉）`,
+    });
+    return report;
+  }
+  const previous = last.catalog;
   const plan = planCatalog(config.value, scan.files, previous);
   report.problems.push(...plan.problems);
   report.missingEnglish = plan.missingEnglish;
@@ -133,6 +172,7 @@ async function syncOnce(o, heicTmpDir, stageDir) {
   const removed = (previous?.photos ?? []).filter((p) => !nextIds.has(p.id)).map((p) => p.id);
   const before = previous?.photos.length ?? 0;
   if (!o.allowMassDelete && removed.length >= MASS_DELETE_MIN && removed.length > before / 2) {
+    report.blockedDelete = { kind: 'mass-delete', ids: removed, before };
     const shown = removed.length > 8 ? `${removed.slice(0, 8).join('、')}……等 ${removed.length} 张` : removed.join('、');
     report.problems.push({
       level: 'error',
@@ -140,7 +180,7 @@ async function syncOnce(o, heicTmpDir, stageDir) {
       message:
         `这次会从网站上删掉 ${removed.length} 张照片（原来共 ${before} 张）：${shown}。` +
         `请先确认用的是对的配置文件和原图目录（外接硬盘插好了吗？）。` +
-        `确实要删的话，这样再运行一次：${o.allowDeleteCommand ?? 'npm run sync -- --allow-delete'}`,
+        `确实要删的话，这样再运行一次：${allowDelete}`,
     });
     return report;
   }
@@ -165,7 +205,9 @@ async function syncOnce(o, heicTmpDir, stageDir) {
   // 4. 发布
   const published = await publish({ root, catalog: done.catalog, stageDir, staged: processed.staged, log, onStep: o.onPublishStep });
   const diff = diffCatalog(previous, done.catalog);
-  report.changes = { added: processed.changes.added, updated: processed.changes.updated, removed, unchanged: processed.changes.unchanged, textChanged: diff.textChanged, written: published.written };
+  // 没有上次的发布数据时（第一次、或者读不出来但用户确认了），按实际删掉的母版图报
+  const removedIds = previous ? removed : [...new Set(published.removed.map(idOfMaster))];
+  report.changes = { added: processed.changes.added, updated: processed.changes.updated, removed: removedIds, unchanged: processed.changes.unchanged, textChanged: diff.textChanged, written: published.written };
   report.totals = { series: done.catalog.series.length, photos: done.catalog.photos.length };
   return report;
 }

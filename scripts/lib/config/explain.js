@@ -66,8 +66,11 @@ export function editDistance(a, b) {
 const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v)?.replace(/,(?=\S)/g, ', ') ?? String(v));
 
 const TYPE_NAMES = /** @type {Record<string, string>} */ ({
-  string: '文字（用英文双引号包起来）', number: '数字', int: '整数', array: '列表 [ … ]', object: '{ … }', boolean: 'true 或 false',
+  string: '文字（用英文双引号包起来）', number: '数字', int: '整数', array: '列表 [ … ]', object: '{ … }', record: '{ … }', boolean: 'true 或 false',
 });
+
+/** 类型不对时显示用户写的值：文字带上引号，看得出写的是 "6" 不是 6 @param {unknown} v */
+const showTyped = (v) => (typeof v === 'string' ? JSON.stringify(v) : show(v));
 
 /** 安全整数的边界不算「范围」（.int() 会自动加上） */
 const realBound = (/** @type {unknown} */ n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < Number.MAX_SAFE_INTEGER;
@@ -121,11 +124,17 @@ function explainText(issue, schema, value) {
   const name = key === undefined ? '配置文件' : meta.title ? `「${key}」（${meta.title}）` : `「${key}」`;
   const now = valueAt(value, path);
 
+  // 1e999 这样的数 JSON 读出来是无穷大，原样显示会变成 null
+  if (typeof now === 'number' && !Number.isFinite(now)) return `${name}写的数${now > 0 ? '太大' : '太小'}了，超出了能表示的范围。请写一个普通的数字`;
+
   switch (issue.code) {
-    case 'invalid_type':
+    case 'invalid_type': {
       if (now === undefined) return `缺少${name}`;
-      if (issue.expected === 'int') return `${name}要写整数，现在写的是 ${show(now)}`;
-      return `${name}应该是${TYPE_NAMES[issue.expected] ?? issue.expected}，现在写的是 ${show(now)}`;
+      const quoted = typeof now === 'string' && (issue.expected === 'number' || issue.expected === 'int') && now.trim() !== '' && Number.isFinite(Number(now));
+      const tail = quoted ? '（数字不用加引号）' : '';
+      if (issue.expected === 'int') return `${name}要写整数，现在写的是 ${showTyped(now)}${tail}`;
+      return `${name}应该是${TYPE_NAMES[issue.expected] ?? issue.expected}，现在写的是 ${showTyped(now)}${tail}`;
+    }
 
     case 'too_small':
     case 'too_big': {

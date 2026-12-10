@@ -17,7 +17,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readOptions } from './lib/cli-options.js';
 import { displayPath, findOriginalsDir } from './lib/locate.js';
+import { describeFailure } from './lib/crash.js';
 import { formatProblems, hasErrors } from './lib/problems.js';
+import { CATALOG_FILE } from '../src/model/catalog-schema.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCHEMA_FILE = path.join(ROOT, 'schema', 'afterglow.schema.json');
@@ -88,7 +90,11 @@ async function main() {
       problems.push(...scan.problems);
       if (!hasErrors(scan.problems)) {
         await cache.save();
-        const plan = planCatalog(result.value, scan.files, await readPreviousCatalog(ROOT));
+        const last = await readPreviousCatalog(ROOT);
+        if (last.unreadable) {
+          problems.push({ level: 'warning', code: 'check.catalog-unreadable', message: `上次发布的 ${CATALOG_FILE} ${last.unreadable}。npm run sync 会停下来说明怎么处理` });
+        }
+        const plan = planCatalog(result.value, scan.files, last.catalog);
         problems.push(...plan.problems);
         missingEnglish = plan.missingEnglish;
         if (plan.value) {
@@ -114,4 +120,7 @@ async function main() {
   return 0;
 }
 
-process.exitCode = await main();
+process.exitCode = await main().catch((error) => {
+  console.error(`\n${describeFailure(error)}`);
+  return 1;
+});

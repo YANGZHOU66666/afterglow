@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -200,6 +200,34 @@ describe('npm run sync（照片 + afterglow.json）', () => {
     assert.deepEqual(errors(allowed), []);
     assert.equal((await catalog()).photos.length, 1);
     assert.equal((await masters()).length, 1);
+  });
+
+  it('上次的 catalog.json 读不出来（冲突标记、只写了一半、格式版本不对）：整次停下，一张都不删；确认后才删，报告列出删了哪些', async () => {
+    await writeConfig(originals, config({ bay: ['2-pink', '4-ok', '05-gold', '10-blue'], ny: ['01-street'], big: ['11', '12', '13'] }));
+    assert.deepEqual(errors(await sync()), []);
+    const good = await catalogText();
+    await writeConfig(originals, config({ bay: ['2-pink'] }));
+    const file = path.join(root, CATALOG_FILE);
+    const broken = [
+      ['<<<<<<< HEAD\n' + good, /里面有 git 合并留下的冲突标记/],
+      [good.slice(0, 200), /不是完整的 JSON/],
+      [good.replace('"format": 1', '"format": 2'), /格式版本是 2，这个程序只认 1/],
+      [good.replace(/"photos": \[/, '"photos": 7, "x": ['), /内容和发布数据的格式对不上/],
+    ];
+    for (const [text, why] of broken) {
+      await writeFile(file, /** @type {string} */ (text));
+      const before = await snapshot();
+      const r = await sync();
+      assert.equal(errors(r).length, 1);
+      assert.match(errors(r)[0], /** @type {RegExp} */ (why));
+      assert.match(errors(r)[0], /为了不误删，这次什么都没改。.*git checkout -- src\/content\/catalog\.json.*这样再运行一次：npm run sync -- --allow-delete（配置里没有的旧母版图会被删掉）$/);
+      assert.deepEqual(await snapshot(), before, '一张母版图都没删，catalog.json 也没动');
+    }
+    const allowed = await sync({ allowMassDelete: true });
+    assert.deepEqual(errors(allowed), []);
+    assert.deepEqual(allowed.changes.removed.sort(), ['01-street', '05-gold', '10-blue', '11', '12', '13', '4-ok'], '报告列出实际删掉的照片');
+    assert.equal((await masters()).length, 1);
+    assert.deepEqual((await catalog()).photos.map((p) => p.id), ['2-pink']);
   });
 
   it('问题 9：指向一个空文件夹（外接硬盘没插好）：找不到配置，什么都不动', async () => {

@@ -4,7 +4,8 @@
  * 不处理图片，不看配置。
  *
  * - 照片可以放在任何一层文件夹里，文件夹没有含义（系列由配置决定）；
- * - 以 _ 或 . 开头的文件和文件夹不读（_模板/、.DS_Store）；
+ * - 以 _ 或 . 开头的文件夹不读（_模板/、.git/）；以 . 开头的文件不读（.DS_Store）。
+ *   以 _ 开头的文件照常读：佳能、索尼在 Adobe RGB 模式下拍的照片就叫 _MG_1234.JPG、_DSC1234.JPG；
  * - 照片 id 由文件名决定，所以全部照片的文件名（去掉扩展名、不分大小写）不能重复；
  * - RAW、视频、其他图片格式跳过并提示；配置文件、文字文件等其他文件不管。
  */
@@ -36,7 +37,8 @@ const OTHER_IMAGE = /\.(gif|bmp|dib|svg|psd|psb|jxl|jp2|j2k|jpx|ico|icns|heics|h
 const VIDEO = /\.(mov|mp4|m4v|avi|mkv|webm|3gp|mts|m2ts)$/i;
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-const isHidden = (/** @type {string} */ name) => name.startsWith('_') || name.startsWith('.');
+/** 不读的：. 开头的文件和文件夹，_ 开头的文件夹 @param {import('node:fs').Dirent} e */
+const isSkipped = (e) => e.name.startsWith('.') || (e.isDirectory() && e.name.startsWith('_'));
 const baseName = (/** @type {string} */ file) => path.posix.basename(file).replace(/\.[^.]+$/, '');
 
 /**
@@ -76,7 +78,7 @@ export async function scanOriginals(dir, { cache }) {
   async function walk(rel) {
     const entries = await readdir(path.join(dir, rel), { withFileTypes: true });
     for (const e of entries.sort((a, b) => collator.compare(a.name, b.name))) {
-      if (isHidden(e.name)) continue;
+      if (isSkipped(e)) continue;
       const relPath = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
         await walk(relPath);
