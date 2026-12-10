@@ -107,15 +107,38 @@ describe('formatCommand：删除保险提示里的命令（问题 16）', () => 
     assert.equal(formatCommand('release', { 'no-push': true, 'allow-delete': true }, RELEASE), 'npm run release -- --no-push --allow-delete');
     assert.equal(
       formatCommand('release', { originals: '/Volumes/硬盘/原图', force: true, 'no-push': true, help: true, 'allow-delete': true }, RELEASE),
-      'npm run release -- --no-push --originals "/Volumes/硬盘/原图" --force --allow-delete',
+      "npm run release -- --no-push --originals '/Volumes/硬盘/原图' --force --allow-delete",
     );
     assert.equal(formatCommand('release', { 'allow-delete': true }, RELEASE), 'npm run release -- --allow-delete');
   });
 
-  it('加了引号的路径交给 shell 后原样还原（空格、中文、引号、$、反斜杠）', () => {
-    for (const value of ['/a/b', '/某个 空文件夹', '/x/"引号"/$HOME/`echo`/a\\b', "/it's"]) {
+  /** 路径里各种麻烦的字符 */
+  const TRICKY = ['/a/b', '/某个 空文件夹', '/x/"引号"/$HOME/`echo`/a\\b', "/it's", "/hi!there", "/a'!'b/!!", '/100%/~/*?[x]', '/tab\there'];
+
+  it('加了引号的路径交给 sh 后原样还原（空格、中文、引号、$、反引号、反斜杠、单引号、!）', () => {
+    for (const value of TRICKY) {
       const out = spawnSync('/bin/sh', ['-c', `printf %s ${shellQuote(value)}`], { encoding: 'utf8' });
       assert.equal(out.stdout, value);
+    }
+  });
+
+  it('问题 21：粘贴到交互式终端（zsh、bash）也能原样运行，! 不会被当成历史命令展开', () => {
+    // 交互式 shell 才会做「历史命令」展开（双引号里的 ! 会报 event not found），所以用 -i 从标准输入读命令。
+    // 终端默认是 UTF-8 环境；不设的话 bash 3.2 的行编辑会把中文字节当成快捷键，和引号无关
+    const shells = [
+      ['zsh', ['-f', '-i']],
+      ['bash', ['--norc', '--noprofile', '-i']],
+    ].filter(([cmd]) => spawnSync(String(cmd), ['-c', 'exit 0']).status === 0);
+    assert.ok(shells.length > 0, '至少要有 zsh 或 bash');
+    for (const [cmd, args] of shells) {
+      // 制表符从标准输入读进交互式 shell 会触发补全（粘贴到真终端不会），这里不测它，上面的 sh 测试里有
+      for (const value of TRICKY.filter((v) => !v.includes('\t'))) {
+        const script = `printf '<<%s>>' ${shellQuote(value)}\nexit\n`;
+        const out = spawnSync(String(cmd), /** @type {string[]} */ (args), { input: script, encoding: 'utf8', env: { ...process.env, HISTFILE: '/dev/null', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } });
+        const all = `${out.stdout}${out.stderr}`;
+        assert.doesNotMatch(all, /event not found/, `${cmd}：${value}`);
+        assert.ok(out.stdout.includes(`<<${value}>>`), `${cmd} 还原的值不对：${value}\n${all}`);
+      }
     }
   });
 });

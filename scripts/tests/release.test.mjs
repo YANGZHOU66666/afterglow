@@ -163,14 +163,14 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     assert.equal(git(remote, 'rev-parse', 'main'), remoteBefore, '远程仓库没有收到任何东西');
   });
 
-  it('问题 16：sync 用 --originals 指定目录（路径带空格）时，提示的命令带着同一个目录', async () => {
+  it('问题 16、21：sync 用 --originals 指定目录（路径带空格、单引号、!）时，提示的命令带着同一个目录', async () => {
     // 先恢复一张照片，再指向一个空文件夹
     await writeFile(
       path.join(originals, 'other', '01.jpg'),
       await sharp({ create: { width: 300, height: 200, channels: 3, background: '#208060' } }).jpeg().toBuffer(),
     );
     assert.equal(npmRun(['sync', '--', '--allow-delete', '--no-build']).status, 0);
-    const empty = path.join(tmp, '空的 原图目录');
+    const empty = path.join(tmp, "空的 '原图' 目录!"); // 问题 21：带单引号和 !
     await mkdir(empty, { recursive: true });
     const blocked = spawnSync('npm', ['run', 'sync', '--', '--originals', empty, '--no-build'], {
       cwd: repo,
@@ -180,7 +180,7 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 240_000
     const output = `${blocked.stdout}${blocked.stderr}`;
     assert.equal(blocked.status, 1, output);
     const command = suggested(output);
-    assert.equal(command, `npm run sync -- --originals "${empty}" --no-build --allow-delete`);
+    assert.equal(command, `npm run sync -- --originals '${empty.replace(/'/g, "'\\''")}' --no-build --allow-delete`);
     const r = runInShell(command);
     assert.equal(r.status, 0, r.output);
     assert.ok(r.output.includes(`原图目录：${empty}`), '用的是同一个目录');
