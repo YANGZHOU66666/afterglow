@@ -1,0 +1,49 @@
+# 推送到 main 后自动构建并部署到 GitHub Pages。
+# 仓库设置 → Pages → Source 要选「GitHub Actions」。
+#
+# 构建只用仓库里已经提交的母版图和 src/content/gallery.json（由 npm run sync 生成），
+# 不需要 originals/ 原图。
+name: 部署到 GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 默认只给读代码的权限。部署用的权限只给 deploy 这一步：
+# build 会安装第三方依赖、运行它们的安装脚本，不让它拿到发布网站的权限。
+permissions:
+  contents: read
+
+# 同一时间只部署一个版本；正在进行的部署不取消，让它跑完
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取出代码
+        uses: actions/checkout@v7
+
+      - name: 安装依赖、构建、打包上传
+        uses: withastro/action@v6
+        # 默认：Node 24、按 package-lock.json 用 npm、运行 npm run build，并缓存优化过的图片
+
+      - name: 检查构建结果（网址前缀、图片元数据）
+        run: npm run verify
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # 发布到 GitHub Pages
+      id-token: write # 向 GitHub Pages 证明「这次部署来自本仓库的流程」
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

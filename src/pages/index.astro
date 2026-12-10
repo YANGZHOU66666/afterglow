@@ -1,0 +1,95 @@
+---
+/**
+ * 占位首页（M0）：只用来验证文件夹同步、数据格式、<Picture> 输出和 /photos/ 前缀。
+ * 故意不加任何样式。真正的页面等用户批准设计稿后在 M1 实现。
+ */
+import { Picture } from 'astro:assets';
+import { render } from 'astro:content';
+import { altText, getAllSeries, getFeaturedPhotos, getSite } from '../lib/gallery';
+
+const site = await getSite();
+const allSeries = await getAllSeries();
+const featured = await getFeaturedPhotos();
+const seriesTitle = new Map(allSeries.map((s) => [s.id, s.data.title]));
+const base = import.meta.env.BASE_URL; // "/photos/"
+
+// 只渲染写了正文的条目
+const SiteIntro = site.body ? (await render(site)).Content : undefined;
+const seriesIntros = new Map(
+  await Promise.all(allSeries.filter((s) => s.body).map(async (s) => [s.id, (await render(s)).Content] as const)),
+);
+const captions = new Map(
+  await Promise.all(
+    allSeries.flatMap((s) => s.photos).filter((p) => p.body).map(async (p) => [p.id, (await render(p)).Content] as const),
+  ),
+);
+
+// 先按这组断点出图（再加上母版图本身的宽度），M1 再根据设计稿定
+const widths = [480, 960, 1600, 2400];
+const sizes = '100vw';
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{site.data.title}（占位页）</title>
+    {site.data.summary && <meta name="description" content={site.data.summary} />}
+    <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <h1>{site.data.title}</h1>
+    <p>M0 占位页：只验证数据和图片流程，没有任何设计。</p>
+    {SiteIntro && <SiteIntro />}
+
+    <nav>
+      <ul>
+        <li><a href={base}>首页</a></li>
+        {allSeries.map((s) => <li><a href={`${base}#${s.id}`}>{s.data.title}</a></li>)}
+      </ul>
+    </nav>
+
+    <h2>首页精选（{featured.length} 张）</h2>
+    <ul>
+      {featured.map((p) => <li>{p.data.title ?? p.data.slug}（{seriesTitle.get(p.data.series.id)}）</li>)}
+    </ul>
+
+    {allSeries.map((s) => {
+      const Intro = seriesIntros.get(s.id);
+      return (
+        <section id={s.id}>
+          <h2>{s.data.title}</h2>
+          {Intro && <Intro />}
+          <p>网址名：{s.id} · 封面：{s.coverPhoto.data.slug} · {s.photos.length} 张</p>
+          <ol>
+            {s.photos.map((p) => {
+              const Caption = captions.get(p.id);
+              return (
+                <li>
+                  <p>
+                    {p.data.title ?? '（无标题）'}
+                    {p.data.featured && ' · 精选'}
+                    {' · '}{p.data.slug} · {p.data.width}×{p.data.height}
+                    {' · '}拍摄参数：{p.data.exif ? JSON.stringify(p.data.exif) : '无'}
+                  </p>
+                  {Caption && <Caption />}
+                  <img src={p.data.placeholder} width="16" alt="" />
+                  <Picture
+                    src={p.data.image}
+                    alt={altText(p, s)}
+                    widths={[...widths.filter((w) => w < p.data.image.width), p.data.image.width]}
+                    sizes={sizes}
+                    formats={['avif', 'webp']}
+                    fallbackFormat="jpg"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      );
+    })}
+  </body>
+</html>
