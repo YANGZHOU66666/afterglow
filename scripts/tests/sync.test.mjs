@@ -218,6 +218,24 @@ describe('npm run sync 的同步规则', () => {
     assert.equal((await gallery()).series.length, 1);
   });
 
+  it('问题 19：.jfif、.jpe 当成 JPEG 正常处理', async () => {
+    await put('new-york/03-download.jfif', await jpeg('#704030', { gps: true }));
+    await put('new-york/04-old.JPE', await jpeg('#304070'));
+    const r = await sync();
+    assert.deepEqual(r.errors, []);
+    assert.deepEqual(r.changes.added.sort(), ['new-york/03-download.jfif', 'new-york/04-old.JPE']);
+    assert.ok(!r.warnings.some((w) => w.includes('03-download') || w.includes('04-old')), '不再提示');
+    const ny = (await gallery()).series.find((/** @type {any} */ s) => s.id === 'new-york');
+    const files = ny.photos.map((/** @type {any} */ p) => p.file);
+    assert.ok(files.includes('new-york/03-download.jpg') && files.includes('new-york/04-old.jpg'), files.join());
+    assert.ok(master('new-york/03-download.jpg'));
+    const text = await readFile(path.join(root, GALLERY_FILE), 'utf8');
+    assert.ok(!/SN-0001|37\.8|122\.4/.test(text), '隐私：GPS、序列号同样不进数据');
+    await del('new-york/03-download.jfif');
+    await del('new-york/04-old.JPE');
+    await sync();
+  });
+
   it('问题 14：只删了照片，不报「文字有改动」', async () => {
     await put('new-york/02-extra.jpg', await jpeg('#405060'));
     await put('new-york/00-first.jpg', await jpeg('#506070'));

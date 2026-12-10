@@ -21,7 +21,18 @@ import { HEIC_EXTENSIONS } from './heic.mjs';
 import { parseTextFile, summarize } from './text-file.mjs';
 
 /** 照片格式。HEIC/HEIF 在 Mac 上自动转换；别的电脑上转换不了时，由 sync-core 跳过并提示（见 heic.mjs）。 */
-export const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.avif', ...HEIC_EXTENSIONS];
+export const PHOTO_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.jfif', // 网上下载的图片常见这个扩展名，其实就是 JPEG
+  '.jpe',
+  '.png',
+  '.tif',
+  '.tiff',
+  '.webp',
+  '.avif',
+  ...HEIC_EXTENSIONS,
+];
 /** RAW 格式：认得但处理不了，会提醒用户先导出成 JPEG。 */
 const RAW = /\.(dng|cr2|cr3|nef|nrw|arw|srf|sr2|raf|orf|rw2|pef|srw|x3f|3fr|iiq|erf|kdc|mrw|raw)$/i;
 /** 其他图片格式：不支持，提醒用户导出成 JPEG（不再悄悄跳过）。 */
