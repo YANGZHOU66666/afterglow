@@ -81,6 +81,13 @@ describe('更新网站.command', { skip }, () => {
     assert.doesNotMatch(r.output, /做完了。/);
   });
 
+  it('删除保险问的时候选了不删（退出码 3）：不再说「没有做完」「请看上面带 ✗ 的提示」，退出码照旧不是 0', () => {
+    const r = run(path.join(repo, NAME), { FAKE_STATUS: '3' });
+    assert.equal(r.status, 3);
+    assert.doesNotMatch(r.output, /没有做完|请看上面带 ✗ 的提示|做完了。/);
+    assert.match(r.output, /按任意键关闭这个窗口……/);
+  });
+
   it('放错了地方：说清楚要放在哪，不运行发布', () => {
     const lost = path.join(tmp, '别处');
     mkdirSync(lost);

@@ -9,6 +9,12 @@ import { createInterface } from 'node:readline';
 export const ASK_DELETE_ENV = 'AFTERGLOW_ASK_DELETE';
 
 /**
+ * 用户回答「不删」时 sync 的退出码。不算出错，但这次没有发布，所以不是 0。
+ * release 和「更新网站.command」认出它，就不再接「没通过」「请看上面带 ✗ 的提示」这些话。
+ */
+export const DELETE_DECLINED_EXIT = 3;
+
+/**
  * 删除保险拦下的是哪一种（sync.js 写在报告里）
  * @typedef {{ kind: 'mass-delete', ids: string[], before: number } | { kind: 'catalog-unreadable', file: string, reason: string }} BlockedDelete
  */

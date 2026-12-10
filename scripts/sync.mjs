@@ -21,7 +21,7 @@ import { PHOTO_PIPELINE } from '../site.config.mjs';
 import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.js';
 import { describeFailure } from './lib/crash.js';
 import { holdLock } from './lib/lock.js';
-import { ASK_DELETE_ENV, askYes, deletePrompt } from './lib/confirm-delete.js';
+import { ASK_DELETE_ENV, DELETE_DECLINED_EXIT, askYes, deletePrompt } from './lib/confirm-delete.js';
 import { explainLoadFailure, preflight } from './lib/preflight.js';
 import { displayPath, findOriginalsDir } from './lib/locate.js';
 // 用到依赖（sharp、astro……）的模块在 main() 里检查过依赖之后再加载，见 lib/preflight.js
@@ -145,8 +145,8 @@ async function main() {
       const others = report.problems.filter((p) => p.code !== 'sync.mass-delete' && p.code !== 'sync.catalog-unreadable');
       const otherLines = fmt.formatProblems(others, { maxWarnings: 10, moreHint: '运行 npm run config:check 看全部' });
       if (otherLines.length) console.log(`\n${otherLines.join('\n')}`);
-      console.error('\n✗ 没有删除。这次什么都没改');
-      return 1;
+      console.log('\n✗ 没有删除，这次什么都没改，也没有发布。');
+      return DELETE_DECLINED_EXIT;
     }
   }
 

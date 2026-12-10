@@ -17,7 +17,7 @@ export function describeFailure(error) {
   const detail = error instanceof Error ? error.stack || `${error.name}: ${error.message}` : String(error);
   return [
     '✗ 出了意外的错误，这次没有做完。',
-    '  这多半是程序的问题，不是你操作错了。请把下面「技术信息」这一段整个复制下来，发给维护网站代码的人看。',
+    '  这多半是程序的问题，不是你操作错了。请把下面「技术信息」这一段整个复制下来，发给帮你维护网站的人（比如贴给 Claude）。',
     '',
     '── 技术信息 ──',
     detail,

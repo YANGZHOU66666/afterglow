@@ -48,9 +48,12 @@ export AFTERGLOW_ASK_DELETE=1
 npm run release
 status=$?
 
+# 3：删除保险问的时候选了不删。上面已经说了「没有删除……也没有发布」，不算出错，这里不再多说
 echo
 if [ "$status" -eq 0 ]; then
   echo "✓ 做完了。"
+elif [ "$status" -eq 3 ]; then
+  :
 else
   echo "✗ 没有做完。请看上面带 ✗ 的提示，照着改好以后，再双击一次这个文件。"
 fi

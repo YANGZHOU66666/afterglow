@@ -110,10 +110,11 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
 
   it('双击「更新网站」时删除保险在窗口里问：列出要删哪几张；不回答 y 就什么都不改（独立审查第 8 条）', () => {
     const r = npmRun(['release', '--', '--no-push'], { env: { AFTERGLOW_ASK_DELETE: '1' }, input: 'n\n' });
-    assert.equal(r.status, 1, r.output);
+    assert.equal(r.status, 3, `选了不删：不算出错，但退出码不是 0\n${r.output}`);
     assert.match(r.output, /这次会从网站上删掉 \d+ 张照片（原来共 \d+ 张）：\n {2}- /);
     assert.match(r.output, /确定要从网站上删掉这些照片吗？输入 y 回车就删；直接回车就不删，这次什么都不改：/);
-    assert.match(r.output, /✗ 没有删除。这次什么都没改/);
+    assert.deepEqual(r.output.split('\n').filter((l) => l.includes('✗')), ['✗ 没有删除，这次什么都没改，也没有发布。'], '只说这一句');
+    assert.doesNotMatch(r.output, /同步或检查没通过|按上面的提示/);
     assert.ok(!r.output.includes('--allow-delete'), '不叫双击的人加参数');
     assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '1', '没有提交');
   });

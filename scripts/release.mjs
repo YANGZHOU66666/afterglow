@@ -26,6 +26,7 @@ import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-
 import { damagedReminder } from './lib/photos/photo-errors.js';
 import { describeFailure } from './lib/crash.js';
 import { LOCK_OWNER_ENV, holdLock } from './lib/lock.js';
+import { DELETE_DECLINED_EXIT } from './lib/confirm-delete.js';
 import { explainLoadFailure, preflight } from './lib/preflight.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -146,6 +147,8 @@ async function main() {
     // sync 提前出错时没有写
   }
   rmSync(reportDir, { recursive: true, force: true });
+  // 用户在窗口里选了不删：sync 已经说过「没有删除……也没有发布」，这里不再接一句「没通过」
+  if (synced.status === DELETE_DECLINED_EXIT) process.exit(DELETE_DECLINED_EXIT);
   if (synced.status !== 0) stop('同步或检查没通过，这次不发布。按上面的提示改好后再运行 npm run release');
 
   // 3. 提交（只提交同步生成的文件）

@@ -181,7 +181,7 @@ describe('npm run config:check（端到端）', () => {
     const at = r.stderr.indexOf('✗ 出了意外的错误，这次没有做完。');
     assert.ok(at >= 0, r.stderr.slice(0, 300));
     assert.ok(r.stderr.indexOf('── 技术信息 ──') > at, '技术信息在中文说明后面');
-    assert.match(r.stderr, /请把下面「技术信息」这一段整个复制下来，发给维护网站代码的人看/);
+    assert.match(r.stderr, /请把下面「技术信息」这一段整个复制下来，发给帮你维护网站的人（比如贴给 Claude）。/);
   });
 
   it('有错时退出码 1，列出每一处', () => {
