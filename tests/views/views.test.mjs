@@ -149,7 +149,7 @@ describe('系列页', () => {
     assert.equal(v.cells[0].href, '/photos/p/11-shanghai-suzhou-creek-overcast/');
   });
 
-  it('缺英文：英文页退回中文并带 lang（示例里 blue-hour 的介绍没写英文）', () => {
+  it('缺英文：英文页退回中文并带 lang（夹具里 blue-hour 的介绍去掉了英文）', () => {
     const v = views.seriesPages(site, 'en').find((s) => s.id === 'blue-hour');
     assert.equal(v?.intro?.lang, 'zh-CN');
     assert.equal(v?.heading.lang, undefined);
@@ -170,7 +170,7 @@ describe('照片的格子', () => {
 
   it('图片描述：描述 → 标题 → 所在列表第 N 张；「来自」写主系列', () => {
     const cell = photoCell(site, 'en', '06-nyc-f-train-skyline', { from: true });
-    assert.equal(cell.alt.lang, 'zh-CN', '示例里这张的描述没写英文：退回中文');
+    assert.equal(cell.alt.lang, 'zh-CN', '夹具里这张的描述去掉了英文：退回中文');
     assert.deepEqual(cell.from, { title: { text: 'New York · Late Autumn' }, href: '/photos/en/new-york-autumn/' });
     const noText = exampleSite((cfg) => delete cfg.photos['09-nyc-seagull']);
     assert.equal(photoCell(noText, 'zh', '09-nyc-seagull').alt.text, '纽约 · 深秋 第 4 张');
@@ -235,7 +235,7 @@ describe('全部系列、关于、404', () => {
 
   it('关于：正文、联系方式原样输出网址（mailto、外站）', () => {
     const v = views.about(site, 'en');
-    assert.deepEqual(v.contacts.map((c) => c.href), ['mailto:you@example.com', 'https://www.instagram.com/your-name/']);
+    assert.deepEqual(v.contacts.map((c) => c.href), ['mailto:you@example.com', 'https://example.com/your-instagram']);
     assert.deepEqual(v.contacts.map((c) => c.label), [{ text: 'Email' }, { text: 'Instagram' }]);
   });
 

@@ -169,7 +169,7 @@ describe('npm run config:check（端到端）', () => {
     assert.equal(r.status, 1);
     assert.match(r.stdout, /✗ 有 2 处要改/);
     assert.match(r.stdout, /e2e\.json 第 19 行：「heroCount」（首图轮播张数）要在 1 到 12 之间，现在写的是 0/);
-    assert.match(r.stdout, /e2e\.json 第 125 行：不认识「eng」，是不是想写「en」？/);
+    assert.match(r.stdout, /e2e\.json 第 128 行：不认识「eng」，是不是想写「en」？/);
   });
 
   it('参数写错', () => {

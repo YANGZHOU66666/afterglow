@@ -148,6 +148,9 @@
       "intro": {
         "zh": [
           "示例系列：演示一张照片可以同时放进两个系列。这三张也在各自城市的系列里。"
+        ],
+        "en": [
+          "A sample series showing that one photo can belong to two series. These three also appear in their own cities' series."
         ]
       },
       "cover": "15-shanghai-nanjing-road-blue-hour",
@@ -182,7 +185,7 @@
           "zh": "Instagram",
           "en": "Instagram"
         },
-        "url": "https://www.instagram.com/your-name/"
+        "url": "https://example.com/your-instagram"
       }
     ]
   },
@@ -333,7 +336,8 @@
         "en": "The F Train"
       },
       "alt": {
-        "zh": "布鲁克林高架站台，F 线列车进站，远处是阴天下的曼哈顿"
+        "zh": "布鲁克林高架站台，F 线列车进站，远处是阴天下的曼哈顿",
+        "en": "An F train pulling into an elevated platform in Brooklyn, with Manhattan under an overcast sky in the distance"
       },
       "date": "2024-11",
       "mainSeries": "new-york-autumn",
@@ -378,7 +382,8 @@
       "id": "08-nyc-brooklyn-bridge-blue-hour",
       "sourceHash": "sha256:16c54f15125b3bf76d561acc838e632db2367adc96811c16b1f13c056d0997b2",
       "alt": {
-        "zh": "蓝调时刻的布鲁克林大桥步道，桥塔亮着灯"
+        "zh": "蓝调时刻的布鲁克林大桥步道，桥塔亮着灯",
+        "en": "The Brooklyn Bridge walkway at blue hour, its towers lit"
       },
       "date": "2024-11",
       "mainSeries": "new-york-autumn",
@@ -394,7 +399,8 @@
       "id": "09-nyc-seagull",
       "sourceHash": "sha256:efe9756675faa1a28b157ce96a92d37379bca549ec76e7c721742c74fb817a85",
       "alt": {
-        "zh": "栏杆上的一只海鸥，背景虚化"
+        "zh": "栏杆上的一只海鸥，背景虚化",
+        "en": "A seagull perched on a railing, the background blurred"
       },
       "date": "2024-10",
       "mainSeries": "new-york-autumn",
@@ -451,7 +457,8 @@
         ]
       },
       "alt": {
-        "zh": "阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼"
+        "zh": "阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼",
+        "en": "Suzhou Creek on an overcast day, an old apartment block on the left and the Oriental Pearl Tower and Lujiazui towers in the distance"
       },
       "date": "2025-08",
       "mainSeries": "shanghai-summer",
@@ -467,7 +474,8 @@
       "id": "12-shanghai-storefront-dusk",
       "sourceHash": "sha256:ce179c1126b545495896722d8d88538fd67875b8ff8f918767adef70bb587e0a",
       "alt": {
-        "zh": "傍晚街角的一家小店，橱窗亮着暖黄色的灯，门前是石砖路面"
+        "zh": "傍晚街角的一家小店，橱窗亮着暖黄色的灯，门前是石砖路面",
+        "en": "A small corner shop at dusk, its windows glowing warm yellow above a stone-paved street"
       },
       "date": "2025-08",
       "mainSeries": "shanghai-summer",
@@ -487,7 +495,8 @@
         "en": "Crossing Nanjing Road"
       },
       "alt": {
-        "zh": "傍晚的南京路步行街路口，两边是老建筑，街上行人很多"
+        "zh": "傍晚的南京路步行街路口，两边是老建筑，街上行人很多",
+        "en": "A crossing on Nanjing Road at dusk, lined with old buildings and crowded with people"
       },
       "date": "2025-08",
       "mainSeries": "shanghai-summer",
@@ -532,7 +541,8 @@
       "id": "15-shanghai-nanjing-road-blue-hour",
       "sourceHash": "sha256:13ecb4aea358170fe94856a710dcd786ce80469383f6ef524ba0eb6c4878ad13",
       "alt": {
-        "zh": "蓝调时刻的南京路步行街，两边商店亮着灯，行人往前走"
+        "zh": "蓝调时刻的南京路步行街，两边商店亮着灯，行人往前走",
+        "en": "Nanjing Road pedestrian street at blue hour, shops lit on both sides and people walking ahead"
       },
       "date": "2025-07",
       "mainSeries": "shanghai-summer",
@@ -560,7 +570,8 @@
         ]
       },
       "alt": {
-        "zh": "夜里的外滩全景，海关大楼的钟楼和一排老建筑亮着金色的灯，前面是看夜景的人群"
+        "zh": "夜里的外滩全景，海关大楼的钟楼和一排老建筑亮着金色的灯，前面是看夜景的人群",
+        "en": "A night panorama of the Bund: the Custom House clock tower and a row of old buildings lit in gold, with a crowd taking in the view"
       },
       "date": "2025-07",
       "mainSeries": "shanghai-summer",
@@ -576,7 +587,8 @@
       "id": "17-shanghai-candy-store-night",
       "sourceHash": "sha256:5298cb7e89b44b008922bbb557e4a0c55f5ce761d9d70a1e9835a9b45d2597f6",
       "alt": {
-        "zh": "夜里的商场外墙，一家糖果店的橱窗上贴满彩色的圆形笑脸，行人从门前经过"
+        "zh": "夜里的商场外墙，一家糖果店的橱窗上贴满彩色的圆形笑脸，行人从门前经过",
+        "en": "A mall front at night, a candy store window covered in colorful round smiley faces, with people walking past"
       },
       "date": "2025-07",
       "mainSeries": "shanghai-summer",

@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * 视图测试的夹具（ARCHITECTURE.md 2.4「测试」）：示例配置（17 张，中英双语、故意缺几处英文）组装出发布数据，
- * 再加一张只在精选里的照片。不读真实的 originals/，不用 Astro、不用构建。
+ * 视图测试的夹具（ARCHITECTURE.md 2.4「测试」）：示例配置（17 张，中英双语）组装出发布数据，
+ * 去掉两处英文（测退回中文），再加一张只在精选里的照片。不读真实的 originals/，不用 Astro、不用构建。
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,8 @@ const EXAMPLE = fileURLToPath(new URL('../../schema/afterglow.example.json', imp
 const PANORAMAS = new Set(['12-shanghai-storefront-dusk', '16-shanghai-bund-night-panorama', '17-shanghai-candy-store-night']);
 /** 只在精选里的照片（不在任何系列里） */
 export const FEATURED_ONLY = '99-featured-only';
+/** 夹具里去掉了英文图片描述的照片 */
+export const MISSING_EN_ALT = '06-nyc-f-train-skyline';
 
 /**
  * @param {(config: any) => void} [edit] 改一下示例配置再组装
@@ -21,6 +23,10 @@ export const FEATURED_ONLY = '99-featured-only';
 export function exampleCatalog(edit) {
   const raw = JSON.parse(readFileSync(EXAMPLE, 'utf8'));
   raw.home.featured.push(FEATURED_ONLY);
+  // 故意缺两处英文，测退回中文：blue-hour 的介绍、06 的图片描述
+  const blueHour = raw.series.find((/** @type {any} */ s) => s.id === 'blue-hour');
+  blueHour.intro = blueHour.intro.zh;
+  raw.photos[MISSING_EN_ALT].alt = raw.photos[MISSING_EN_ALT].alt.zh;
   edit?.(raw);
   const loaded = parseConfig(JSON.stringify(raw, null, 2), 'afterglow.json');
   if (!loaded.value) throw new Error(JSON.stringify(loaded.problems));

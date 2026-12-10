@@ -98,7 +98,10 @@
     {
       "id": "blue-hour",
       "title": { "zh": "蓝调时刻", "en": "Blue Hour" },
-      "intro": "示例系列：演示一张照片可以同时放进两个系列。这三张也在各自城市的系列里。",
+      "intro": {
+        "zh": "示例系列：演示一张照片可以同时放进两个系列。这三张也在各自城市的系列里。",
+        "en": "A sample series showing that one photo can belong to two series. These three also appear in their own cities' series."
+      },
       "cover": "15-shanghai-nanjing-road-blue-hour",
       "photos": [
         "02-sf-skyline-lavender-dusk",
@@ -167,7 +170,10 @@
     },
     "06-nyc-f-train-skyline": {
       "title": { "zh": "F 线进站", "en": "The F Train" },
-      "alt": "布鲁克林高架站台，F 线列车进站，远处是阴天下的曼哈顿",
+      "alt": {
+        "zh": "布鲁克林高架站台，F 线列车进站，远处是阴天下的曼哈顿",
+        "en": "An F train pulling into an elevated platform in Brooklyn, with Manhattan under an overcast sky in the distance"
+      },
       "date": "2024-11"
     },
     "07-nyc-washington-square-autumn": {
@@ -183,11 +189,17 @@
       "date": "2024-11"
     },
     "08-nyc-brooklyn-bridge-blue-hour": {
-      "alt": "蓝调时刻的布鲁克林大桥步道，桥塔亮着灯",
+      "alt": {
+        "zh": "蓝调时刻的布鲁克林大桥步道，桥塔亮着灯",
+        "en": "The Brooklyn Bridge walkway at blue hour, its towers lit"
+      },
       "date": "2024-11"
     },
     "09-nyc-seagull": {
-      "alt": "栏杆上的一只海鸥，背景虚化",
+      "alt": {
+        "zh": "栏杆上的一只海鸥，背景虚化",
+        "en": "A seagull perched on a railing, the background blurred"
+      },
       "date": "2024-10"
     },
     "10-nyc-street-poet": {
@@ -208,16 +220,25 @@
         "zh": "要下雨了，河上的游船都靠了岸。",
         "en": "Rain was coming, and the tour boats had all pulled in."
       },
-      "alt": "阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼",
+      "alt": {
+        "zh": "阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼",
+        "en": "Suzhou Creek on an overcast day, an old apartment block on the left and the Oriental Pearl Tower and Lujiazui towers in the distance"
+      },
       "date": "2025-08"
     },
     "12-shanghai-storefront-dusk": {
-      "alt": "傍晚街角的一家小店，橱窗亮着暖黄色的灯，门前是石砖路面",
+      "alt": {
+        "zh": "傍晚街角的一家小店，橱窗亮着暖黄色的灯，门前是石砖路面",
+        "en": "A small corner shop at dusk, its windows glowing warm yellow above a stone-paved street"
+      },
       "date": "2025-08"
     },
     "13-shanghai-nanjing-road-crossing": {
       "title": { "zh": "南京路的路口", "en": "Crossing Nanjing Road" },
-      "alt": "傍晚的南京路步行街路口，两边是老建筑，街上行人很多",
+      "alt": {
+        "zh": "傍晚的南京路步行街路口，两边是老建筑，街上行人很多",
+        "en": "A crossing on Nanjing Road at dusk, lined with old buildings and crowded with people"
+      },
       "date": "2025-08"
     },
     "14-shanghai-pudong-skyline-night": {
@@ -233,7 +254,10 @@
       "date": "2025-07"
     },
     "15-shanghai-nanjing-road-blue-hour": {
-      "alt": "蓝调时刻的南京路步行街，两边商店亮着灯，行人往前走",
+      "alt": {
+        "zh": "蓝调时刻的南京路步行街，两边商店亮着灯，行人往前走",
+        "en": "Nanjing Road pedestrian street at blue hour, shops lit on both sides and people walking ahead"
+      },
       "date": "2025-07",
       "mainSeries": "shanghai-summer"
     },
@@ -243,11 +267,17 @@
         "zh": "十点以后，江边的人还是很多。",
         "en": "Past ten at night, the riverfront was still crowded."
       },
-      "alt": "夜里的外滩全景，海关大楼的钟楼和一排老建筑亮着金色的灯，前面是看夜景的人群",
+      "alt": {
+        "zh": "夜里的外滩全景，海关大楼的钟楼和一排老建筑亮着金色的灯，前面是看夜景的人群",
+        "en": "A night panorama of the Bund: the Custom House clock tower and a row of old buildings lit in gold, with a crowd taking in the view"
+      },
       "date": "2025-07"
     },
     "17-shanghai-candy-store-night": {
-      "alt": "夜里的商场外墙，一家糖果店的橱窗上贴满彩色的圆形笑脸，行人从门前经过",
+      "alt": {
+        "zh": "夜里的商场外墙，一家糖果店的橱窗上贴满彩色的圆形笑脸，行人从门前经过",
+        "en": "A mall front at night, a candy store window covered in colorful round smiley faces, with people walking past"
+      },
       "date": "2025-07"
     }
   },
@@ -265,7 +295,7 @@
     },
     "contacts": [
       { "label": { "zh": "邮箱", "en": "Email" }, "url": "mailto:you@example.com" },
-      { "label": "Instagram", "url": "https://www.instagram.com/your-name/" }
+      { "label": "Instagram", "url": "https://example.com/your-instagram" }
     ]
   },
 
