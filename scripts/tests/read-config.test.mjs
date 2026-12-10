@@ -97,6 +97,14 @@ describe('checkSchemaPointer', () => {
       where: { file: 'afterglow.json', line: 2 },
     }]);
   });
+
+  it('代码不在 photos/ 里（临时的工作目录）：只说找不到，不给改法', () => {
+    const tmpSchema = path.join(ws, 'work', 'm1', 'schema', 'afterglow.schema.json');
+    mkdirSync(path.dirname(tmpSchema), { recursive: true });
+    writeFileSync(tmpSchema, '{}');
+    const p = checkSchemaPointer(configFile, load('"../nope/afterglow.schema.json"'), tmpSchema);
+    assert.deepEqual(p.map((x) => x.message), ['「$schema」写的 ../nope/afterglow.schema.json 找不到，编辑器里不会有提示']);
+  });
 });
 
 describe('formatProblems', () => {

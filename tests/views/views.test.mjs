@@ -244,6 +244,10 @@ describe('全部系列、关于、404', () => {
     assert.deepEqual(v.variants.map((x) => [x.locale, x.htmlLang, x.idSuffix]), [['zh', 'zh-CN', ''], ['en', 'en', '-en']]);
     assert.deepEqual(v.variants.map((x) => x.langSwitch?.href), ['/photos/en/', '/photos/']);
     assert.deepEqual(v.variants.map((x) => x.documentTitle), ['找不到这一页 · Afterglow', 'Page not found · Afterglow']);
+    assert.deepEqual(v.variants.map((x) => x.home), [
+      { href: '/photos/', label: '回到首页' },
+      { href: '/photos/en/', label: 'Go to the home page' },
+    ], 'DESIGN 第 5 节总表');
     assert.ok(v.variants.every((x) => x.chrome.drawer.series.every((s) => !s.current)), '没有当前项');
   });
 });

@@ -117,8 +117,13 @@ export function findConfigFile({ root, config, originals, env = process.env }) {
   return { error: `找不到配置文件 originals/${CONFIG_FILENAME}。用 --config <文件> 或环境变量 AFTERGLOW_CONFIG 指定` };
 }
 
+/** 正式的代码仓库叫这个名字（INTEGRATION.md）：只有代码在这里时，才给出「应该写」的路径 */
+const REPO_DIR_NAME = 'photos';
+
 /**
- * 「$schema」指向的说明文件找不找得到（4.4 最后一行）。找不到时提醒该怎么写。不写这一行不算问题。
+ * 「$schema」指向的说明文件找不找得到（4.4 最后一行）。不写这一行不算问题。
+ * 找不到时提醒；代码在正式的 photos/ 仓库里时，再说该怎么写。
+ * 在临时的工作目录（例如 work/m1）里运行时不给改法：照着改了，合并回 photos/ 以后反而会错。
  * @param {string} configFile 配置文件的路径
  * @param {LoadedConfig} loaded
  * @param {string} schemaFile 仓库里的 schema/afterglow.schema.json
@@ -128,12 +133,14 @@ export function checkSchemaPointer(configFile, loaded, schemaFile) {
   const pointer = loaded.config.$schema;
   if (pointer === undefined || /^https?:\/\//.test(pointer)) return [];
   if (existsSync(path.resolve(path.dirname(configFile), pointer))) return [];
+  const message = `「$schema」写的 ${pointer} 找不到，编辑器里不会有提示`;
+  const inRepo = path.basename(path.dirname(path.dirname(schemaFile))) === REPO_DIR_NAME;
   let should = path.relative(path.dirname(configFile), schemaFile).split(path.sep).join('/');
   if (!should.startsWith('.')) should = `./${should}`;
   return [{
     level: 'warning',
     code: 'config.schema-pointer',
-    message: `「$schema」写的 ${pointer} 找不到，编辑器里不会有提示。照现在的文件夹，应该写 "${should}"`,
+    message: inRepo ? `${message}。照现在的文件夹，应该写 "${should}"` : message,
     where: loaded.positionOf(['$schema']),
   }];
 }
