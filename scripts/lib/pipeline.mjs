@@ -34,6 +34,33 @@ export function settingsKey(s) {
 }
 
 /**
+ * 少量「多余字节」（Corrupt JPEG data: N extraneous bytes before marker）是有些相机、手机的
+ * 正常照片也会有的，不算损坏。真正损坏时这个数一般很大（实测几万），或者是别的警告。
+ */
+const HARMLESS_EXTRANEOUS_BYTES = 100;
+
+/**
+ * 用最严格的方式（遇到任何解码警告就停）再完整解码一遍，看照片中间有没有损坏的数据。
+ *
+ * 正常处理用的是 failOn: 'error'：中间数据损坏（拷贝中断后被补零、磁盘坏了）的 JPEG 照样能处理，
+ * 只是会花屏。不直接改成 'warning' 拦下，是怕误伤带少量多余字节的正常照片。
+ * 所以照常处理，这里只用来提醒用户看一眼预览。只对新增或改过的照片做，600 万像素约 20–50 毫秒。
+ * 字节翻转之类的损坏有时解码层面查不出来，只能靠看预览。
+ * @param {Buffer} input
+ * @returns {Promise<boolean>} true = 可能有损坏
+ */
+export async function looksDamaged(input) {
+  try {
+    await sharp(input, { failOn: 'warning', limitInputPixels: MAX_INPUT_PIXELS }).stats();
+    return false;
+  } catch (error) {
+    const extraneous = (error instanceof Error ? error.message : '').match(/(\d+) extraneous bytes before marker/i);
+    if (extraneous && Number(extraneous[1]) < HARMLESS_EXTRANEOUS_BYTES) return false;
+    return true;
+  }
+}
+
+/**
  * @param {Buffer} input 原图内容
  * @param {PipelineSettings} settings
  */
@@ -70,6 +97,8 @@ export async function renderMaster(input, settings) {
     width: info.width,
     height: info.height,
     placeholder: `data:image/webp;base64,${placeholderBuffer.toString('base64')}`,
+    /** 解码时发现数据可能损坏（照常处理了，但要提醒用户看预览） */
+    possiblyDamaged: await looksDamaged(input),
   };
 }
 

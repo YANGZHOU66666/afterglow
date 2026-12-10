@@ -16,6 +16,11 @@ export const PROBLEMS = {
   heic: `HEIC 转换失败：这张照片打不开，可能没拷完整或者已经损坏。请在「照片」App 里重新导出一份，${MOVE_OUT}`,
 };
 
+/** 照常处理了、但解码时发现数据可能损坏时的提醒（不拦下，见 pipeline.mjs 的 looksDamaged）。 */
+export const POSSIBLY_DAMAGED =
+  '这张照片可能有损坏（解码时发现有数据不完整）。已经照常处理，请用 npm run preview 在预览里看一下显示是否正常；' +
+  '有花屏或者错位的话，请重新导出一份放进来';
+
 /**
  * 图片太大时的说明。
  * @param {number} width @param {number} height @param {number} limit 像素上限

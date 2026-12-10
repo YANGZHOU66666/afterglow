@@ -163,3 +163,53 @@ describe('同步时遇到有问题的图片', () => {
     assert.equal(out.stdout.trim(), noSips ? '5' : '7');
   });
 });
+
+describe('问题 17：中间数据损坏（花屏）的 JPEG', () => {
+  /** 3000×2000、有细节的照片（数据足够多，中间损坏一段不会只落在文件头上） */
+  async function photoLike() {
+    const w = 3000;
+    const h = 2000;
+    const raw = Buffer.alloc(w * h * 3);
+    let seed = 1;
+    for (let i = 0; i < raw.length; i++) {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      raw[i] = ((i % (w * 3)) / 12 + (seed >>> 28)) & 0xff;
+    }
+    return sharp(raw, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 92 }).toBuffer();
+  }
+
+  /** @type {string} */ let tmp;
+  /** @type {Buffer} */ let good;
+  before(async () => {
+    tmp = await mkdtemp(path.join(os.tmpdir(), 'afterglow-damaged-'));
+    good = await photoLike();
+  });
+  after(() => rm(tmp, { recursive: true, force: true }));
+
+  it('照常处理和发布，但提示用户看预览；正常照片、少量多余字节的照片不提示', async () => {
+    const zeroed = Buffer.from(good);
+    zeroed.fill(0, Math.floor(good.length / 3), Math.floor(good.length / 3) + 20_000); // 拷贝中断后被补零
+    const flipped = Buffer.from(good);
+    for (let i = Math.floor(good.length / 2); i < good.length / 2 + 2000; i += 3) flipped[i] ^= 0xa5; // 磁盘坏了
+    const dqt = good.indexOf(Buffer.from([0xff, 0xdb]));
+    const extraBytes = Buffer.concat([good.subarray(0, dqt), Buffer.from([1, 2, 3]), good.subarray(dqt)]); // 有些相机的正常照片
+
+    const originals = path.join(tmp, 'originals');
+    await mkdir(path.join(originals, 's'), { recursive: true });
+    for (const [name, data] of Object.entries({ good, zeroed, flipped, extraBytes })) {
+      await writeFile(path.join(originals, 's', `${name}.jpg`), data);
+    }
+    const r = await syncGallery({ root: path.join(tmp, 'repo'), originalsDir: originals, settings: SETTINGS });
+    assert.deepEqual(r.errors, []);
+    assert.deepEqual(r.changes.added.sort(), ['s/extraBytes.jpg', 's/flipped.jpg', 's/good.jpg', 's/zeroed.jpg'], '都照常处理');
+    const flagged = r.warnings.filter((w) => w.includes('可能有损坏')).map((w) => w.split('：')[0]).sort();
+    assert.deepEqual(flagged, ['s/flipped.jpg', 's/zeroed.jpg']);
+    const w = r.warnings.find((x) => x.startsWith('s/zeroed.jpg'));
+    assert.match(w ?? '', /^s\/zeroed\.jpg：这张照片可能有损坏.*请用 npm run preview 在预览里看一下显示是否正常；有花屏或者错位的话，请重新导出一份放进来$/);
+
+    // 没改过的照片不再检查，也不再提示
+    const again = await syncGallery({ root: path.join(tmp, 'repo'), originalsDir: originals, settings: SETTINGS });
+    assert.equal(again.changes.unchanged, 4);
+    assert.ok(!again.warnings.some((x) => x.includes('可能有损坏')));
+  });
+});

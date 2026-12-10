@@ -23,7 +23,7 @@ import {
 import { extractExif } from './exif.mjs';
 import { textChangedBetween } from './gallery-diff.mjs';
 import { findHeicConverter, isHeic } from './heic.mjs';
-import { PROBLEMS, PhotoProblem, explainPhotoError } from './photo-errors.mjs';
+import { POSSIBLY_DAMAGED, PROBLEMS, PhotoProblem, explainPhotoError } from './photo-errors.mjs';
 import { renderMaster, settingsKey } from './pipeline.mjs';
 import { scanOriginals } from './scan.mjs';
 
@@ -254,6 +254,7 @@ async function syncOnce(
           image = { width: master.width, height: master.height, placeholder: master.placeholder };
           report.changes[old ? 'updated' : 'added'].push(photo.source);
           log(`  ✓ ${photo.source}  ${master.width}×${master.height}  ${Math.round(master.data.length / 1024)} KB`);
+          if (master.possiblyDamaged) report.warnings.push(`${photo.source}：${POSSIBLY_DAMAGED}`);
         }
 
         // 手写的拍摄参数覆盖 EXIF 里的同名字段
