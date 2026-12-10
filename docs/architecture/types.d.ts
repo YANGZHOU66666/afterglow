@@ -1,7 +1,7 @@
 /**
  * Afterglow 架构设计稿 · 类型定义（只有类型和接口，没有实现）
  *
- * 和 docs/ARCHITECTURE.md 配套。实现时，这份文件拆进 src/model/types.d.ts 等位置，
+ * 和 docs/ARCHITECTURE.md（设计稿 v2）配套。实现时，这份文件拆进 src/model/types.d.ts 等位置，
  * JS 文件用 JSDoc 的 import('…') 引用（M0 就是这样做的，astro check 会检查）。
  *
  * 分组和 ARCHITECTURE.md 第 2 节的模块对应：
@@ -80,6 +80,8 @@ export interface UiStrings {
   seeAllSeries(n: number): string;
   pageOf(current: number, total: number): string;
   fromSeries(seriesTitle: string): string;
+  /** 图片描述的第三档：「湾区 · 暮色 第 3 张」/ "Bay Area · Dusk, photo 3"（列表名是主系列或「精选」） */
+  nthInList(listTitle: string, n: number): string;
   previousPhoto: string;
   nextPhoto: string;
   rotateForLarger: string;
@@ -119,8 +121,9 @@ export interface ConfigLink {
 }
 
 export interface AfterglowConfig {
+  /** 给编辑器找 JSON Schema 用：配置在 originals/ 时写 "../photos/schema/afterglow.schema.json"（附录 A） */
   $schema?: string;
-  /** 配置格式的版本。改格式时加 1，旧文件由 migrate 在内存里升级 */
+  /** 配置格式的版本，现在只能写 1；不是 1 就报错（不做自动升级） */
   version: 1;
   site: {
     /** 默认 "Afterglow" */
@@ -183,10 +186,8 @@ export interface DisplaySettings {
 /** 读配置的结果：配置本身 + 每个值在文件里的位置（报错时用）。 */
 export interface LoadedConfig {
   config: AfterglowConfig;
-  /** 按 JSON 路径查位置，例如 ["series", 2, "photos", 0] */
+  /** 按 JSON 路径查位置，例如 ["series", 2, "photos", 0]。zod 只给路径，报错的行列号靠它找回来 */
   positionOf(path: (string | number)[]): SourcePosition | undefined;
-  /** 文件里写的版本比现在旧、在内存里升级过时为 true */
-  migratedFrom?: number;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -241,6 +242,14 @@ export interface MasterImage {
 
 /** 文字按语言分开存：中文必有，英文可能没有。 */
 export type Localized<T> = { zh: T } & Partial<Record<Exclude<Locale, 'zh'>, T>>;
+
+/**
+ * 配置里的文字 → 发布数据里的形状（src/model/localized.js，planCatalog 调用）。
+ * 一个字符串就是中文。英文没写、而且中文里没有汉字时（"Instagram"、人名、"Afterglow"），
+ * 当作两种语言通用：en 直接用同一份，不算缺英文，英文页上也不标 lang="zh-CN"。
+ */
+export declare function toLocalized(text: ConfigText): Localized<string[]>;
+export declare function toLocalizedLine(text: ConfigLine): Localized<string>;
 
 export interface CatalogLink {
   label: Localized<string>;
@@ -338,8 +347,8 @@ export declare function justifyRows(ratios: number[], options: JustifyOptions): 
  * 配置里写的照片引用也先过一遍它再查，所以用户直接粘贴文件名也能对上。
  */
 export declare function photoIdFromFilename(filename: string): PhotoId;
-/** 网站自己的页面和语言前缀占用的名字，系列 id 不能用：p、page、all、series、about、404、_astro、zh、en。 */
-export declare const RESERVED_SERIES_IDS: readonly string[];
+/** 系列 id 的格式：英文小写字母、数字、连字符。 */
+export declare const SLUG_RE: RegExp;
 
 export interface PhotoDate {
   /** 规范化后的字符串，例如 "2025-08-12T18:30" */
@@ -371,6 +380,16 @@ export interface Routes {
   external(url: string): string;
 }
 export declare function createRoutes(basePath: string, locale: Locale): Routes;
+
+/** routes 用到的顶层网址段：["p", "page", "all", "series", "about"]。加一种页面时在这里加，架构测试检查每个网址的第一段都在里面。 */
+export declare const TOP_SEGMENTS: readonly string[];
+/** 构建输出和 public/ 的顶层文件夹：["_astro", "fonts"]。架构测试检查 public/ 下没有别的文件夹、Astro 的 build.assets 在里面。 */
+export declare const ASSET_DIRS: readonly string[];
+/**
+ * 系列 id 不能用的名字（src/model/reserved.js）。不手写，由三样合起来：
+ * TOP_SEGMENTS + ASSET_DIRS + 所有语言代码（Object.keys(LOCALES)）。
+ */
+export declare const RESERVED_SERIES_IDS: readonly string[];
 /** 页面网址 → Astro 的 [...path] 参数（去掉 /photos 和首尾的斜杠；首页是 undefined）。 */
 export declare function toPathParam(basePath: string, href: string): string | undefined;
 /** 浏览器里用：从网址认出语言（看有没有 /en/ 前缀）。 */
@@ -387,7 +406,7 @@ export declare function localeOfPath(basePath: string, pathname: string): Locale
  */
 export type ImageRef = unknown;
 
-/** 构建时的站点数据：Catalog 加上查找用的索引（src/data/site-data 生成）。和语言无关。 */
+/** 构建时的站点数据：Catalog 加上查找用的索引。和语言无关。由 createSite 生成。 */
 export interface Site {
   catalog: Catalog;
   image(id: PhotoId): ImageRef;
@@ -397,6 +416,27 @@ export interface Site {
   /** 包含这张照片的所有系列，按全站顺序 */
   seriesOf(id: PhotoId): CatalogSeries[];
 }
+
+/**
+ * 纯函数（src/views/site.js）：发布数据 → Site。不引用 Astro、不读文件。
+ * - 构建时：src/data/site-data.js 读 catalog.json、用 import.meta.glob 找到母版图，再调用它；
+ * - 测试和 verify-dist 里：直接传示例数据，resolveImage 返回一个占位。
+ */
+export declare function createSite(
+  catalog: Catalog,
+  options: { basePath: string; resolveImage(masterFile: string): ImageRef },
+): Site;
+
+/**
+ * 照片的「所在列表」：「来自 X」、单张大图页的上一张和下一张、图片描述第三档都按它来（src/views/cells.js）。
+ * 有主系列就是主系列；不在任何系列里（只在精选里）就是精选；
+ * 待定问题 6 如果选了「没整理的照片只出现在全部照片里」，那些照片是全部照片。
+ */
+export type PhotoContext =
+  | { kind: 'series'; series: SeriesId }
+  | { kind: 'featured' }
+  | { kind: 'all-photos' };
+export declare function photoContext(site: Site, id: PhotoId): PhotoContext;
 
 /**
  * 视图里的一段文字。缺英文、退回用中文时，lang 写出实际的语言（例如 "zh-CN"），
@@ -411,6 +451,20 @@ export interface ParagraphsView {
   lang?: string;
 }
 
+/** 一张图片：组件交给 <Picture>，不用自己找图、不用自己决定懒不懒加载。 */
+export interface PictureView {
+  image: ImageRef;
+  ratio: number;
+  color: string;
+  placeholder: string;
+  /** 目录缩略图这类旁边已经写了名字的，alt 是空字符串 */
+  alt: TextView;
+  /** 每页最先看到的那一块的前 EAGER_COUNT 张是 'eager'，其余 'lazy'（第 8.6 节） */
+  loading: 'eager' | 'lazy';
+  /** 每页最多一张：fetchpriority="high" */
+  priority?: boolean;
+}
+
 /** 每页都有的：语言、标题、分享卡片、「返回」要用的名字、另一种语言的同一页。 */
 export interface PageMeta {
   locale: Locale;
@@ -419,16 +473,22 @@ export interface PageMeta {
   /** <title> 和分享卡片标题 */
   title: string;
   description: string;
-  /** 分享卡片用的照片 */
-  ogPhoto?: PhotoId;
+  /** 分享卡片用的图片对象（image-presets 的分享档），组件不用自己找图 */
+  ogImage?: ImageRef;
   canonical: string;
   /** 每种语言的同一页（含自己），给 hreflang 和站点地图用 */
   alternates: { locale: Locale; hreflang: string; href: string }[];
   /** 语言按钮：去另一种语言的同一页。只生成中文时没有 */
   langSwitch?: { href: string; hreflang: string; label: string; ariaLabel: string };
-  /** 这一页叫什么，「返回」写「返回<名字>」时用（丁）。和页面同一种语言 */
+  /**
+   * 这一页叫什么，「返回」写「返回<名字>」时用（丁）。和页面同一种语言。
+   * 精选第 N 页叫「首页」，全部照片第 N 页叫「全部照片」（DESIGN 第 9 节第 7 条）。
+   */
   pageName: string;
-  /** 没有脚本、或者从站外直接打开时，「返回」去哪里、写什么：这种语言的首页，「返回首页」（第 6 版原型定稿） */
+  /**
+   * 构建时写好的「返回」：这种语言的首页，「返回首页」。
+   * 只有来源页是本站、并且浏览历史多于一条时，脚本才改成后退（DESIGN 3.8）；否则就用它。
+   */
   back?: { href: string; label: string };
 }
 
@@ -438,8 +498,8 @@ export interface ChromeView {
   homeHref: string;
   ui: UiStrings;
   drawer: {
-    /** 前 drawerSeries 个系列 */
-    series: { id: SeriesId; title: TextView; href: string; count: number; cover: PhotoId; current: boolean }[];
+    /** 前 drawerSeries 个系列；thumb 是缩略图（alt 为空，名字就在旁边） */
+    series: { id: SeriesId; title: TextView; href: string; count: number; thumb: PictureView; current: boolean }[];
     /** 系列多于 drawerSeries 个时才有 */
     allSeries?: { href: string; total: number };
     allPhotosHref: string;
@@ -450,35 +510,32 @@ export interface ChromeView {
 }
 
 /** 等高行里的一格：页面渲染格子、大图脚本读格子上的 data- 属性，都从这里来。 */
-export interface PhotoCellView {
+export interface PhotoCellView extends PictureView {
   id: PhotoId;
   /** 单张大图的网址（同一种语言）：没有脚本时直接打开它 */
   href: string;
-  /** 交给 <Picture> 的图片对象，组件不用自己去找图片 */
-  image: ImageRef;
-  ratio: number;
-  color: string;
-  placeholder: string;
-  alt: TextView;
   title?: TextView;
   caption?: ParagraphsView;
   /** 拍摄时间和参数拼好的一行，例如 "2025 年 8 月 · 35mm · f/4 · 1/15 秒 · ISO 100" */
   meta?: string;
-  /** 在精选、全部照片里时写「来自 X」；在系列页里没有 */
+  /** 在精选、全部照片里时写「来自 X」；在系列页里没有；照片不在任何系列里时也没有 */
   from?: { title: TextView; href: string };
 }
 
+/** 翻页条（src/views/pager.js）。锚点名只在那里写一次。 */
 export interface PagerView {
   current: number;
   total: number;
-  /** 每一页的网址，下标 0 是第 1 页 */
+  /** 这一块的锚点："featured"（精选）或 "by-date"（全部照片）。组件也拿它当这一块的 id */
+  anchor: string;
+  /** 每一页的网址，已经带上 #anchor，例如 "/photos/page/2/#featured"；下标 0 是第 1 页 */
   hrefs: string[];
 }
 
 export interface HomeView extends PageMeta {
   kind: 'home';
-  /** 只在第 1 页有 */
-  hero?: { seriesTitle: TextView; seriesHref: string; photo: PhotoCellView }[];
+  /** 精选的每一页都有，结构和第 1 页相同（DESIGN 第 9 节第 8 条） */
+  hero: { seriesTitle: TextView; seriesHref: string; photo: PhotoCellView }[];
   featured: { cells: PhotoCellView[]; pager: PagerView };
   /** 首页下面的系列卡片；总数多于展示数时最后一张是「查看全部」 */
   series: { cards: SeriesCardView[]; allSeries?: { href: string; total: number } };
@@ -504,10 +561,11 @@ export interface SeriesView extends PageMeta {
 export interface PhotoView extends PageMeta {
   kind: 'photo';
   photo: PhotoCellView;
-  /** 在主系列里的上一张、下一张 */
+  /** 所在列表（photoContext）：主系列，或者精选。写成「湾区 · 暮色 3 / 6」「精选 3 / 40」 */
+  context: { title: TextView; href: string; index: number; total: number };
+  /** 在所在列表里的上一张、下一张；到头就没有，不循环 */
   prev?: { href: string; title: TextView };
   next?: { href: string; title: TextView };
-  position?: { index: number; total: number; seriesTitle: TextView };
 }
 
 export interface AllPhotosView extends PageMeta {
@@ -527,9 +585,30 @@ export interface AboutView extends PageMeta {
   contacts: { label: TextView; href: string }[];
 }
 
-/** 404：GitHub Pages 只有一个 404.html，所以两种语言都在这一页上，浏览器里按网址只显示一种。 */
+/**
+ * 404：GitHub Pages 只有一个 404.html，所以每种语言一块都在这一页上，浏览器里按网址只显示一块。
+ * 每块都有自己的顶栏、目录、页脚（和其他页面一样，只是没有当前项）。具体怎么排等设计第 7 版。
+ * 页面里所有地址都是 /photos/ 开头的绝对路径（第 6.4 节）。
+ */
 export interface NotFoundView {
-  blocks: { locale: Locale; htmlLang: string; title: string; message: string; homeHref: string; homeLabel: string }[];
+  kind: 'not-found';
+  variants: {
+    locale: Locale;
+    htmlLang: string;
+    /** <title>：「找不到这一页 · Afterglow」 */
+    documentTitle: string;
+    heading: string;
+    message: string;
+    /** 「回到首页」 */
+    home: { href: string; label: string };
+    /** 「也可以打开「目录」找找。」 */
+    hint: string;
+    /** 语言按钮：去另一种语言的首页 */
+    langSwitch?: { href: string; hreflang: string; label: string; ariaLabel: string };
+    chrome: ChromeView;
+    /** 这一块里元素 id 的后缀，避免两块重名：中文 ""，英文 "-en"（目录是 #menu、#menu-en） */
+    idSuffix: string;
+  }[];
 }
 
 export type PageView = HomeView | SeriesView | PhotoView | AllPhotosView | AllSeriesView | AboutView;
@@ -559,7 +638,7 @@ export interface Views {
 // 9. 流水线各步（scripts/lib）：sync = 读 → 校验 → 处理 → 发布，前一步有 error 就停
 // ─────────────────────────────────────────────────────────────
 
-/** 读配置：文件 → 带位置的 JSON → 升级旧版本 → 按 schema 校验、补默认值。 */
+/** 读配置：文件 → 去掉开头的 BOM → 带位置的 JSON → 按 schema 校验、补默认值（版本不是 1 就报错）。 */
 export declare function readConfig(file: string): Promise<Result<LoadedConfig>>;
 
 /** 扫描 originals/：找出照片、算 id、查 id 重复和不支持的格式。不处理图片。 */
@@ -621,40 +700,18 @@ export interface Behavior {
   mount(element: HTMLElement): void;
 }
 
-/**
- * data- 属性约定（页面组件写、浏览器脚本读）。完整说明见 ARCHITECTURE.md 第 8 节。
- * 这里列出名字，实现时组件和脚本都从这个常量取，名字不会写错。
+/*
+ * data- 属性的名字不集中成常量：组件和脚本里直接写（ARCHITECTURE.md 第 8.2 节有完整的表）。
+ * architecture.test.mjs 扫描两边核对：脚本读的每个名字都有组件写，组件写的每个名字都有脚本读（或者是给 CSS 用的）。
  */
-export declare const DATA: {
-  /** <html data-page-name="湾区 · 暮色">：这一页叫什么（返回·丁） */
-  readonly pageName: 'data-page-name';
-  /** 等高行容器 */
-  readonly rows: 'data-rows';
-  /** 格子：style="--r: 1.5"，宽高比 */
-  readonly cell: 'data-cell';
-  /** 大图能切换的范围，值是范围的名字，例如「精选」 */
-  readonly lightboxScope: 'data-lightbox';
-  /** 格子上给大图的文字（已经是这一页的语言） */
-  readonly title: 'data-title';
-  readonly caption: 'data-caption';
-  readonly meta: 'data-meta';
-  readonly fromTitle: 'data-from-title';
-  readonly fromHref: 'data-from-href';
-  /** 大图外壳上「第 {i} / {n} 张」的模板，由组件按语言写好 */
-  readonly positionTemplate: 'data-position-template';
-  /** 「返回」链接 */
-  readonly back: 'data-back';
-  /** 「返回」链接上的文字模板，由组件按页面语言写好，例如 "返回{name}"、"Back to {name}"；认不出时用 UiStrings.back */
-  readonly backTemplate: 'data-back-template';
-  /** 目录抽屉的按钮和面板 */
-  readonly drawerToggle: 'data-drawer-toggle';
-  readonly drawer: 'data-drawer';
-  /** 首图轮播 */
-  readonly carousel: 'data-carousel';
-  /** 系列卡片的横向滚动 */
-  readonly deck: 'data-deck';
-  /** 图片加载完淡入 */
-  readonly fade: 'data-fade';
-  /** 404 页上每种语言的一块：<section data-locale-block="en" lang="en"> */
-  readonly localeBlock: 'data-locale-block';
-};
+
+/**
+ * 等高行不是打包的行为，而是每页一段内联脚本（ARCHITECTURE.md 第 8.3 节）。
+ * 内容 = src/core/justify.js + src/client/rows-runtime.js，构建时剥掉行首的 export 拼起来，
+ * 最后一句是 installRows(justifyRows, window)。它在 window 上留一个 __agRows(container)，
+ * 每个等高行容器后面一行 <script> 调用它。
+ */
+export declare function installRows(
+  justify: typeof justifyRows,
+  win: Window,
+): (container: Element) => void;

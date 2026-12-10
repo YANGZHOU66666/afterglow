@@ -3,6 +3,8 @@
   "type": "object",
   "properties": {
     "$schema": {
+      "title": "说明文件",
+      "description": "给编辑器找这份说明用。配置在 originals/ 时写 ../photos/schema/afterglow.schema.json",
       "type": "string"
     },
     "version": {
@@ -649,5 +651,5 @@
   ],
   "additionalProperties": false,
   "title": "Afterglow 配置文件",
-  "description": "originals/afterglow.json 的格式（设计稿 v1，由 zod schema 生成）"
+  "description": "originals/afterglow.json 的格式（设计稿 v2，由 zod schema 生成）"
 }
