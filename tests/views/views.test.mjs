@@ -277,7 +277,7 @@ describe('照片的格子', () => {
   describe('读屏念的名字：DESIGN 3.4 的两张例子表', () => {
     const ID = '11-shanghai-suzhou-creek-overcast';
     const ALT = { zh: '阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼', en: 'Suzhou Creek on an overcast day, an old apartment block on the left and the Oriental Pearl Tower and Lujiazui towers in the distance' };
-    /** 三种情况：有替代文字、只有标题、两样都没有 */
+    /** 四种情况：有替代文字、只有标题、两样都没有；最后是表下面那句「有替代文字、没有标题：把标题去掉，别的照旧」（M2 质检问题 8） */
     const cases = {
       alt: site,
       titleOnly: exampleSite((cfg) => delete cfg.photos[ID].alt),
@@ -285,23 +285,24 @@ describe('照片的格子', () => {
         delete cfg.photos[ID].alt;
         delete cfg.photos[ID].title;
       }),
+      altOnly: exampleSite((cfg) => delete cfg.photos[ID].title),
     };
     /** @param {import('../../src/views/site.js').Site} s @param {'zh' | 'en'} l @param {any} place */
     const name = (s, l, place, id = ID) => cellName(photoCell(s, l, id, { place }));
     const table = {
       zh: {
-        featured: [`${ALT.zh} 苏州河，阴天 上海 · 夏夜，系列第 1 张`, '苏州河，阴天 上海 · 夏夜，系列第 1 张', '上海 · 夏夜，系列第 1 张'],
-        series: [`${ALT.zh} 苏州河，阴天 01 / 07`, '苏州河，阴天 01 / 07', '01 / 07'],
-        all: [`${ALT.zh} 苏州河，阴天 上海 · 夏夜 · 2025 年 8 月，系列第 1 张`, '苏州河，阴天 上海 · 夏夜 · 2025 年 8 月，系列第 1 张', '上海 · 夏夜 · 2025 年 8 月，系列第 1 张'],
+        featured: [`${ALT.zh} 苏州河，阴天 上海 · 夏夜，系列第 1 张`, '苏州河，阴天 上海 · 夏夜，系列第 1 张', '上海 · 夏夜，系列第 1 张', `${ALT.zh} 上海 · 夏夜，系列第 1 张`],
+        series: [`${ALT.zh} 苏州河，阴天 01 / 07`, '苏州河，阴天 01 / 07', '01 / 07', `${ALT.zh} 01 / 07`],
+        all: [`${ALT.zh} 苏州河，阴天 上海 · 夏夜 · 2025 年 8 月，系列第 1 张`, '苏州河，阴天 上海 · 夏夜 · 2025 年 8 月，系列第 1 张', '上海 · 夏夜 · 2025 年 8 月，系列第 1 张', `${ALT.zh} 上海 · 夏夜 · 2025 年 8 月，系列第 1 张`],
       },
       en: {
-        featured: [`${ALT.en} Suzhou Creek, Overcast Shanghai · Summer Nights, photo 1 in the series`, 'Suzhou Creek, Overcast Shanghai · Summer Nights, photo 1 in the series', 'Shanghai · Summer Nights, photo 1 in the series'],
-        series: [`${ALT.en} Suzhou Creek, Overcast 01 / 07`, 'Suzhou Creek, Overcast 01 / 07', '01 / 07'],
-        all: [`${ALT.en} Suzhou Creek, Overcast Shanghai · Summer Nights · August 2025, photo 1 in the series`, 'Suzhou Creek, Overcast Shanghai · Summer Nights · August 2025, photo 1 in the series', 'Shanghai · Summer Nights · August 2025, photo 1 in the series'],
+        featured: [`${ALT.en} Suzhou Creek, Overcast Shanghai · Summer Nights, photo 1 in the series`, 'Suzhou Creek, Overcast Shanghai · Summer Nights, photo 1 in the series', 'Shanghai · Summer Nights, photo 1 in the series', `${ALT.en} Shanghai · Summer Nights, photo 1 in the series`],
+        series: [`${ALT.en} Suzhou Creek, Overcast 01 / 07`, 'Suzhou Creek, Overcast 01 / 07', '01 / 07', `${ALT.en} 01 / 07`],
+        all: [`${ALT.en} Suzhou Creek, Overcast Shanghai · Summer Nights · August 2025, photo 1 in the series`, 'Suzhou Creek, Overcast Shanghai · Summer Nights · August 2025, photo 1 in the series', 'Shanghai · Summer Nights · August 2025, photo 1 in the series', `${ALT.en} Shanghai · Summer Nights · August 2025, photo 1 in the series`],
       },
     };
     for (const l of BOTH) {
-      it(`${l}：照片在系列里（精选、系列页、全部照片 × 三种情况）`, () => {
+      it(`${l}：照片在系列里（精选、系列页、全部照片 × 四种情况）`, () => {
         const sites = Object.values(cases);
         assert.deepEqual(sites.map((s) => name(s, l, 'featured')), table[l].featured);
         assert.deepEqual(sites.map((s) => name(s, l, { series: 'shanghai-summer' })), table[l].series);
