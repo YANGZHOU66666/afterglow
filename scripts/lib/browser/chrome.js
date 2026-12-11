@@ -20,6 +20,16 @@ const ROWS_CALL = '<script>self.__agRows&&__agRows(document.currentScript.previo
 
 export const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 发给 Chrome 的一条命令最多等多久（M2 质检问题 5：曾经卡住 39 分钟，说不出卡在哪） */
+export const SEND_TIMEOUT_MS = 30_000;
+
+/** 开着的 Chrome，超时退出时一起关掉，不留在后台 */
+const running = new Set();
+export function closeAllBrowsers() {
+  for (const proc of running) proc.kill();
+  running.clear();
+}
+
 /** 这台电脑上的 Chrome；环境变量 AFTERGLOW_CHROME 优先 */
 export function findChrome() {
   const candidates = [
@@ -47,6 +57,16 @@ export function breakPage(html, mode) {
 }
 
 /**
+ * 读屏名字的测试数据（DESIGN 3.4）：网址带 ?cells=noalt 时，照片格子里的图片都是 alt=""，
+ * 和照片没写替代文字时构建出来的一样（cellAlt）。真实照片都写了替代文字，「只有标题」「两样都没有」只能这样测。
+ * @param {string} html @param {string | null} mode
+ */
+export function cellsVariant(html, mode) {
+  if (mode !== 'noalt') return html;
+  return html.replace(/<a class="cell"[\s\S]*?<\/a>/g, (cell) => cell.replace(/(<img\b[^>]*?\salt=)"[^"]*"/, '$1""'));
+}
+
+/**
  * 只读的本地服务器：网址前缀和线上一样，找不到的返回 404.html。记下浏览器要过的 /photos/ 以外的地址
  * @param {string} dist
  * @returns {Promise<{ url: string, outside: Set<string>, close: () => void }>}
@@ -64,7 +84,7 @@ export function serveDist(dist) {
     if (file && existsSync(file)) {
       const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
       res.writeHead(200, { 'content-type': type });
-      res.end(type.startsWith('text/html') ? breakPage(readFileSync(file, 'utf8'), url.searchParams.get('break')) : readFileSync(file));
+      res.end(type.startsWith('text/html') ? cellsVariant(breakPage(readFileSync(file, 'utf8'), url.searchParams.get('break')), url.searchParams.get('cells')) : readFileSync(file));
       return;
     }
     res.writeHead(404, { 'content-type': TYPES['.html'] });
@@ -88,14 +108,32 @@ export async function openBrowser(chrome, { noFrames }) {
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions'];
   if (noFrames) args.push('--enable-begin-frame-control');
   const proc = spawn(chrome, [...args, 'about:blank'], { stdio: 'ignore' });
+  running.add(proc);
+  try {
+    return await connect(proc, profile, noFrames);
+  } catch (error) {
+    // 起了 Chrome 却没接上：关掉它，不然它会让 Node 一直不退出
+    proc.kill();
+    running.delete(proc);
+    throw error;
+  }
+}
+
+/**
+ * @param {import('node:child_process').ChildProcess} proc @param {string} profile @param {boolean} noFrames
+ */
+async function connect(proc, profile, noFrames) {
+  // 端口文件写完才有两行（端口、路径）：只看文件在不在，可能读到写了一半的（M2 质检问题 5 时撞到过）
   const portFile = path.join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
-  if (!existsSync(portFile)) throw new Error('Chrome 没有打开调试端口');
-  const [port, wsPath] = readFileSync(portFile, 'utf8').trim().split('\n');
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
+  const read = () => (existsSync(portFile) ? readFileSync(portFile, 'utf8') : '');
+  for (let i = 0; i < 100 && !/^\d+\n\/devtools\/\S+/.test(read()); i++) await sleep(100);
+  const m = read().match(/^(\d+)\n(\/devtools\/\S+)/);
+  if (!m) throw new Error('Chrome 没有打开调试端口（等了 10 秒）');
+  const ws = new WebSocket(`ws://127.0.0.1:${m[1]}${m[2]}`);
   await new Promise((resolve, reject) => {
     ws.addEventListener('open', resolve, { once: true });
     ws.addEventListener('error', reject, { once: true });
+    setTimeout(() => reject(new Error('连不上 Chrome 的调试端口（等了 30 秒）')), SEND_TIMEOUT_MS);
   });
   let id = 0;
   const pending = new Map();
@@ -109,11 +147,18 @@ export async function openBrowser(chrome, { noFrames }) {
     }
     for (const l of listeners) l(d);
   });
-  /** @param {string | null} sessionId @param {string} method @param {object} [params] @returns {Promise<any>} */
+  /** 超时就报出是哪条命令；命令本身没有结果的照样返回（调用方看 result） @param {string | null} sessionId @param {string} method @param {object} [params] @returns {Promise<any>} */
   const sendTo = (sessionId, method, params = {}) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       const n = ++id;
-      pending.set(n, resolve);
+      const timer = setTimeout(() => {
+        pending.delete(n);
+        reject(new Error(`Chrome 没有回应 ${method}（等了 ${SEND_TIMEOUT_MS / 1000} 秒）`));
+      }, SEND_TIMEOUT_MS);
+      pending.set(n, (/** @type {any} */ d) => {
+        clearTimeout(timer);
+        resolve(d);
+      });
       ws.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   const created = await sendTo(null, 'Target.createTarget', { url: 'about:blank', ...(noFrames ? { enableBeginFrameControl: true } : {}) });
@@ -127,6 +172,7 @@ export async function openBrowser(chrome, { noFrames }) {
     close: () => {
       ws.close();
       proc.kill();
+      running.delete(proc);
       // Chrome 退出后再删临时资料夹
       setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500);
     },

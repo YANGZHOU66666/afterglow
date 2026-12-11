@@ -3,22 +3,28 @@
  * 等高行的一格（DESIGN 3.4）：a.cell，样式里写宽高比 --r；里面一张图（Photo，格子那一档，sizes 按宽高比估）和悬停说明 .cap。
  * 链接、替代文字、说明的内容都由视图定好（views/cells.js）。切换语言时认「同一块」：data-key="p:<照片 id>"。
  * 还没有大图浏览（M3）：不加 aria-haspopup，也不加放大镜光标。
+ * 读屏念的名字 = alt + 说明里所有的字（DESIGN 3.4「无障碍」）：说明不加 aria-hidden；精选、全部照片在最后补一段只给读屏的 .vh；
+ * 说明里一个看得到的字都没有时，不放 .cap（悬停也没有渐变底），只放那段 .vh。
+ * 触屏上说明只对眼睛隐藏（和 .vh 一样），不用 display: none：那样读屏的名字里就没有说明了（M2 质检问题 2）。
  */
 import Photo from './Photo.astro';
-import { gridSizes } from '../model/image-presets.js';
 import type { PhotoCellView } from '../views/cells.js';
 
 interface Props {
   cell: PhotoCellView;
+  /** 这一格的 sizes（JustifiedRows 按整个容器算好：image-presets 的 gridSizes） */
+  sizes: string;
 }
-const { cell } = Astro.props;
+const { cell, sizes } = Astro.props;
 const ratio = +cell.ratio.toFixed(4);
+const { title, line, sr } = cell.cap;
+const visible = Boolean(title || line.length);
 ---
 <a class="cell" href={cell.href} data-cell data-key={cell.key} style={`--r:${ratio}`}>
-  <Photo picture={cell} preset="grid" sizes={gridSizes(ratio)} class="pic" />
-  {(cell.title || cell.note) && (
-    <span class="cap">{cell.title && <b lang={cell.title.lang}>{cell.title.text}</b>}{cell.note}</span>
-  )}
+  <Photo picture={cell} preset="grid" sizes={sizes} class="pic" />
+  {visible ? (
+    <span class="cap">{title && <b lang={title.lang}>{title.text}</b>}{line.map((t, i) => <>{i > 0 && ' · '}{t.lang ? <span lang={t.lang}>{t.text}</span> : t.text}</>)}{sr && <span class="vh">{sr}</span>}</span>
+  ) : sr && <span class="vh">{sr}</span>}
 </a>
 
 <style>
@@ -33,5 +39,6 @@ const ratio = +cell.ratio.toFixed(4);
   .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 14px 10px; font-size: var(--fs-small); line-height: var(--lh-cap); color: var(--sub-on); background: linear-gradient(var(--cap-clear), var(--cap-shade)); opacity: 0; transition: opacity var(--t-cap) ease; pointer-events: none; }
   .cap b { display: block; color: var(--ink); }
   .cell:hover .cap, .cell:focus-visible .cap { opacity: 1; }
-  @media (hover: none) { .cap { display: none; } }
+  /* 触屏：看不到说明，读屏照样念（只对眼睛隐藏，同 global.css 的 .vh） */
+  @media (hover: none) { .cap { width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 </style>

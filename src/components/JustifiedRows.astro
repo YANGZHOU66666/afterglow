@@ -5,14 +5,18 @@
  * 参数（基准行高、间距、手机上的排法）都在 tokens.css 的 --rows-*。
  */
 import PhotoCell from './PhotoCell.astro';
+import { ROWS_ESTIMATE, gridSizes, mobileShares } from '../model/image-presets.js';
 import type { PhotoCellView } from '../views/cells.js';
 
 interface Props {
   cells: PhotoCellView[];
 }
 const { cells } = Astro.props;
+// 每格的 sizes：手机上和谁并排要看前后几张，所以在这里按整个容器算（M2 质检问题 1）；data-rows 是电脑上估宽用的行高倍数
+const ratios = cells.map((c) => +c.ratio.toFixed(4));
+const phone = mobileShares(ratios);
 ---
-<div class="rows" data-rows>{cells.map((cell) => <PhotoCell cell={cell} />)}</div><script is:inline>self.__agRows&&__agRows(document.currentScript.previousElementSibling)</script>
+<div class="rows" data-rows={ROWS_ESTIMATE}>{cells.map((cell, i) => <PhotoCell cell={cell} sizes={gridSizes(ratios[i], phone[i])} />)}</div><script is:inline>self.__agRows&&__agRows(document.currentScript.previousElementSibling)</script>
 
 <style>
   .rows { --cap: var(--rows-cap); position: relative; display: flex; flex-wrap: wrap; gap: var(--rows-gap); }

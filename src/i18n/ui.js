@@ -46,6 +46,11 @@ const zh = {
   /** 照片 */
   fromSeries: (/** @type {string} */ title) => `来自 ${title}`,
   nthInList: (/** @type {string} */ list, /** @type {number} */ n) => `${list} 第 ${n} 张`,
+  /**
+   * 精选、全部照片的格子：补在说明最后、只给读屏的位置（DESIGN 3.4）。after：前面有看得到的字，要加逗号；没有时不加，英文首字母大写
+   * @param {'series' | 'featured'} list 所在列表：主系列，或者精选（照片不在任何系列里） @param {number} n @param {boolean} after
+   */
+  cellPosition: (list, n, after) => `${after ? '，' : ''}${list === 'series' ? '系列' : '精选'}第 ${n} 张`,
   previousPhoto: '上一张',
   nextPhoto: '下一张',
   rotateForLarger: '横过手机，看得更大',
@@ -96,6 +101,7 @@ const en = {
   dateUnknown: 'Date unknown',
   fromSeries: (title) => `From ${title}`,
   nthInList: (list, n) => `${list} photo ${n}`,
+  cellPosition: (list, n, after) => `${after ? ', photo' : 'Photo'} ${n} in ${list === 'series' ? 'the series' : 'Selected'}`,
   previousPhoto: 'Previous photo',
   nextPhoto: 'Next photo',
   rotateForLarger: 'Turn your phone sideways to see it larger',

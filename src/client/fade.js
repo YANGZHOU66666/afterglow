@@ -18,4 +18,6 @@ export function mount(img) {
   }
 }
 
+// 先接管每张图，再告诉 CSS 淡入脚本在运行（同一个任务里，中间不会画一帧）：global.css 的 4 秒保险只给脚本没运行的页面
 for (const el of document.querySelectorAll(selector)) if (el instanceof HTMLElement) mount(el);
+document.documentElement.classList.add('fade-on');

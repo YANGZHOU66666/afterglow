@@ -29,8 +29,9 @@ img { display: block; width: 100%; height: auto; }
 .ph { position: relative; display: block; overflow: hidden; background: var(--ph-img, none) center / cover no-repeat, var(--ph-base); }
 .js img[data-fade] { opacity: 0; transition: opacity var(--t-fade) ease; }
 .js img[data-fade].on { opacity: 1; }
-/* 万一淡入脚本没运行（下载失败等），4 秒后照样显示出来 */
-.js img[data-fade]:not(.on) { animation: ag-show var(--t-fade) ease 4s forwards; }
+/* 万一淡入脚本没运行（下载失败、出错），4 秒后照样显示出来。脚本一运行就给 <html> 加 fade-on，这个保险就不再起作用：
+   不然 4 秒以后才下载完的照片（慢网、懒加载）早被它变成不透明，到了直接出现，没有淡入（M2 质检问题 3） */
+.js:not(.fade-on) img[data-fade]:not(.on) { animation: ag-show var(--t-fade) ease 4s forwards; }
 @keyframes ag-show { to { opacity: 1; } }
 
 /* 切换语言：整页交叉淡入，只给语言按钮用（6.5；别的跳转由 CarryRuntime 跳过）。

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { justifyRows } from '../../src/core/justify.js';
-import { rowFlex } from '../../src/client/rows-runtime.js';
+import { fitSizes, rowFlex, rowWidths } from '../../src/client/rows-runtime.js';
 
 /** "150 150 calc((100% - 2 * var(--rows-gap) - 1px) * 0.333333)" → [grow, 间距个数, 占比] */
 const parse = (/** @type {string} */ s) => {
@@ -44,5 +44,35 @@ describe('rowFlex：每一格的 flex', () => {
     assert.equal(rowFlex(ratios, counts).length, 60);
     assert.deepEqual(rowFlex([1.5], [1]).map(parse), [{ grow: 150, gaps: 0, share: 1 }]);
     assert.deepEqual(rowFlex([], []), []);
+  });
+});
+
+describe('rowWidths、fitSizes：比估的宽还宽的格子，sizes 改成实际的像素宽（M2 质检问题 1）', () => {
+  it('rowWidths：每一行按宽高比分「容器宽 − 间距」', () => {
+    const w = rowWidths([1.5, 0.5, 2], [2, 1], 1000, 10);
+    assert.deepEqual(w.map((x) => +x.toFixed(3)), [742.5, 247.5, 1000]);
+  });
+
+  it('fitSizes：给像素宽时改 sizes、记下原来的；给 0 时改回去；没改过的不动', () => {
+    const el = (/** @type {string} */ sizes) => {
+      /** @type {Record<string, string>} */
+      const a = { sizes };
+      return {
+        a,
+        getAttribute: (/** @type {string} */ k) => a[k] ?? null,
+        setAttribute: (/** @type {string} */ k, /** @type {string} */ v) => void (a[k] = v),
+        removeAttribute: (/** @type {string} */ k) => void delete a[k],
+      };
+    };
+    const parts = [el('(max-width: 720px) 90vw, min(100vw, 37vw, 624px)'), el('(max-width: 720px) 90vw, min(100vw, 37vw, 624px)')];
+    const cell = /** @type {any} */ ({ querySelectorAll: () => parts });
+    fitSizes(cell, 0);
+    assert.deepEqual(parts[0].a, { sizes: '(max-width: 720px) 90vw, min(100vw, 37vw, 624px)' }, '没改过：不动');
+    fitSizes(cell, 880.2);
+    assert.deepEqual(parts.map((p) => p.a.sizes), ['881px', '881px']);
+    fitSizes(cell, 900);
+    assert.equal(/** @type {Record<string, string>} */ (parts[0].a)['data-sizes'], '(max-width: 720px) 90vw, min(100vw, 37vw, 624px)', '再改一次：记的还是构建时的');
+    fitSizes(cell, 0);
+    assert.deepEqual(parts[1].a, { sizes: '(max-width: 720px) 90vw, min(100vw, 37vw, 624px)' });
   });
 });
