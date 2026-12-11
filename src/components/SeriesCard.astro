@@ -2,8 +2,9 @@
 /**
  * 系列卡片（ARCHITECTURE.md 7.2，DESIGN 3.6）：封面 16:10（裁切，alt 为空，名字就写在卡片上）、名字、张数、介绍（最多两行）。
  * 全部系列页的网格和首页的横向列表共用。切换语言时认「同一块」：data-key="s:<系列 id>"。
- * 首页列不下全部系列时，列表最后一张是「查看全部 N 个系列」（传 all）：封面是 2×2 拼图（缝 3px），名字后面一个箭头，
- * 张数的位置写「还有 K 个系列没放在这里」。拼图不到 4 张时，空格子只有封面的底色。
+ * 首页列不下全部系列时，列表最后一张是「查看全部 N 个系列」（传 all；DESIGN 3.6，用户 2026-12-11 选甲）：不放图，
+ * 整张是一块深灰的按钮（实色，不是玻璃）。右上一个圆圈箭头（读屏不念），左下大字「查看全部 N 个系列」，下面一行
+ * 「还有 K 个系列没放在这里」。卡片列表是 flex，这张被拉到和别的卡片一样高，链接撑满整张。
  */
 import Photo from './Photo.astro';
 import type { ChromeView } from '../views/chrome.js';
@@ -27,11 +28,8 @@ const desc = card?.intro?.paragraphs[0];
 {all && (
   <li class="card all-card" data-key="all-series">
     <a href={all.href}>
-      <span class="cov mosaic">
-        {all.covers.map((c) => <Photo picture={c} preset="card" sizes="(max-width: 720px) 40vw, 180px" class="tile" />)}
-        {Array.from({ length: all.blanks }, () => <span class="tile blank"></span>)}
-      </span>
-      <span class="name"><span class="nm">{ui.seeAllSeries(all.total)}</span></span>
+      <span class="arr" aria-hidden="true"></span>
+      <span class="name">{ui.seeAllSeries(all.total)}</span>
       <span class="meta">{ui.moreSeries(all.more)}</span>
     </a>
   </li>
@@ -48,10 +46,15 @@ const desc = card?.intro?.paragraphs[0];
   .meta { display: block; margin-top: 4px; font-size: var(--fs-small); color: var(--sub); }
   .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 34em; margin-top: 8px; font-size: var(--fs-desc); line-height: var(--lh-desc); color: var(--sub); }
 
-  /* 「查看全部」：2×2 拼图，名字后面一个 10px 箭头 */
-  .mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; }
-  .mosaic :global(.tile) { display: block; overflow: hidden; }
-  .blank { background: var(--ph-base); }
-  .all-card .nm { display: inline-flex; align-items: center; gap: 12px; }
-  .all-card .nm::after { content: ""; width: 10px; height: 10px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); }
+  /* 「查看全部」（3.6）：深灰整块，上下排的 flex 撑满卡片；圆圈靠右上，把字推到底部 */
+  .all-card a { display: flex; flex-direction: column; box-sizing: border-box; padding: clamp(22px, 2.2vw, 32px); background: var(--all-card); transition: background-color var(--t-hover) ease; }
+  .all-card a:hover { background: var(--all-card-hover); }
+  /* 卡片列表横向滚动、会裁掉外面的框，和列表一样框向里 2px（6.2） */
+  .all-card a:focus-visible { outline-offset: -2px; }
+  /* 48px 圆圈，里面朝右的 10px 箭头（上边和右边两条 1px 线），往左挪 3px 看起来在正中 */
+  .arr { flex: none; display: grid; place-items: center; align-self: flex-end; margin-bottom: auto; width: 48px; height: 48px; box-sizing: border-box; border: 1px solid var(--ring); border-radius: 50%; transition: border-color var(--t-hover) ease; }
+  .arr::before { content: ""; width: 10px; height: 10px; border-top: 1px solid var(--ink); border-right: 1px solid var(--ink); transform: translateX(-3px) rotate(45deg); }
+  .all-card a:hover .arr { border-color: var(--ring-hover); }
+  .all-card .name { margin-top: 24px; font-size: var(--fs-all); line-height: 1.3; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+  .all-card .meta { margin-top: 8px; }
 </style>

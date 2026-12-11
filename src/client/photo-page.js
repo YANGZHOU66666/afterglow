@@ -4,7 +4,8 @@
  * 没有脚本时：上一张、下一张、「关闭」都是普通链接，「关闭」去所在列表。有脚本时再加上：
  * - ← →、手机左右滑动、点上一张下一张：去前后一张，location.replace，不加历史记录（和大图里切换一样，后退不会一张一张退）；
  * - Esc、点任意处（链接、到头变灰的按钮以外）、「关闭」：从本站来的就后退回上一页，否则照「关闭」链接去所在列表。
- *   「从本站来的」和「返回」一样（DESIGN 3.8，lib/back-target.js：同源的来源页，历史多于一条，刚切换了语言的不算），
+ *   「从本站来的」和「返回」一样（DESIGN 3.8，lib/back-target.js：同源的来源页，历史多于一条，刚切换了语言的不算，
+ *   来源页是这一页自己的不算；来源页用 page-memory 的 pageReferrer，网站自己重载时用正常打开时记下的），
  *   另外两种也算：这一条记录是页面上的大图开着时留下的（大图开着时刷新了，lightbox.js 的 pushState）；
  *   从上一张、下一张换过来的，用那一页的结果（换过来时来源页是上一张，lib/page-memory.js 带过来）；
  * - 说明太高时照片缩小（lib/fit-caption.js）；
@@ -13,7 +14,7 @@
  */
 import { backTarget } from './lib/back-target.js';
 import { fitCaption } from './lib/fit-caption.js';
-import { passClose, recallPage, takeClose } from './lib/page-memory.js';
+import { pageReferrer, passClose, recallPage, takeClose } from './lib/page-memory.js';
 import { SWIPE_CLICK_MS, plainClick, swipeStep } from './lib/swipe.js';
 
 export const selector = '[data-photo-page]';
@@ -40,7 +41,7 @@ export function mount(page) {
   const root = document.documentElement;
   const carried = takeClose(document.referrer);
   const back = fromLightbox() || (carried ?? backTarget({
-    referrer: document.referrer,
+    referrer: pageReferrer(location.href, document.referrer),
     here: location.href,
     historyLength: history.length,
     home: page.dataset.photoHome ?? '/',

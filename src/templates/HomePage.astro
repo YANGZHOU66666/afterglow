@@ -28,7 +28,7 @@ const { ui } = chrome;
   <HomeRuntime slot="head" />
   <HeroCarousel hero={view.hero} ui={ui} />
   {view.featured.cells.length > 0 && (
-    <Section title={ui.featured} headingId={view.featured.pager.anchor} count={view.featured.count} paged data-key="featured" data-lightbox={ui.featured}>
+    <Section title={ui.featured} headingId={view.featured.pager.anchor} count={view.featured.count} paged major data-key="featured" data-lightbox={ui.featured}>
       <JustifiedRows cells={view.featured.cells} />
       <Pager pager={view.featured.pager} label={ui.featuredPages} ui={ui} />
     </Section>

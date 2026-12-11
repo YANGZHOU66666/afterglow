@@ -8,6 +8,7 @@
  *    那正是下面第 3 条要排除的，所以和「在 /afterglow/ 下面」结果一样，又不用另外告诉脚本网站根路径。
  * 2. 这个标签页的浏览历史多于一条（新标签页里打开的，history.back() 点了没反应）。
  * 3. 来源页不是这一页的另一种语言版本（刚切换了语言，按从外面打开处理）；记录里是另一种语言的页面也一样。
+ * 4. 来源页不是这一页自己（完整路径相同，例如在这一页上又打开了这一页；DESIGN 3.8，2026-12-11）：不然全部照片页上会写「返回全部照片」，指的是自己。
  * 后退时写「返回 + 上一页的名字」，没记过名字（例如 404）只写「返回」。
  */
 
@@ -34,6 +35,7 @@ export function backTarget({ referrer, here, historyLength, home, alternates, la
   }
   if (from.origin !== self.origin) return { back: false };
   if (!from.pathname.startsWith(new URL(home, self).pathname)) return { back: false };
+  if (from.pathname === self.pathname) return { back: false };
   if (alternates.some((a) => new URL(a, self).pathname === from.pathname)) return { back: false };
   const seen = recall(from.pathname);
   if (seen && seen.lang !== lang) return { back: false };
