@@ -153,6 +153,14 @@ async function checkPages() {
     });
     checkShell(doc, where, view.appName);
 
+    // 系列页：目录里一定有这个系列，带 aria-current="page"（排在前 X 个之外时多列一行，DESIGN 3.2，质检 M1 问题 8）
+    if (view.kind === 'series') {
+      const self = BASE + file.replace(/index\.html$/, '');
+      if (!doc.elements.some((e) => e.tag === 'a' && e.attrs['aria-current'] === 'page' && e.attrs.href === self)) {
+        problems.push(`${where}：目录里没有这个系列（带 aria-current="page" 的 ${self}）`);
+      }
+    }
+
     // 关于页联系方式的读屏名字（质检 M1 问题 5）：有账号的链接写 aria-label「名称 账号」（视图的 name），没账号的不写
     if (view.kind === 'about') {
       for (const c of view.contacts) {

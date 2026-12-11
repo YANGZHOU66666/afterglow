@@ -39,6 +39,20 @@ describe('chrome：顶栏、目录、页脚', () => {
       assert.equal(few.drawer.series.length, 2);
       assert.deepEqual(few.drawer.allSeries, { href: locale === 'zh' ? '/photos/series/' : '/photos/en/series/', total: 4 });
     });
+
+    it(`${locale}：当前系列排在前 X 个之外时，在前 X 个下面多列一行当前系列（DESIGN 3.2，M1 质检问题 8）`, () => {
+      const two = exampleSite((cfg) => (cfg.settings.drawerSeries = 2));
+      for (const id of ['shanghai-summer', 'blue-hour']) {
+        const c = views.chrome(two, locale, { series: id });
+        assert.deepEqual(c.drawer.series.map((s) => s.id), ['bay-area-dusk', 'new-york-autumn', id], '前 X 个照配置的顺序，不挪动、不替换；当前的在最后');
+        assert.deepEqual(c.drawer.series.map((s) => s.current), [false, false, true]);
+        assert.equal(c.drawer.allSeries?.total, 4, '「查看全部」照样在');
+      }
+      const inside = views.chrome(two, locale, { series: 'bay-area-dusk' });
+      assert.deepEqual(inside.drawer.series.map((s) => s.id), ['bay-area-dusk', 'new-york-autumn'], '当前的就在前 X 个里：还是 X 行');
+      assert.deepEqual(inside.drawer.series.map((s) => s.current), [true, false]);
+      assert.equal(views.chrome(two, locale, { page: 'all-series' }).drawer.series.length, 2, '不是系列页：还是 X 行');
+    });
   }
 
   it('文字槽：所有语言的「目录」「关闭」都在，带各自的 lang；只开中文时只有中文', () => {

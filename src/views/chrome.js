@@ -46,7 +46,11 @@ export function chrome(site, locale, current = {}, { year = new Date().getFullYe
   const words = (/** @type {(u: UiStrings) => string[]} */ pickWords) =>
     site.locales.flatMap((l) => pickWords(UI[l]).map((text) => ({ text, lang: LOCALES[l].tag })));
   const links = catalog.links.map((l) => ({ label: pickText(l.label, locale), href: routes.external(l.url) }));
-  const shown = catalog.series.slice(0, catalog.settings.drawerSeries);
+  // 目录列前 X 个系列（配置的顺序）。当前系列排在前 X 个之外时，在它们下面多列一行当前系列，
+  // 不挪到前面、不替换第 X 个；这时有 X + 1 行（DESIGN 3.2，M1 质检问题 8）
+  const first = catalog.series.slice(0, catalog.settings.drawerSeries);
+  const beyond = current.series && !first.some((s) => s.id === current.series) ? catalog.series.find((s) => s.id === current.series) : undefined;
+  const shown = beyond ? [...first, beyond] : first;
   return {
     siteTitle: pickText(catalog.site.title, locale),
     homeHref: routes.home(),
@@ -62,7 +66,8 @@ export function chrome(site, locale, current = {}, { year = new Date().getFullYe
         thumb: picture(site, s.cover, { alt: { text: '' } }),
         current: current.series === s.id,
       })),
-      ...(catalog.series.length > shown.length ? { allSeries: { href: routes.allSeries(), total: catalog.series.length } } : {}),
+      // 「查看全部」：系列多于 X 个时才有；不算当前页（它去全部系列页）
+      ...(catalog.series.length > first.length ? { allSeries: { href: routes.allSeries(), total: catalog.series.length } } : {}),
       allPhotosHref: routes.allPhotos(),
       aboutHref: routes.about(),
       ...(current.page ? { currentPage: current.page } : {}),

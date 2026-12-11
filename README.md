@@ -47,7 +47,7 @@ originals/
 | `home` | `hero` 首图轮播（不写就用首页系列的封面）、`featured` 精选、`series` 首页放哪几个系列 |
 | `series` | 一个系列一项：`id`（网址，例如 `/photos/bay-area-dusk/`）、`title`、`intro`、`cover`（不写用第一张）、`photos`（照片的名字，按这个顺序显示） |
 | `photos` | 照片的文字，都可以不写：`title` 标题、`caption` 说明、`alt` 图片描述（给读屏软件）、`date` 拍摄时间（不写就用照片自带的） |
-| `about` | 关于页：`text` 正文、`contacts` 联系方式（每一项：`label` 名称，可以中英各写一份；`handle` 账号，显示在名称右边，不翻译、只写一份，不写就不显示；`url` 链接，`mailto:` 或网址） |
+| `about` | 关于页：`text` 正文、`contacts` 联系方式（每一项：`label` 名称，写平台名，越短越好，可以中英各写一份；`handle` 账号，显示在名称右边，不翻译、只写一份，不写就不显示；`url` 链接，`mailto:` 或网址） |
 | `links` | 页脚和目录底部的其他站点 |
 
 - 文字可以只写中文（`"title": "外滩"`），也可以中英文都写（`"title": { "zh": "外滩", "en": "The Bund" }`）。缺英文的地方，英文页上先显示中文。
