@@ -105,6 +105,14 @@
         "zh": "纽约 · 深秋",
         "en": "New York · Late Autumn"
       },
+      "intro": {
+        "zh": [
+          "纽约的十一月，多是阴天。地铁、公园、大桥，还有街头卖诗的人。"
+        ],
+        "en": [
+          "November in New York, mostly overcast. Subways, parks, bridges, and someone selling poems on the street."
+        ]
+      },
       "cover": "07-nyc-washington-square-autumn",
       "photos": [
         "06-nyc-f-train-skyline",
@@ -147,10 +155,10 @@
       },
       "intro": {
         "zh": [
-          "示例系列：演示一张照片可以同时放进两个系列。这三张也在各自城市的系列里。"
+          "日落之后、天黑之前，天空会蓝上一小会儿。旧金山、纽约、上海，三座城市里同一种蓝。"
         ],
         "en": [
-          "A sample series showing that one photo can belong to two series. These three also appear in their own cities' series."
+          "The short while after sunset and before dark, when the sky turns blue. The same blue over San Francisco, New York and Shanghai."
         ]
       },
       "cover": "15-shanghai-nanjing-road-blue-hour",
@@ -178,16 +186,24 @@
           "zh": "邮箱",
           "en": "Email"
         },
-        "handle": "you@example.com",
-        "url": "mailto:you@example.com"
+        "handle": "yangzhou725@gmail.com",
+        "url": "mailto:yangzhou725@gmail.com"
       },
       {
         "label": {
           "zh": "Instagram",
           "en": "Instagram"
         },
-        "handle": "@your-name",
-        "url": "https://example.com/your-instagram"
+        "handle": "@viator.725",
+        "url": "https://www.instagram.com/viator.725/"
+      },
+      {
+        "label": {
+          "zh": "小红书",
+          "en": "Xiaohongshu"
+        },
+        "handle": "@Viator.",
+        "url": "https://www.xiaohongshu.com/user/profile/62f1aec9000000001f00730d"
       }
     ]
   },
@@ -212,7 +228,7 @@
         "zh": "金门大桥的红色钢架，远处是旧金山天际线和粉色晚霞",
         "en": "The red steel of the Golden Gate Bridge, with the San Francisco skyline and a pink sunset behind it"
       },
-      "date": "2024-01",
+      "date": "2026-10",
       "mainSeries": "bay-area-dusk",
       "file": "01-sf-golden-gate-pink-dusk.a5b48345.jpg",
       "width": 2000,
@@ -233,7 +249,7 @@
         "zh": "隔着海湾看旧金山，薰衣草紫的天空下有一艘帆船",
         "en": "San Francisco across the bay under a lavender sky, with a sailboat"
       },
-      "date": "2024-01",
+      "date": "2026-10",
       "mainSeries": "bay-area-dusk",
       "file": "02-sf-skyline-lavender-dusk.004e91f0.jpg",
       "width": 2000,
@@ -262,7 +278,7 @@
         "zh": "云层透下的光柱照在旧金山和海湾大桥上",
         "en": "Shafts of light through the clouds over San Francisco and the Bay Bridge"
       },
-      "date": "2023-12",
+      "date": "2026-10",
       "mainSeries": "bay-area-dusk",
       "file": "03-sf-bay-crepuscular-rays.5a765a96.jpg",
       "width": 2000,
@@ -291,7 +307,7 @@
         "zh": "金门海峡的日落，紫色海面上一线橙光",
         "en": "Sunset over the Golden Gate strait, a line of orange above purple water"
       },
-      "date": "2023-12",
+      "date": "2026-10",
       "mainSeries": "bay-area-dusk",
       "file": "04-pacific-sunset-purple.fffec99a.jpg",
       "width": 2000,
@@ -320,7 +336,7 @@
         "zh": "从东湾山上看旧金山，整片琥珀橙色的逆光",
         "en": "San Francisco seen from the East Bay hills in amber backlight"
       },
-      "date": "2023-12",
+      "date": "2026-10",
       "mainSeries": "bay-area-dusk",
       "file": "05-sf-skyline-golden-hour.85ca0bd2.jpg",
       "width": 2000,
@@ -341,7 +357,7 @@
         "zh": "布鲁克林高架站台，F 线列车进站，远处是阴天下的曼哈顿",
         "en": "An F train pulling into an elevated platform in Brooklyn, with Manhattan under an overcast sky in the distance"
       },
-      "date": "2024-11",
+      "date": "2026-11",
       "mainSeries": "new-york-autumn",
       "file": "06-nyc-f-train-skyline.f37e8f88.jpg",
       "width": 1334,
@@ -370,7 +386,7 @@
         "zh": "深秋的华盛顿广场公园，砖红色钟楼，阴天",
         "en": "Washington Square Park in late autumn, a brick-red clock tower under an overcast sky"
       },
-      "date": "2024-11",
+      "date": "2026-11",
       "mainSeries": "new-york-autumn",
       "file": "07-nyc-washington-square-autumn.668d52f3.jpg",
       "width": 2000,
@@ -387,7 +403,7 @@
         "zh": "蓝调时刻的布鲁克林大桥步道，桥塔亮着灯",
         "en": "The Brooklyn Bridge walkway at blue hour, its towers lit"
       },
-      "date": "2024-11",
+      "date": "2026-11",
       "mainSeries": "new-york-autumn",
       "file": "08-nyc-brooklyn-bridge-blue-hour.5163519a.jpg",
       "width": 1600,
@@ -404,7 +420,7 @@
         "zh": "栏杆上的一只海鸥，背景虚化",
         "en": "A seagull perched on a railing, the background blurred"
       },
-      "date": "2024-10",
+      "date": "2026-11",
       "mainSeries": "new-york-autumn",
       "file": "09-nyc-seagull.2e72e414.jpg",
       "width": 2000,
@@ -433,7 +449,7 @@
         "zh": "公园里一位街头诗人用打字机现场写诗，箱子上写着 POEMS",
         "en": "A street poet typing a poem in the park, with POEMS written on his case"
       },
-      "date": "2024-10",
+      "date": "2026-11",
       "mainSeries": "new-york-autumn",
       "file": "10-nyc-street-poet.bf41deaa.jpg",
       "width": 1333,
@@ -462,7 +478,7 @@
         "zh": "阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼",
         "en": "Suzhou Creek on an overcast day, an old apartment block on the left and the Oriental Pearl Tower and Lujiazui towers in the distance"
       },
-      "date": "2025-08",
+      "date": "2026-07",
       "mainSeries": "shanghai-summer",
       "file": "11-shanghai-suzhou-creek-overcast.94c6fc78.jpg",
       "width": 2000,
@@ -479,7 +495,7 @@
         "zh": "傍晚街角的一家小店，橱窗亮着暖黄色的灯，门前是石砖路面",
         "en": "A small corner shop at dusk, its windows glowing warm yellow above a stone-paved street"
       },
-      "date": "2025-08",
+      "date": "2026-07",
       "mainSeries": "shanghai-summer",
       "file": "12-shanghai-storefront-dusk.426e6048.jpg",
       "width": 2000,
@@ -500,7 +516,7 @@
         "zh": "傍晚的南京路步行街路口，两边是老建筑，街上行人很多",
         "en": "A crossing on Nanjing Road at dusk, lined with old buildings and crowded with people"
       },
-      "date": "2025-08",
+      "date": "2026-07",
       "mainSeries": "shanghai-summer",
       "file": "13-shanghai-nanjing-road-crossing.c21d37dd.jpg",
       "width": 1919,
@@ -529,7 +545,7 @@
         "zh": "夜里的陆家嘴天际线，东方明珠和高楼都亮着灯，倒映在黄浦江上",
         "en": "The Lujiazui skyline at night, the Oriental Pearl Tower and high-rises lit up and reflected in the Huangpu River"
       },
-      "date": "2025-07",
+      "date": "2026-07",
       "mainSeries": "shanghai-summer",
       "file": "14-shanghai-pudong-skyline-night.080d495a.jpg",
       "width": 2000,
@@ -546,7 +562,7 @@
         "zh": "蓝调时刻的南京路步行街，两边商店亮着灯，行人往前走",
         "en": "Nanjing Road pedestrian street at blue hour, shops lit on both sides and people walking ahead"
       },
-      "date": "2025-07",
+      "date": "2026-07",
       "mainSeries": "shanghai-summer",
       "file": "15-shanghai-nanjing-road-blue-hour.07338f3a.jpg",
       "width": 2000,
@@ -571,11 +587,7 @@
           "Past ten at night, the riverfront was still crowded."
         ]
       },
-      "alt": {
-        "zh": "夜里的外滩全景，海关大楼的钟楼和一排老建筑亮着金色的灯，前面是看夜景的人群",
-        "en": "A night panorama of the Bund: the Custom House clock tower and a row of old buildings lit in gold, with a crowd taking in the view"
-      },
-      "date": "2025-07",
+      "date": "2026-07",
       "mainSeries": "shanghai-summer",
       "file": "16-shanghai-bund-night-panorama.349faf76.jpg",
       "width": 2000,
@@ -588,11 +600,7 @@
     {
       "id": "17-shanghai-candy-store-night",
       "sourceHash": "sha256:5298cb7e89b44b008922bbb557e4a0c55f5ce761d9d70a1e9835a9b45d2597f6",
-      "alt": {
-        "zh": "夜里的商场外墙，一家糖果店的橱窗上贴满彩色的圆形笑脸，行人从门前经过",
-        "en": "A mall front at night, a candy store window covered in colorful round smiley faces, with people walking past"
-      },
-      "date": "2025-07",
+      "date": "2026-07",
       "mainSeries": "shanghai-summer",
       "file": "17-shanghai-candy-store-night.6e4f5743.jpg",
       "width": 2000,
