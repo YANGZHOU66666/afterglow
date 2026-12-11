@@ -1,0 +1,56 @@
+---
+/**
+ * 首页的「系列」（ARCHITECTURE.md 7.2，DESIGN 3.6；原型 v8 index.html 的 section.deck）：标题行（「系列」、个数、左右箭头），
+ * 下面一排横向滚动的系列卡片，列不下全部系列时最后一张是「查看全部」。
+ * 箭头只在有脚本、电脑上、卡片放不下时出现（deck.js；组件先写 hidden）。
+ * 列表后面一行调用（HomeRuntime 登记的 __agDeck）：切换语言过来时，第一次显示前滑到原来的位置。
+ */
+import Section from './Section.astro';
+import SeriesCard from './SeriesCard.astro';
+import type { ChromeView } from '../views/chrome.js';
+import type { HomeView } from '../views/pages.js';
+
+interface Props {
+  series: HomeView['series'];
+  ui: ChromeView['ui'];
+}
+const { series, ui } = Astro.props;
+---
+<Section class="deck" title={ui.series} headingId="h-series" count={series.count} data-deck data-key="series">
+  <div class="arrows" slot="tools" hidden data-deck-arrows>
+    <button class="prev" type="button" aria-label={ui.previousSeries} aria-controls="series-cards" data-step="-1"></button>
+    <button class="next" type="button" aria-label={ui.nextSeries} aria-controls="series-cards" data-step="1"></button>
+  </div>
+  <div class="cards-wrap">
+    <ul class="cards" id="series-cards" data-deck-list>
+      {series.cards.map((card) => <SeriesCard card={card} ui={ui} />)}
+      {series.allSeries && <SeriesCard all={series.allSeries} ui={ui} />}
+    </ul><script is:inline>self.__agDeck&&__agDeck(document.currentScript.previousElementSibling)</script>
+  </div>
+</Section>
+<script>
+  import '../client/deck.js';
+</script>
+
+<style>
+  /* 左右箭头：44px 圆形，1px 描边，里面 8px 的 ‹ › */
+  .arrows { display: flex; gap: 8px; margin-left: auto; }
+  .arrows button { width: var(--hit); height: var(--hit); margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--ring); background: none; display: grid; place-items: center; color: var(--ink); cursor: pointer; transition: border-color .2s, opacity .2s; }
+  .arrows button:hover:not(:disabled) { border-color: var(--ring-hover); }
+  .arrows button:disabled { opacity: .3; cursor: default; }
+  .arrows button::before { content: ""; width: 8px; height: 8px; border-top: 1px solid currentColor; border-left: 1px solid currentColor; transform: translateX(2px) rotate(-45deg); }
+  .arrows .next::before { transform: translateX(-2px) rotate(135deg); }
+
+  /* 卡片列表伸到屏幕两边，横向滚动、吸附，不显示滚动条。系列少时卡片变宽铺满一行，多了就超出屏幕 */
+  .cards-wrap { margin: 0 calc(-1 * var(--pad)); }
+  .cards { list-style: none; margin: 0; padding: 4px var(--pad) 8px; display: flex; gap: clamp(12px, 1.6vw, 24px); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad); scrollbar-width: none; }
+  .cards::-webkit-scrollbar { display: none; }
+  .cards:focus-visible { outline-offset: -2px; }
+  .cards > :global(.card) { flex: 1 0 min(360px, 44vw); scroll-snap-align: start; }
+
+  @media (max-width: 720px) {
+    .cards > :global(.card) { flex: 0 0 80vw; }
+    /* 手机用手指滑，不放箭头 */
+    .arrows { display: none; }
+  }
+</style>

@@ -116,8 +116,10 @@ describe('依赖方向（0.3 节）', () => {
       for (const { spec, typeOnly } of importsWithKind(file)) {
         const t = targetOf(file, spec);
         if (typeOnly && TYPE_ONLY.areas.has(area) && TYPE_ONLY.targets.has(t)) continue;
-        // 浏览器行为不能引用别的行为：同在 src/client 下的也不行
-        if (area === 'src/client' && t === 'src/client') { bad.push(`${file} → ${spec}（行为之间不能互相引用）`); continue; }
+        // 浏览器行为不能引用别的行为：同在 src/client 下的也不行。
+        // 要内联的文件（INLINE）不是行为，可以引用：例如 carousel.js 和首页的内联调用共用 carousel-dom.js（6.5 节）
+        const inline = spec.startsWith('.') && INLINE.includes(rel(path.resolve(path.dirname(path.join(ROOT, file)), spec.replace(/\?.*$/, ''))));
+        if (area === 'src/client' && t === 'src/client' && !inline) { bad.push(`${file} → ${spec}（行为之间不能互相引用）`); continue; }
         if (!allowed.has(t)) bad.push(`${file} → ${spec}（${t}）`);
       }
     }

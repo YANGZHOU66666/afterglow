@@ -1,0 +1,108 @@
+---
+/**
+ * 首图轮播（ARCHITECTURE.md 7.2、6.5，DESIGN 3.3；原型 v8 index.html 的 section.hero）。精选的每一页都有。
+ * 每一张代表一个系列：照片上盖一个去系列页的链接（键盘不经过它，用左下角的系列名）。
+ * 左下角：每一张各写一组「系列名链接 + 照片标题」，只显示当前那组（脚本只切换 hidden，文字、lang、网址都是构建时写好的）。
+ * 照片标题不放在链接里：链接的名字是「进入系列：系列名」，看得见的字都要在名字里（WCAG 2.5.3，verify-dist 检查；原型把标题放在链接里）。
+ * 读屏念的名字、播报的文字、暂停 / 播放按钮的两种名字也都按页面语言写在 HTML 上（8.2「界面文字都在 HTML 上」）。
+ * 容器后面一行调用（HomeRuntime 登记的 __agHero）：第一次显示前设好第几张、暂停按钮、顶栏透明（carousel-dom.js）。
+ * 没有脚本时只显示第一张，圆点和暂停按钮隐藏。只有一张时不放圆点和按钮。
+ */
+import Photo from './Photo.astro';
+import type { HeroView } from '../views/pages.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  hero: HeroView;
+  ui: ChromeView['ui'];
+}
+const { hero, ui } = Astro.props;
+const several = hero.slides.length > 1;
+---
+<section class="hero" data-carousel data-key="hero" aria-roledescription={ui.carousel} aria-label={ui.carouselLabel}>
+  {hero.slides.map((s, i) => (
+    <figure class:list={['slide', { on: i === 0 }]} role="group" aria-roledescription={ui.slide} aria-label={s.label} data-slide data-live={s.live}>
+      <Photo picture={s.photo} preset="hero" class="pic" />
+      <a class="slide-a" href={s.href} tabindex="-1" aria-hidden="true"></a>
+    </figure>
+  ))}
+  <div class="hero-in">
+    <h1 lang={hero.heading.lang}>{hero.heading.text}</h1>
+    {hero.sub && <p class="sub" lang={hero.sub.lang}>{hero.sub.text}</p>}
+    <div class="hero-bar">
+      <div class="now">
+        {hero.slides.map((s, i) => (
+          <span class="nw" hidden={i !== 0} data-now><a class="s" href={s.href} aria-label={s.enter}><span lang={s.series.lang}>{s.series.text}</span></a>{s.title && <span class="t" lang={s.title.lang}>{s.title.text}</span>}</span>
+        ))}
+      </div>
+      {several && (
+        <div class="ctrl" role="group" aria-label={ui.choosePhoto}>
+          {hero.slides.map((s, i) => <button class="dot" type="button" aria-label={s.dot} aria-current={i === 0 ? 'true' : 'false'} data-dot></button>)}
+          <button class="play" type="button" aria-label={ui.pauseSlideshow} data-play data-state="playing" data-label-play={ui.playSlideshow} data-label-pause={ui.pauseSlideshow}><i aria-hidden="true"></i></button>
+        </div>
+      )}
+    </div>
+    <p class="vh" aria-live="polite"></p>
+  </div>
+</section><script is:inline>self.__agHero&&__agHero(document.currentScript.previousElementSibling)</script>
+<script>
+  import '../client/carousel.js';
+</script>
+
+<style>
+  /* 整块：顶上伸到顶栏下面（顶栏压在照片上时透明，carousel-dom.js 的 topOver） */
+  .hero { position: relative; height: clamp(520px, 90svh, 1080px); margin-top: calc(-1 * var(--bar)); overflow: hidden; background: var(--ph-base); touch-action: pan-y; }
+  .slide { position: absolute; inset: 0; margin: 0; opacity: 0; visibility: hidden; transition: opacity var(--t-slide) ease, visibility 0s var(--t-slide); }
+  .slide.on { opacity: 1; visibility: visible; transition: opacity var(--t-slide) ease; }
+  .slide :global(.pic) { position: absolute; inset: 0; }
+  .slide :global(img) { height: 100%; object-fit: cover; }
+  /* 点照片任何地方都进入这个系列 */
+  .slide-a { position: absolute; inset: 0; }
+
+  /* 两层暗色渐变，照片中间不压东西 */
+  .hero::before, .hero::after { content: ""; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
+  .hero::before { top: 0; height: 200px; background: linear-gradient(var(--hero-top) 0, var(--hero-top-bar) var(--bar), var(--bar-clear) 100%); }
+  .hero::after { bottom: 0; height: min(62%, 560px); background: linear-gradient(to top, var(--hero-foot) 0, var(--hero-foot-26) 26%, var(--hero-foot-56) 56%, var(--bar-clear) 100%); }
+
+  /* 文字层：不挡住点照片，只有链接、按钮能点 */
+  .hero-in { position: absolute; z-index: 2; left: var(--pad); right: var(--pad); bottom: clamp(16px, 3vw, 36px); pointer-events: none; }
+  .hero-in a, .hero-in button { pointer-events: auto; }
+  h1 { margin: 0; max-width: 14em; font-size: clamp(30px, 4.4vw, 56px); line-height: 1.2; font-weight: 300; letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+  .sub { margin: 12px 0 0; color: var(--sub-on); font-size: var(--fs-btn); }
+  .hero-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; margin-top: clamp(20px, 3vw, 36px); padding-top: 4px; border-top: 1px solid var(--hero-rule); }
+
+  /* 左下角：当前这张的系列名（链接，上下各 10px 撑出点击区域）+ 照片标题 */
+  .now { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; min-height: var(--hit); line-height: 1.6; }
+  .nw { display: contents; }
+  .s { display: inline-flex; align-items: center; gap: 10px; padding: 10px 0; font-size: var(--fs-body); color: var(--ink); }
+  .s::after { content: ""; width: 7px; height: 7px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); opacity: .8; }
+  .t { font-size: var(--fs-small); color: var(--sub-on); }
+  .s:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+
+  /* 右下角：圆点和暂停 / 播放 */
+  .ctrl { display: flex; align-items: center; margin-right: -14px; }
+  :global(html:not(.js)) .ctrl { display: none; }
+  button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .dot { width: var(--hit); height: var(--hit); display: grid; place-items: center; }
+  .dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot); transition: background-color var(--t-hover), transform var(--t-hover); }
+  .dot:hover::before { background: var(--dot-hover); }
+  .dot[aria-current="true"]::before { background: var(--ink); transform: scale(1.34); }
+  .play { position: relative; width: var(--hit); height: var(--hit); margin-left: 6px; color: var(--sub-on); }
+  .play::before { content: ""; position: absolute; left: 0; top: 13px; bottom: 13px; border-left: 1px solid var(--hero-rule); }
+  .play:hover { color: var(--ink); }
+  .play i { position: absolute; left: 50%; top: 50%; width: 9px; height: 11px; margin: -5.5px 0 0 -4.5px; border-left: 2px solid currentColor; border-right: 2px solid currentColor; }
+  .play[data-state="paused"] i { width: 0; height: 0; margin: -6px 0 0 -3px; border-style: solid; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
+
+  @media (max-width: 720px) {
+    .hero { height: max(480px, 82svh); }
+    .hero::after { height: 70%; }
+    .hero-bar { gap: 0; }
+    .now { flex-basis: 100%; }
+    .s { font-size: var(--fs-btn); }
+    .ctrl { margin: -4px 0 0 -19px; }
+  }
+  /* 系统要求降低透明度时顶栏不透明，首图不伸到顶栏下面 */
+  @media (prefers-reduced-transparency: reduce) {
+    .hero { margin-top: 0; }
+  }
+</style>

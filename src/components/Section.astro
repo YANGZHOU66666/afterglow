@@ -1,0 +1,39 @@
+---
+/**
+ * 首页、全部照片里的一大块（DESIGN 2.3、3.5、3.6、3.9）：section.sec，标题行 .sec-h 里是小标题 h2、个数 .cnt，
+ * 右边可以再放东西（插槽 tools，首页「系列」放左右箭头），下面是内容（默认插槽）。
+ * paged：有翻页的块（精选、全部照片）。翻页链接的锚点就是 h2 的 id（视图的 pager.anchor，8.5），
+ * 打开时停在标题处，标题和顶栏之间留 16px；h2 可以接收焦点（tabindex="-1"），浏览器跳到锚点时把焦点放在它上面，不画焦点框。
+ * flush：上方不留白（全部照片紧跟在页头后面）。
+ * 其他属性（data-key 等）原样写到 section 上。
+ */
+interface Props {
+  title: string;
+  /** h2 的 id，section 用它做 aria-labelledby */
+  headingId: string;
+  count?: string;
+  paged?: boolean;
+  flush?: boolean;
+  class?: string;
+  [attr: string]: unknown;
+}
+const { title, headingId, count, paged = false, flush = false, class: className, ...rest } = Astro.props;
+---
+<section class:list={['sec', { flush }, className]} aria-labelledby={headingId} {...rest}>
+  <div class="sec-h">
+    <h2 id={headingId} class:list={{ paged }} tabindex={paged ? -1 : undefined}>{title}</h2>{count && <span class="cnt">{count}</span>}<slot name="tools" />
+  </div>
+  <slot />
+</section>
+
+<style>
+  .sec { padding: clamp(72px, 9vw, 136px) var(--pad) 0; }
+  .sec.flush { padding-top: 0; }
+  .sec-h { display: flex; align-items: center; gap: 12px; margin: 0 0 24px; min-height: var(--hit); }
+  /* h2 撑满标题行的高度：跳到锚点时，标题行的上沿离顶栏 16px（原型滚到 .sec-h） */
+  h2 { display: flex; align-items: center; align-self: stretch; margin: 0; font-size: var(--fs-small); font-weight: 400; color: var(--sub); letter-spacing: .02em; }
+  h2.paged { scroll-margin-top: calc(var(--bar) + 16px); }
+  h2.paged:focus { outline: none; }
+  .cnt { font-size: var(--fs-small); color: var(--sub); }
+  .cnt::before { content: "· "; }
+</style>

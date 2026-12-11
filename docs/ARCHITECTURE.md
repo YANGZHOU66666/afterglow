@@ -87,7 +87,7 @@
 | | 页面不直接读文件和配置 | 只有 `src/data/site-data.js` 能读 `catalog.json` 和母版图（自动检查） |
 | | 图片处理不知道页面长什么样 | `scripts/lib/photos/` 不能引用 `src/views`、`src/templates`、`src/components`、`src/pages`（自动检查）；页面要的尺寸档位在 `src/model/image-presets.js`，构建时才用 |
 | | 视图不依赖 Astro | `createSite(catalog, …)` 是纯函数，视图测试直接用示例数据，图片用占位（第 2.4 节） |
-| | 浏览器脚本之间只靠 `data-` 属性 | `src/client/*.js` 之间不能互相引用，只能引用 `src/core` 和 `src/client/lib`（自动检查）；组件写的和脚本读的 `data-` 属性名两边核对（第 8.2 节，自动检查） |
+| | 浏览器脚本之间只靠 `data-` 属性 | `src/client/*.js` 之间不能互相引用，只能引用 `src/core` 和 `src/client/lib`（自动检查）；要内联的文件不是行为，可以引用（`carousel.js` 和首页的内联调用共用 `carousel-dom.js`，6.5）；组件写的和脚本读的 `data-` 属性名两边核对（第 8.2 节，自动检查） |
 | | 组件不知道当前是哪种语言 | 组件不引用 `src/i18n`，文字都从 props 进来（自动检查） |
 | **高可扩展** | 常见的变化只改配置，或者只加模块 | 第 9 节：8 个场景里，4 个只改配置，2 个是加文件、外加改几处登记，1 个只改一个文件，再加一种语言只改 2 个文件和语言按钮 |
 
@@ -136,7 +136,7 @@
 另外还检查：
 - `'/afterglow'` 这个字符串只出现在 `site.config.mjs`；
 - 颜色值（`#xxx`、`rgb(`）只出现在 `tokens.css`；
-- 要内联进页面的文件（等高行的 `src/core/justify.js`、`src/client/rows-runtime.js`，切换语言的 `src/client/carry-runtime.js`，M4 起轮播的 `src/client/carousel-dom.js`）没有 `import`，顶层只有 `export function`，剥掉 `export` 后能直接运行（第 8.3、6.5 节）；
+- 要内联进页面的文件（等高行的 `src/core/justify.js`、`src/client/rows-runtime.js`，切换语言的 `src/client/carry-runtime.js`，M4 起首页的 `src/client/carousel-dom.js`：轮播第几张、暂停按钮、顶栏透明、卡片滑到哪里）没有 `import`，顶层只有 `export function`，剥掉 `export` 后能直接运行（第 8.3、6.5 节）；
 - 组件写的 `data-` 属性名和脚本读的一致（第 8.2 节）；
 - `routes` 生成的每个网址，第一段都在 `TOP_SEGMENTS` 里或者是系列 id；`public/` 的顶层文件夹、Astro 的 `build.assets` 都在 `ASSET_DIRS` 里（第 3.2 节）。
 
@@ -819,6 +819,7 @@ originals/
   - 离开时：`carousel.js`、`deck.js` 挂载时各自在 `page-memory` 登记「切换语言时要带什么」，`lang-switch.js` 点的时候统一收集。两个行为和 `lang-switch.js` 互不引用；
   - 到达时：要在第一次显示前用上，所以也是内联：`HeroCarousel`、`SeriesDeck` 在容器后面各放一行调用（和等高行一样），设好第几张、滑到哪里。「显示第几张」写在 `client/carousel-dom.js`，`carousel.js` 和这行调用共用一份（构建时去掉 `export` 内联，做法同 `justify.js`）；
   - `carousel.js` 挂载时从页面上读出当前是第几张、是不是暂停，接着放（重新计时 7 秒），不再读记录。
+  - 实现（M4）：`carryHead` 认可记录时把各个行为的状态放到 `window.__agCarry`（`{ carousel: { i, paused }, deck: scrollLeft }`）；`HomeRuntime` 把 `carousel-dom.js` 内联进 `<head>`，登记 `__agHero`、`__agDeck`，两行调用读 `__agCarry`。没有记录时：系统要求减少动态效果就默认暂停。顶栏的 `.over` 也在 `__agHero` 里定（首图上透明），打开时不跑变色过渡，第一次显示前再定一次（第 2 页起浏览器会滚到 `#featured`）。
 - **404**（决定见 6.4）：
   - 语言按钮不带 `data-lang-switch`，带 `data-nf-swap`，由 404 自己那段内联脚本处理；
   - 拦下点击，原地换成另一种语言的那一块，`<html lang>`、`<title>` 一起换，网址不变；
@@ -921,10 +922,12 @@ const { view, chrome } = Astro.props;
 | `RowsRuntime.astro` | 无。把等高行脚本内联进 `<head>`，每页一次（8.3） | — |
 | `JustifiedRows.astro` | `PhotoCellView[]`、大图范围的名字（M3 加）；容器后面放一行调用 | 等高行内联脚本、`lightbox` |
 | `PhotoCell.astro` | 一个 `PhotoCellView` 和它的 `sizes`（`JustifiedRows` 算好）：链接、`--r`、`data-key`；图片用 `Photo`（`grid` 档）；悬停说明 `.cap`，最后只给读屏的 `.vh`；触屏上说明只对眼睛隐藏（不用 `display: none`，DESIGN 3.4） | `fade` |
-| `Pager.astro` | `PagerView`（链接已带锚点） | 不需要（普通链接） |
+| `Section.astro` | 首页、全部照片的一大块 `section.sec`：小标题 h2、个数、右边的插槽（首页「系列」放箭头）。`paged` 时 h2 的 id 就是翻页锚点（`PagerView.anchor`），`tabindex="-1"`，`scroll-margin-top` 留出顶栏 + 16px | — |
+| `Pager.astro` | `PagerView`（链接已带锚点；页码列表、上一页、下一页由视图算好）；只有一页时不输出 | 不需要（普通链接） |
 | `YearGroup.astro` | 一年的标题、张数、「接上一页」、格子 | — |
-| `HeroCarousel.astro` | `HomeView.hero`（精选每一页都有） | `carousel` |
-| `SeriesDeck.astro`、`SeriesCard.astro` | `SeriesCardView[]` | `deck` |
+| `HomeRuntime.astro` | 无。把 `carousel-dom.js` 内联进首页的 `<head>`，每页一次（6.5） | — |
+| `HeroCarousel.astro` | `HomeView.hero`（精选每一页都有）：每一张的名字、播报、左下角的「系列名链接 + 照片标题」都写在页面上，脚本只切换显示哪一组；照片标题不放在链接里（链接名「进入系列：系列名」要包含看得见的字，WCAG 2.5.3）；容器后面一行调用 | `carousel`、首页内联脚本 |
+| `SeriesDeck.astro`、`SeriesCard.astro` | `HomeView.series`：卡片、「N 个」（全站系列数）、列不下时最后一张「查看全部」（`AllSeriesCardView`：拼图封面、空几格）；列表后面一行调用 | `deck`、首页内联脚本 |
 | `Lightbox.astro` | 大图的外壳（每页一份，内容由脚本填），也用于单张大图页的静态版本；按钮的文字和读屏说明按页面语言写好 | `lightbox` |
 | `NotFound.astro` | `NotFoundView`：每种语言一块，各带顶栏、目录、页脚。两块的顶栏、页脚是同样的地标，各带名字「中文」「English」（`regionLabel`，来自 `LOCALES` 的 `name`），读屏分得开（M1 质检问题 6） | 内联的一小段（6.4 节） |
 
@@ -983,8 +986,8 @@ const { view, chrome } = Astro.props;
 | 目录抽屉 | `drawer.js` | `[data-drawer-toggle]`（`aria-controls` 指向）、`[data-drawer]`；按钮文字槽里当前那个词 `[data-label]`，按钮上 `data-label-open`、`data-label-closed`（这一页语言的「关闭」「目录」） | 打开、关闭、焦点只在抽屉里循环、Esc 关闭、关上后焦点回到原处；打开、关上时换按钮上的字（格子宽度不变） | 按钮是指向 `#menu` 的链接，用 CSS `:target` 也能打开抽屉 |
 | 「返回」（丁） | `back.js` | `a[data-back]`、`data-back-template`；`<html data-page-name>` | 见 8.4 | 写着「返回首页」的首页链接 |
 | 单张大图 | `lightbox.js` | 见下面的说明 | 打开、左右切换、滑动、Esc、点任意处关闭；地址栏跟着换（第 6.2 节） | 格子是去单张大图页的普通链接 |
-| 首图轮播 | `carousel.js` | `[data-carousel]` 里的幻灯片和圆点 | 自动播放、暂停、圆点、滑动、键盘；系统设置了减少动态效果时不自动播放 | 只显示第一张，带「进入系列」链接 |
-| 系列卡片 | `deck.js` | `[data-deck]` | 电脑上的左右箭头 | 原生横向滚动，箭头隐藏 |
+| 首图轮播 | `carousel.js` | `[data-carousel]`；幻灯片 `[data-slide]`（播报文字 `data-live`）、圆点 `[data-dot]`、左下角每一张的一组 `[data-now]`、暂停按钮 `[data-play]`（`data-state`，两种名字 `data-label-play`、`data-label-pause`）；顶栏 `[data-top]`（首页内联脚本切换 `.over`） | 自动播放、暂停、圆点、滑动、键盘；系统设置了减少动态效果时不自动播放 | 只显示第一张，带「进入系列」链接 |
+| 系列卡片 | `deck.js` | `[data-deck]`；列表 `[data-deck-list]`、箭头那一组 `[data-deck-arrows]`（先写 `hidden`）、两个箭头 `button[data-step]`（-1、1） | 电脑上的左右箭头 | 原生横向滚动，箭头隐藏 |
 | 切换语言 | 离开时 `lang-switch.js`；到达时内联的 `CarryRuntime`（`<head>` 一段、`<body>` 最后一段） | `a[data-lang-switch]`；各块上的 `data-key`；`<body>` 最后的 `#ag-end`；404 的语言按钮是 `[data-nf-swap]`，归 404 的内联脚本 | 记下看到哪里，新页面第一次显示前恢复；只给语言切换做跨页过渡（6.5） | 普通链接，整页打开，回到顶上 |
 
 单张大图 `lightbox.js` 认的属性：
@@ -1327,7 +1330,8 @@ const { view, chrome } = Astro.props;
 | 等高行 | 各种宽度下铺满、等高、不闪、出错照样显示、切换语言停在同一张 | `npm run check:browser` 的第二段（8.3「M2 必测」）；判断逻辑 `scripts/lib/verify/rows-layout.js` 有单元测试 | 工程 |
 | 照片淡入 | 6 秒才下载完的照片照样淡入；淡入脚本下载失败时照片 4 秒后照样出现 | `npm run check:browser` 的第三段：用 DevTools 协议扣住一张照片的下载、让淡入脚本下载失败 | 工程 |
 | 照片格子的读屏名字 | Chrome 算出来的名字和 DESIGN 3.4 的规则逐格一样；触屏上说明看不见、名字照样完整 | `npm run check:browser` 的第四段：读 Chrome 的无障碍树，和 `scripts/lib/verify/cell-name.js` 按视图拼的对照。电脑、模拟触屏各一遍；本地服务器去掉格子里的 alt 再一遍（`?cells=noalt`），覆盖「只有标题」「两样都没有」。Chrome 在只给读屏的 `.vh` 前面会多一个空格（「01 / 07 ，系列第 1 张」），读出来一样，对照时不算 | 工程 |
-| 图片够清楚 | 每一格下载的那一档不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外） | `npm run check:browser` 的第五段：320×2、390×3、720×1、1024、1440、2560 宽，每个系列页 | 工程 |
+| 图片够清楚 | 每一格下载的那一档不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外） | `npm run check:browser` 的第五段：320×2、390×3、720×1、1024、1440、2560 宽，每个系列页、首页、全部照片 | 工程 |
+| 首页（M4） | 顶栏在首图上透明、打开时不变色；轮播的圆点、键盘、自动播放（用户切换后重新计时）、暂停、减少动态效果、手机滑动；卡片箭头；切换语言时轮播停在同一张、卡片位置不变（第一次画之前就设好），到了接着放；没有脚本时只有第一张；有第 2 页时翻页停在标题处、焦点在标题上 | `npm run check:browser` 的第六段。正式内容只有 1 页，翻页用每页 6 张的测试构建再跑一遍；视图（首图文字、张数、拼图、页码列表）有单元测试 | 工程 |
 | 检查不会卡住 | `check:browser` 每一步最多 90 秒、整个最多 15 分钟、发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，关掉 Chrome，退出码 1（M2 质检问题 5）。每一段一开始就换上这一段的步名（「读屏名字：准备（打开 Chrome、开启无障碍功能）」），准备工作卡住时报得对（问题 6）。正常结束、出错、超时都等 Chrome 退出后删掉它的临时资料夹（`afterglow-chrome-*`，每个 50–130MB，问题 7）；中途按 Ctrl+C、被结束（SIGINT、SIGTERM）也一样收尾，退出码 130、143 | 用两份故意卡住的副本验过：一步永远不结束（看门的计时器）、一条命令 Chrome 永远不回应（出错）；跑到一半发 SIGINT、SIGTERM，和像终端按 Ctrl+C 那样发给整组进程 | 工程 |
 
 **`verify-dist` 加的检查**：

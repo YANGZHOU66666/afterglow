@@ -9,6 +9,7 @@
  *  （应用内浏览器 Chrome 156 上出过下面的报错；Chrome 158 上两种写法都没出过）。新页面要是在过渡开始前就显示出来，
  *   浏览器只好放弃过渡（「Page already revealed」），那个过渡页面拿不到，控制台报 Uncaught (in promise)。
  *   只给语言切换做跨页过渡：别的跳转在 pageswap（旧页面）、pagereveal（新页面）里跳过。
+ *   算数时还把各个行为登记的状态放到 window.__agCarry，首页轮播、系列卡片的内联调用读它（carousel-dom.js）。
  * - <body> 最后、#ag-end 前面调用 window.__agArrive：第一次显示前滚到「同一块离屏幕顶端同样远」的地方。
  * 这里只能有 export function（architecture.test 检查），不能 import。
  */
@@ -62,6 +63,8 @@ export function carryHead(w, o) {
   const expect = d.querySelector('link[rel="expect"][href="#' + o.end + '"]');
   if (ok) {
     root.classList.add('carried');
+    // 各个行为登记的状态（轮播放到第几张、卡片滑到哪里）：首页的内联调用在第一次显示前用（carousel-dom.js）
+    w.__agCarry = rec.state && typeof rec.state === 'object' ? rec.state : {};
     w.__agArrive = function () {
       carryArrive(w, rec);
     };

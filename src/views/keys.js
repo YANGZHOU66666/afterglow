@@ -6,9 +6,9 @@
  * - 固定的块：组件直接写块名（组件不能引用视图），名字只能是 BLOCK_NAMES 里的（tests/views/keys.test.mjs 检查）。
  */
 
-/** 固定的块名（对照原型 v8.js 第 11 段认块的列表 ANCH） */
+/** 固定的块名（对照原型 v8.js 第 11 段认块的列表 ANCH）。all-series：首页系列卡片最后那张「查看全部」 */
 export const BLOCK_NAMES = Object.freeze(
-  /** @type {const} */ (['hero', 'head', 'lede', 'featured', 'series', 'by-date', 'pager', 'about', 'contact', 'back', 'foot']),
+  /** @type {const} */ (['hero', 'head', 'lede', 'featured', 'series', 'all-series', 'by-date', 'pager', 'about', 'contact', 'back', 'foot']),
 );
 
 /** @typedef {(typeof BLOCK_NAMES)[number]} BlockName */

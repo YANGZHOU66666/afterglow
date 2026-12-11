@@ -16,7 +16,8 @@
  * 浏览器要了 /afterglow/ 以外的地址（例如根目录的 /favicon.ico，那是根站的）也算错（DESIGN 3.17）。
  *
  * 二、等高行（ARCHITECTURE 8.3「M2 必测」，DESIGN 第 4 节；判断在 lib/verify/rows-layout.js）：
- * - 320、390、1280、2560 宽：每个系列页（中文）、最长的系列页（英文），再在页面里复制出一个 60 张的长等高行：
+ * - 320、390、1280、2560 宽：每个系列页（中文）、最长的系列页（英文）、首页的精选、全部照片（每一年一组），
+ *   再在页面里复制出一个 60 张的长等高行：
  *   每行铺满（包括最后一行）、同一行等高；电脑上每行张数和算法一样，行高在 0.7–1.45 H（怎么分都超出的只记下来）；
  *   手机上脚本不接手；
  * - 窗口从 1280 变到 900、600 再变回来：跟着重排；
@@ -30,11 +31,21 @@
  * - 淡入脚本下载失败：照片 4 秒后照样出现（保险是 4 秒后用 .6 秒淡入，第 5 秒查不透明）。
  *
  * 四、照片格子的读屏名字（DESIGN 3.4「无障碍」，M2 质检问题 2）：用 Chrome 的无障碍树读出每格算好的名字，
- * 和视图按 DESIGN 3.4 的规则拼出来的（lib/verify/cell-name.js）逐格对照。每个系列页、中英文，电脑和模拟触屏；
+ * 和视图按 DESIGN 3.4 的规则拼出来的（lib/verify/cell-name.js）逐格对照。每个系列页、精选的每一页、全部照片的每一页，中英文，电脑和模拟触屏；
  * 再把格子里的 alt 都去掉测一遍（?cells=noalt），覆盖「只有标题」「两样都没有」。触屏上说明看不见。
  *
- * 五、图片够不够清楚（M2 质检问题 1）：320×2、390×3、720×1、1024、1440、2560 宽，每个系列页每一格：
+ * 五、图片够不够清楚（M2 质检问题 1）：320×2、390×3、720×1、1024、1440、2560 宽，每个系列页、首页、全部照片的每一格：
  * 下载的那一档的宽度不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外）。
+ *
+ * 六、首页（M4：ARCHITECTURE 6.5、8.2、8.5，DESIGN 3.1、3.3、3.6、3.12）：
+ * - 顶栏：在首图上透明，滚过首图变回玻璃，打开页面时不变色（没有过渡）；
+ * - 轮播：圆点、← → Home End、7 秒自动换（用户切换后重新计时，自动换不播报）、暂停 / 播放、减少动态效果时默认暂停、
+ *   手机上横向滑动（短的、偏竖的不算）；
+ * - 系列卡片：放不下时有箭头，两头变灰，一次翻放得下的整卡；手机上没有箭头；
+ * - 切换语言：轮播停在同一张、暂停的保持暂停，卡片横向位置不变，都在第一次画之前就设好；到了以后接着放；
+ * - 没有脚本：只显示第一张，圆点、暂停按钮、箭头都没有，顶栏是玻璃；
+ * - 翻页（有第 2 页时；正式内容只有 1 页，用每页 6 张的测试构建跑）：打开 /page/2/#featured、/all/2/#by-date
+ *   停在标题处（离顶栏 16px；页面不够长时停在最底下），焦点在标题上，顶栏不变色；上一页、下一页、当前页；手机上只有「n / M」。
  *
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
@@ -263,6 +274,58 @@ const FLASH_WATCH = `(() => {
   requestAnimationFrame(tick);
 })();`;
 
+/**
+ * 首页：每一页第一次画之前记下轮播第几张、暂停按钮、卡片滑到哪里、顶栏透明没有（切换语言带过来的，要在这之前设好）；
+ * 顶栏有没有跑过变色过渡（打开页面时不该有）。打开新页面前装好（addScriptToEvaluateOnNewDocument）
+ */
+const FIRST_FRAME = `(() => {
+  window.__agBarRuns = [];
+  addEventListener('transitionrun', (e) => { if (e.target instanceof Element && e.target.matches('[data-top]')) window.__agBarRuns.push(e.propertyName); }, true);
+  requestAnimationFrame(() => {
+    const hero = document.querySelector('[data-carousel]');
+    const list = document.querySelector('[data-deck-list]');
+    const play = hero && hero.querySelector('[data-play]');
+    window.__agFirst = {
+      slide: hero ? [...hero.querySelectorAll('[data-slide]')].findIndex((s) => s.classList.contains('on')) : null,
+      play: play ? play.getAttribute('data-state') : null,
+      deck: list ? list.scrollLeft : null,
+      over: document.querySelector('[data-top]')?.classList.contains('over') ?? null,
+    };
+  });
+})();`;
+
+/** 首页轮播和卡片现在的样子 */
+const HERO_STATE = `(() => {
+  const hero = document.querySelector('[data-carousel]');
+  if (!hero) return null;
+  const idx = (list, test) => list.map((e, i) => (test(e) ? i : -1)).filter((i) => i >= 0);
+  const slides = [...hero.querySelectorAll('[data-slide]')];
+  const dots = [...hero.querySelectorAll('[data-dot]')];
+  const play = hero.querySelector('[data-play]');
+  const ctrl = hero.querySelector('.ctrl');
+  const list = document.querySelector('[data-deck-list]');
+  const arrows = document.querySelector('[data-deck-arrows]');
+  return {
+    count: slides.length,
+    on: idx(slides, (s) => s.classList.contains('on')),
+    shown: idx(slides, (s) => getComputedStyle(s).visibility === 'visible' && getComputedStyle(s).opacity === '1'),
+    current: idx(dots, (d) => d.getAttribute('aria-current') === 'true'),
+    // 每一组是 display: contents（自己没有框），看里面的链接显示没有
+    names: idx([...hero.querySelectorAll('[data-now]')], (n) => [...n.children].some((c) => c.getClientRects().length > 0)),
+    play: play && { state: play.getAttribute('data-state'), label: play.getAttribute('aria-label'), playLabel: play.getAttribute('data-label-play'), pauseLabel: play.getAttribute('data-label-pause') },
+    live: hero.querySelector('[aria-live]')?.textContent ?? '',
+    lives: slides.map((s) => s.getAttribute('data-live')),
+    ctrl: ctrl ? getComputedStyle(ctrl).display : 'none',
+    focus: dots.indexOf(document.activeElement),
+    over: document.querySelector('[data-top]')?.classList.contains('over') ?? null,
+    js: document.documentElement.classList.contains('js'),
+    deck: list && { left: list.scrollLeft, max: list.scrollWidth - list.clientWidth, width: list.clientWidth,
+      pitch: list.children.length > 1 ? list.children[1].getBoundingClientRect().left - list.children[0].getBoundingClientRect().left : 0,
+      arrows: arrows ? (arrows.hidden ? 'hidden' : getComputedStyle(arrows).display) : 'none',
+      prev: !!arrows?.querySelector('[data-step="-1"]')?.disabled, next: !!arrows?.querySelector('[data-step="1"]')?.disabled },
+  };
+})()`;
+
 /** 量等高行容器：位置、间距、基准行高、每一格 @param {string} selector */
 const MEASURE = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => {
   const r = el.getBoundingClientRect();
@@ -334,6 +397,11 @@ async function runRows(chrome, base, series) {
       await viewport(width);
       for (const s of series) {
         const p = `${BASE_PATH}/${s.id}/`;
+        await open(p, 300);
+        await measure(`${width} 宽 ${p}`);
+        await flashed(`${width} 宽 ${p}`);
+      }
+      for (const p of [`${BASE_PATH}/`, `${BASE_PATH}/all/`, `${BASE_PATH}/en/all/`]) {
         await open(p, 300);
         await measure(`${width} 宽 ${p}`);
         await flashed(`${width} 宽 ${p}`);
@@ -515,7 +583,12 @@ async function runNames(chrome, base, raw) {
       await b.send('Emulation.setDeviceMetricsOverride', touch ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
       for (const v of variants) {
         for (const locale of v.site.locales) {
-          for (const pageView of views.seriesPages(v.site, locale)) {
+          const pages = [
+            ...views.seriesPages(v.site, locale).map((p) => ({ canonical: p.canonical, cells: p.cells })),
+            ...views.homePages(v.site, locale).map((p) => ({ canonical: p.canonical, cells: p.featured.cells })),
+            ...views.allPhotosPages(v.site, locale).map((p) => ({ canonical: p.canonical, cells: p.years.flatMap((y) => y.cells) })),
+          ];
+          for (const pageView of pages) {
             const label = `${touch ? '触屏' : '电脑'} · ${v.label}${pageView.canonical}`;
             await open(pageView.canonical + v.query, 300);
             state.step = `读屏名字：${label}`;
@@ -549,10 +622,10 @@ async function runNames(chrome, base, raw) {
 
 /**
  * 五、图片够不够清楚：下载的那一档不小于「显示宽 × 屏幕倍数」，已经是最大一档的除外
- * @param {string} chrome @param {string} base @param {string[]} series 系列 id
+ * @param {string} chrome @param {string} base @param {string[]} paths 要量的页面
  * @returns {Promise<{ problems: string[], checked: number }>}
  */
-async function runSharpness(chrome, base, series) {
+async function runSharpness(chrome, base, paths) {
   /** @type {string[]} */
   const problems = [];
   begin('清晰度', '打开 Chrome、开启网络功能');
@@ -565,8 +638,7 @@ async function runSharpness(chrome, base, series) {
     for (const [width, dpr] of [[320, 2], [390, 3], [720, 1], [1024, 1], [1440, 1], [2560, 1]]) {
       state.step = `清晰度：切换到 ${width}×${dpr}`;
       await b.send('Emulation.setDeviceMetricsOverride', { width, height: width <= 720 ? 844 : Math.round(width * 0.625), deviceScaleFactor: dpr, mobile: width <= 720 });
-      for (const id of series) {
-        const p = `${BASE_PATH}/${id}/`;
+      for (const p of paths) {
         await open(p, 300);
         state.step = `清晰度：${width}×${dpr} ${p}`;
         // 懒加载的也马上下载（脚本已经按实际宽度改好了 sizes）
@@ -590,6 +662,247 @@ async function runSharpness(chrome, base, series) {
   }
   problems.push(...errors.map((e) => `控制台 · ${e}`));
   return { problems, checked };
+}
+
+/** 轮播停在第几张：.on、圆点的 aria-current、左下角的系列名三样都对得上 @param {any} h @param {number} i */
+const slideIs = (h, i) => h && h.on.join() === String(i) && h.current.join() === String(i) && h.names.join() === String(i);
+const slideText = (/** @type {any} */ h) => (h ? `.on=${h.on.join() || '无'}，圆点=${h.current.join() || '无'}，系列名=${h.names.join() || '无'}` : '页面上没有轮播');
+
+/**
+ * 六、首页：轮播、系列卡片、顶栏、切换语言带过去的状态、没有脚本时、翻页（有第 2 页时）
+ * @param {string} chrome @param {string} base @param {any} raw catalog.json 的内容
+ * @returns {Promise<{ problems: string[], pages: { featured: number, all: number } }>}
+ */
+async function runHome(chrome, base, raw) {
+  /** @type {string[]} */
+  const problems = [];
+  const site = createSite(parseCatalog(raw), { basePath: BASE_PATH, resolveImage: () => ({}), resolveImageUrl: () => '' });
+  const heroCount = views.homePages(site, 'zh')[0].hero.slides.length;
+  const pages = { featured: views.homePages(site, 'zh').length, all: views.allPhotosPages(site, 'zh').length };
+  begin('首页', '打开 Chrome');
+  const b = await openBrowser(chrome, { noFrames: false });
+  const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false, section: '首页' });
+  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FIRST_FRAME });
+  const hero = async () => /** @type {any} */ (await ev(HERO_STATE));
+  /** @param {string} label @param {number} i */
+  const expectSlide = async (label, i) => {
+    const h = await hero();
+    if (!slideIs(h, i)) problems.push(`${label}：应该停在第 ${i + 1} 张，实际 ${slideText(h)}`);
+    return h;
+  };
+  /** @param {string} key @param {string} code @param {number} vk */
+  const press = async (key, code, vk) => {
+    for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk });
+    await sleep(150);
+  };
+  /** 点第 i 个圆点（从 0 数） @param {number} i */
+  const dot = async (i) => {
+    await click(`[data-carousel] [data-dot]:nth-of-type(${i + 1})`);
+    await sleep(200);
+  };
+  /** 手指横着滑：从 (x, y) 滑过 dx、dy @param {number} x @param {number} y @param {number} dx @param {number} dy */
+  const swipe = async (x, y, dx, dy) => {
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 4; k++) await b.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * k) / 4, y: y + (dy * k) / 4 }] });
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(300);
+  };
+  const barRuns = async () => /** @type {string[]} */ (await ev('window.__agBarRuns || []'));
+  try {
+    // 打开：第一张、在放、顶栏透明，打开时顶栏没有变色过渡
+    await open(`${BASE_PATH}/`, 1200);
+    state.step = '首页：刚打开';
+    let h = await expectSlide('刚打开', 0);
+    if (h?.count !== heroCount) problems.push(`刚打开：轮播应该有 ${heroCount} 张，实际 ${h?.count}`);
+    if (h?.play?.state !== 'playing' || h.play.label !== h.play.pauseLabel) problems.push(`刚打开：应该在自动播放，按钮是「${h?.play?.pauseLabel}」，实际 ${h?.play?.state}「${h?.play?.label}」`);
+    if (h?.over !== true) problems.push('刚打开：顶栏压在首图上应该是透明的（.over）');
+    if ((await barRuns()).length) problems.push(`刚打开：顶栏跑了变色过渡（${(await barRuns()).join('、')}），打开时应该直接是透明的`);
+
+    // 顶栏：滚过首图变回玻璃，回到顶上又透明
+    state.step = '首页：顶栏';
+    await ev(`scrollTo(0, document.querySelector('[data-carousel]').getBoundingClientRect().bottom + scrollY + 200)`);
+    await sleep(300);
+    if ((await hero())?.over !== false) problems.push('顶栏：滚过首图以后应该变回玻璃');
+    await ev('scrollTo(0, 0)');
+    await sleep(300);
+    if ((await hero())?.over !== true) problems.push('顶栏：回到顶上应该又是透明的');
+
+    // 圆点：点了换到那一张，播报「第 n 张，共 M 张：系列名，标题」
+    state.step = '首页：点圆点';
+    await dot(2);
+    h = await expectSlide('点第 3 个圆点', 2);
+    if (h && h.live !== h.lives[2]) problems.push(`点第 3 个圆点：应该播报「${h.lives[2]}」，实际「${h.live}」`);
+
+    // 键盘：焦点在圆点上，← → 切换（绕回），Home、End；焦点跟着走
+    state.step = '首页：键盘';
+    await ev(`document.querySelectorAll('[data-carousel] [data-dot]')[2].focus()`);
+    for (const [key, code, vk, want] of /** @type {const} */ ([['ArrowRight', 'ArrowRight', 39, 3], ['End', 'End', 35, heroCount - 1], ['Home', 'Home', 36, 0], ['ArrowLeft', 'ArrowLeft', 37, heroCount - 1]])) {
+      await press(key, code, vk);
+      h = await expectSlide(`键盘 ${key}`, want);
+      if (h && h.focus !== want) problems.push(`键盘 ${key}：焦点应该跟到第 ${want + 1} 个圆点，实际在第 ${h.focus + 1} 个`);
+    }
+    await ev('document.activeElement.blur()');
+
+    // 自动播放：用户切换后重新计时，满 7 秒才换下一张；自动换不播报
+    state.step = '首页：自动播放（等 7.5 秒）';
+    await dot(0);
+    await sleep(6000);
+    await expectSlide('点了第 1 个圆点 6 秒后（重新计时，还没到 7 秒）', 0);
+    await sleep(1500);
+    h = await expectSlide('点了第 1 个圆点 7.5 秒后', 1);
+    if (h && h.live !== h.lives[0]) problems.push(`自动换到下一张不该播报：播报区是「${h.live}」，应该还是点圆点时的「${h.lives[0]}」`);
+
+    // 暂停：按钮变成「开始自动播放」，7 秒后不换；再按又放
+    state.step = '首页：暂停（等 7.5 秒）';
+    await click('[data-carousel] [data-play]');
+    await sleep(200);
+    h = await hero();
+    if (h?.play?.state !== 'paused' || h.play.label !== h.play.playLabel) problems.push(`按了暂停：按钮应该是 paused「${h?.play?.playLabel}」，实际 ${h?.play?.state}「${h?.play?.label}」`);
+    await sleep(7500);
+    await expectSlide('暂停 7.5 秒后', 1);
+
+    // 切换语言：轮播第 4 张、暂停，卡片滑到最右；新页面第一次画之前就是这样
+    state.step = '首页：准备切换语言';
+    await dot(3);
+    await ev(`(() => { const l = document.querySelector('[data-deck-list]'); l.scrollLeft = l.scrollWidth; })()`);
+    await sleep(400);
+    const leftBefore = (await hero())?.deck?.left ?? 0;
+    if (!(leftBefore > 0)) problems.push('切换语言：卡片没法横向滑动（1280 宽应该放不下），没测到卡片的位置');
+    await doStep('首页：暂停在第 4 张时切换语言', () => click('a.lang'));
+    let first = await ev('window.__agFirst');
+    if (first?.slide !== 3 || first.play !== 'paused') problems.push(`切换语言（暂停在第 4 张）：新页面第一次画时应该是第 4 张、暂停，实际第 ${(first?.slide ?? -2) + 1} 张、${first?.play}`);
+    if (typeof first?.deck !== 'number' || Math.abs(first.deck - leftBefore) > 2) problems.push(`切换语言：卡片第一次画时应该滑在 ${leftBefore}px，实际 ${first?.deck}`);
+    if (first?.over !== true) problems.push('切换语言：顶栏第一次画时应该是透明的');
+    h = await expectSlide('切换语言以后', 3);
+    if (h?.play?.state !== 'paused') problems.push('切换语言以后：应该保持暂停');
+    // 在放的时候切换：到了接着放，重新计时
+    state.step = '首页：在放的时候切换语言';
+    await click('[data-carousel] [data-play]');
+    await dot(1);
+    await doStep('首页：在放第 2 张时切换语言', () => click('a.lang'));
+    first = await ev('window.__agFirst');
+    if (first?.slide !== 1 || first.play !== 'playing') problems.push(`切换语言（在放第 2 张）：新页面第一次画时应该是第 2 张、在放，实际第 ${(first?.slide ?? -2) + 1} 张、${first?.play}`);
+    state.step = '首页：切换语言后接着放（等 7.5 秒）';
+    await sleep(7500);
+    await expectSlide('切换语言 7.5 秒后', 2);
+
+    // 卡片的箭头：放不下时出现，两头变灰，一次翻放得下的整卡（扣掉 40px）
+    state.step = '首页：卡片箭头';
+    await open(`${BASE_PATH}/`, 600);
+    h = await hero();
+    const d = h?.deck;
+    if (!d) problems.push('卡片箭头：页面上没有系列卡片');
+    else if (d.max <= 2) {
+      if (d.arrows !== 'hidden') problems.push('卡片箭头：卡片都放得下时箭头应该隐藏');
+    } else {
+      if (d.arrows === 'hidden' || d.arrows === 'none') problems.push('卡片箭头：放不下时应该有箭头');
+      if (!d.prev || d.next) problems.push(`卡片箭头：在最左边时「往前」应该变灰、「往后」能按，实际 ${d.prev ? '灰' : '亮'} / ${d.next ? '灰' : '亮'}`);
+      await click('[data-step="1"]');
+      await sleep(1000);
+      const after = (await hero())?.deck;
+      const want = Math.min(d.max, Math.max(1, Math.floor((d.width - 40) / d.pitch)) * d.pitch);
+      if (!after || Math.abs(after.left - want) > 2) problems.push(`卡片箭头：按「往后」应该滑到 ${want.toFixed(1)}px，实际 ${after?.left}`);
+      if (after && after.left >= after.max - 2 && !after.next) problems.push('卡片箭头：到了最右边，「往后」应该变灰');
+      await click('[data-step="-1"]');
+      await sleep(1000);
+      if (((await hero())?.deck?.left ?? -1) > 2) problems.push('卡片箭头：按「往前」应该回到最左边');
+    }
+
+    // 系统要求减少动态效果：默认暂停
+    state.step = '首页：减少动态效果';
+    await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await open(`${BASE_PATH}/`, 600);
+    h = await hero();
+    if (h?.play?.state !== 'paused' || h.play.label !== h.play.playLabel) problems.push(`减少动态效果：应该默认暂停，按钮是「${h?.play?.playLabel}」，实际 ${h?.play?.state}「${h?.play?.label}」`);
+    await b.send('Emulation.setEmulatedMedia', { features: [] });
+
+    // 手机：横向滑动换张，短的、偏竖的不算；没有箭头
+    state.step = '首页：手机上滑动';
+    await viewport(390);
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await open(`${BASE_PATH}/`, 600);
+    if ((await hero())?.deck?.arrows !== 'hidden' && (await hero())?.deck?.arrows !== 'none') problems.push('手机：卡片不该有箭头');
+    await swipe(300, 300, -120, 6);
+    await expectSlide('手机：往左滑 120px', 1);
+    await swipe(100, 300, 120, 6);
+    await expectSlide('手机：往右滑 120px', 0);
+    await swipe(300, 300, -30, 0);
+    await expectSlide('手机：只滑了 30px（不算）', 0);
+    await swipe(300, 200, -60, 60);
+    await expectSlide('手机：斜着滑（横 60、竖 60，不算）', 0);
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
+    await viewport(1280, 800);
+
+    // 没有脚本：只显示第一张，没有圆点、暂停、箭头，顶栏是玻璃
+    state.step = '首页：没有脚本';
+    await b.send('Emulation.setScriptExecutionDisabled', { value: true });
+    await open(`${BASE_PATH}/`, 1500);
+    h = await hero();
+    if (!h || h.js) problems.push('没有脚本：<html> 上不该有 js');
+    else {
+      if (h.shown.join() !== '0' || h.names.join() !== '0') problems.push(`没有脚本：应该只显示第一张，实际显示 ${h.shown.join('、') || '无'}，系列名 ${h.names.join('、') || '无'}`);
+      if (h.ctrl !== 'none') problems.push('没有脚本：圆点和暂停按钮应该隐藏');
+      if (h.deck?.arrows !== 'hidden') problems.push('没有脚本：卡片箭头应该隐藏');
+      if (h.over !== false) problems.push('没有脚本：顶栏不该透明');
+    }
+    await b.send('Emulation.setScriptExecutionDisabled', { value: false });
+
+    // 全部照片：没有首图，顶栏是玻璃；只有一页时没有翻页
+    await open(`${BASE_PATH}/all/`, 600);
+    state.step = '全部照片';
+    const allPage = await ev(`({ over: document.querySelector('[data-top]').classList.contains('over'), pager: !!document.querySelector('nav.pager'), head: !!document.querySelector('h2#by-date') })`);
+    if (allPage.over) problems.push('全部照片：顶栏不该透明');
+    if (!allPage.head) problems.push('全部照片：没有 h2#by-date（翻页的锚点）');
+    if (allPage.pager !== pages.all > 1) problems.push(`全部照片：${pages.all} 页，翻页条应该${pages.all > 1 ? '有' : '没有'}`);
+    await open(`${BASE_PATH}/`, 300);
+    if ((await ev(`!!document.querySelector('nav.pager')`)) !== pages.featured > 1) problems.push(`首页：精选 ${pages.featured} 页，翻页条应该${pages.featured > 1 ? '有' : '没有'}`);
+
+    // 翻页（有第 2 页时）：停在标题处，焦点在标题上，顶栏不变色；上一页、下一页、当前页；手机上只有「n / M」
+    for (const [label, total, prefix, anchor] of /** @type {const} */ ([['精选', pages.featured, `${BASE_PATH}/page/`, 'featured'], ['全部照片', pages.all, `${BASE_PATH}/all/`, 'by-date']])) {
+      if (total < 2) continue;
+      const pageUrl = (/** @type {number} */ n) => (n === 1 ? (anchor === 'featured' ? `${BASE_PATH}/` : `${BASE_PATH}/all/`) : `${prefix}${n}/`);
+      const PAGER = `(() => {
+        const h2 = document.getElementById(${JSON.stringify(anchor)});
+        const bar = document.querySelector('[data-top]').getBoundingClientRect().bottom;
+        const nav = document.querySelector('nav.pager');
+        const cur = nav && nav.querySelector('[aria-current="page"]');
+        // 页面不够长时滚不到标题处，停在最底下也算对（只有测试构建里每页 6 张时会这样）
+        const end = scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
+        return { gap: h2 ? h2.getBoundingClientRect().top - bar : null, end, focused: document.activeElement === h2, path: location.pathname, hash: location.hash,
+          over: document.querySelector('[data-top]').classList.contains('over'), runs: window.__agBarRuns || [],
+          current: cur ? cur.textContent.trim() : null, prev: nav && nav.querySelector('.prev') ? nav.querySelector('.prev').tagName + (nav.querySelector('.prev').getAttribute('aria-disabled') || '') : null,
+          next: nav && nav.querySelector('.next') ? nav.querySelector('.next').tagName + (nav.querySelector('.next').getAttribute('aria-disabled') || '') : null,
+          nums: nav ? getComputedStyle(nav.querySelector('.pg-nums')).display : null, of: nav ? getComputedStyle(nav.querySelector('.pg-of')).display : null };
+      })()`;
+      const gapOk = (/** @type {any} */ p) => p.gap !== null && (Math.abs(p.gap - 16) <= 1 || (p.end && p.gap > 16));
+      await open(`${pageUrl(2)}#${anchor}`, 1200);
+      state.step = `翻页：${label}第 2 页`;
+      let pg = await ev(PAGER);
+      if (!gapOk(pg)) problems.push(`${label}第 2 页：标题应该离顶栏 16px，实际 ${pg.gap}`);
+      if (!pg.focused) problems.push(`${label}第 2 页：焦点应该在标题 #${anchor} 上`);
+      if (pg.over) problems.push(`${label}第 2 页：停在${label}时顶栏不该透明`);
+      if (pg.runs.length) problems.push(`${label}第 2 页：打开时顶栏跑了变色过渡（${pg.runs.join('、')}）`);
+      if (pg.current !== '2') problems.push(`${label}第 2 页：当前页应该是 2，实际 ${pg.current}`);
+      if (pg.prev !== 'A') problems.push(`${label}第 2 页：「上一页」应该是链接，实际 ${pg.prev}`);
+      if (pg.next !== (total > 2 ? 'A' : 'SPANtrue')) problems.push(`${label}第 2 页：「下一页」应该是${total > 2 ? '链接' : ' aria-disabled 的 span'}，实际 ${pg.next}`);
+      await doStep(`翻页：${label}第 2 页按「上一页」`, () => click('nav.pager .prev'));
+      pg = await ev(PAGER);
+      if (pg.path !== pageUrl(1) || pg.hash !== `#${anchor}`) problems.push(`${label}：按「上一页」应该到 ${pageUrl(1)}#${anchor}，实际 ${pg.path}${pg.hash}`);
+      if (!gapOk(pg)) problems.push(`${label}第 1 页：标题应该离顶栏 16px，实际 ${pg.gap}`);
+      if (pg.prev !== 'SPANtrue') problems.push(`${label}第 1 页：「上一页」应该是 aria-disabled 的 span，实际 ${pg.prev}`);
+      await viewport(390);
+      await open(`${pageUrl(2)}#${anchor}`, 800);
+      state.step = `翻页：${label}第 2 页（390 宽）`;
+      pg = await ev(PAGER);
+      if (pg.nums !== 'none' || pg.of !== 'block') problems.push(`${label}（390 宽）：手机上应该只显示「n / M」，实际页码 ${pg.nums}、n / M ${pg.of}`);
+      if (!gapOk(pg)) problems.push(`${label}第 2 页（390 宽）：标题应该离顶栏 16px，实际 ${pg.gap}`);
+      await viewport(1280, 800);
+    }
+  } finally {
+    await b.close();
+  }
+  problems.push(...errors.map((e) => `控制台 · ${e}`));
+  return { problems, pages };
 }
 
 async function main() {
@@ -627,7 +940,7 @@ async function main() {
       problems.push(...errors.map((e) => `${label} · ${e}`));
     }
     const rows = await runRows(chrome, server.url, series);
-    console.log(`等高行：量了 ${rows.checked} 个（${series.length} 个系列页、英文页、60 张的长等高行 × 4 种宽度，窗口变宽变窄，慢网、刷新、后退，出错的路径），${rows.problems.length ? `${rows.problems.length} 个问题` : '都对'}`);
+    console.log(`等高行：量了 ${rows.checked} 个（${series.length} 个系列页、首页、全部照片、英文页、60 张的长等高行 × 4 种宽度，窗口变宽变窄，慢网、刷新、后退，出错的路径），${rows.problems.length ? `${rows.problems.length} 个问题` : '都对'}`);
     problems.push(...rows.problems.map((p) => `等高行 · ${p}`));
     notes = [...new Set(rows.notes)];
     const shanghai = catalog.series.find((/** @type {any} */ s) => s.photos.length) ?? catalog.series[0];
@@ -635,11 +948,15 @@ async function main() {
     console.log(`淡入：6 秒才下载完的照片、淡入脚本下载失败，${fade.length ? `${fade.length} 个问题` : '都对'}`);
     problems.push(...fade);
     const names = await runNames(chrome, server.url, catalog);
-    console.log(`读屏名字：对照了 ${names.checked} 格（电脑、触屏，${Object.entries(names.kinds).map(([k, n]) => `${k} ${n}`).join('、')}），${names.problems.length ? `${names.problems.length} 个问题` : '都对'}`);
+    console.log(`读屏名字：对照了 ${names.checked} 格（系列页、精选、全部照片，电脑、触屏，${Object.entries(names.kinds).map(([k, n]) => `${k} ${n}`).join('、')}），${names.problems.length ? `${names.problems.length} 个问题` : '都对'}`);
     problems.push(...names.problems.map((p) => `读屏名字 · ${p}`));
-    const sharp = await runSharpness(chrome, server.url, series.map((/** @type {any} */ s) => s.id));
-    console.log(`清晰度：量了 ${sharp.checked} 格（6 种屏幕 × ${series.length} 个系列页），${sharp.problems.length ? `${sharp.problems.length} 个问题` : '都够清楚'}`);
+    const sharp = await runSharpness(chrome, server.url, [...series.map((/** @type {any} */ s) => `${BASE_PATH}/${s.id}/`), `${BASE_PATH}/`, `${BASE_PATH}/all/`]);
+    console.log(`清晰度：量了 ${sharp.checked} 格（6 种屏幕 × ${series.length} 个系列页、首页、全部照片），${sharp.problems.length ? `${sharp.problems.length} 个问题` : '都够清楚'}`);
     problems.push(...sharp.problems.map((p) => `清晰度 · ${p}`));
+    const home = await runHome(chrome, server.url, catalog);
+    const paged = [home.pages.featured > 1 ? `精选 ${home.pages.featured} 页` : '', home.pages.all > 1 ? `全部照片 ${home.pages.all} 页` : ''].filter(Boolean);
+    console.log(`首页：轮播、系列卡片、顶栏、切换语言、没有脚本、${paged.length ? `翻页（${paged.join('、')}）` : '翻页（只有 1 页，没有翻页条）'}，${home.problems.length ? `${home.problems.length} 个问题` : '都对'}`);
+    problems.push(...home.problems.map((p) => `首页 · ${p}`));
   } finally {
     clearInterval(watchdog);
     server.close();

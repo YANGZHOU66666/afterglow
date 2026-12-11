@@ -9,7 +9,7 @@ import { EAGER_COUNT } from '../model/image-presets.js';
 import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.js';
 import { hasHan } from '../model/localized.js';
 import { UI } from '../i18n/ui.js';
-import { heroAlt, photoCell } from './cells.js';
+import { heroAlt, photoCell, picture } from './cells.js';
 import { seriesCard } from './cards.js';
 import { chrome } from './chrome.js';
 import { keyOf } from './keys.js';
@@ -28,16 +28,39 @@ import { pickParagraphs, pickText } from './text.js';
 /** @typedef {import('./text.js').ParagraphsView} ParagraphsView */
 
 /**
+ * 首图轮播的一张（DESIGN 3.3）：读屏念的几句话都在这里按页面语言拼好，脚本只是搬到页面上（8.2「界面文字都在 HTML 上」）。
+ * @typedef {object} HeroSlideView
+ * @property {TextView} series 系列名
+ * @property {string} href 系列页
+ * @property {TextView} [title] 照片标题
+ * @property {PhotoCellView} photo 图片（alt 按 heroAlt，M4 再定）
+ * @property {string} label 这一张的名字：「第 n 张，共 M 张：系列名」
+ * @property {string} dot 圆点的名字：「第 n 张，共 M 张」
+ * @property {string} enter 左下角系列名的名字：「进入系列：系列名」
+ * @property {string} live 用户自己切换到这一张时的播报：「第 n 张，共 M 张：系列名，照片标题」
+ */
+/**
+ * @typedef {object} HeroView
+ * @property {TextView} heading 网站标语（h1）；没写时用站名
+ * @property {TextView} [sub] 副标题：网站介绍的第一段
+ * @property {HeroSlideView[]} slides
+ */
+/**
+ * 首页最后那张「查看全部 N 个系列」（DESIGN 3.6）
+ * covers：拼图里的封面（最多 MOSAIC_TILES 张）；blanks：不到 4 张时空几格（只画底色）
+ * @typedef {{ href: string, total: number, more: number, covers: import('./cells.js').PictureView[], blanks: number }} AllSeriesCardView
+ */
+/**
  * @typedef {PageMeta & {
  *   kind: 'home', page: number,
- *   hero: { seriesTitle: TextView, seriesHref: string, photo: PhotoCellView }[],
- *   featured: { cells: PhotoCellView[], pager: PagerView },
- *   series: { cards: SeriesCardView[], allSeries?: { href: string, total: number } },
+ *   hero: HeroView,
+ *   featured: { cells: PhotoCellView[], count: string, pager: PagerView },
+ *   series: { cards: SeriesCardView[], count: string, allSeries?: AllSeriesCardView },
  * }} HomeView
  */
 /** @typedef {PageMeta & { kind: 'series', id: string, heading: TextView, intro?: ParagraphsView, cells: PhotoCellView[] }} SeriesView */
 /** @typedef {{ key: string, label: string, total: number, continued: boolean, cells: PhotoCellView[] }} YearGroupView */
-/** @typedef {PageMeta & { kind: 'all-photos', page: number, total: number, years: YearGroupView[], pager: PagerView }} AllPhotosView */
+/** @typedef {PageMeta & { kind: 'all-photos', page: number, total: number, count: string, years: YearGroupView[], pager: PagerView }} AllPhotosView */
 /** @typedef {PageMeta & { kind: 'all-series', cards: SeriesCardView[] }} AllSeriesView */
 /**
  * 联系方式的账号（DESIGN 3.10）：不翻译，两种语言一样。pieces 之间插 <wbr>，在「@」「.」前面优先折行。
@@ -73,6 +96,25 @@ import { pickParagraphs, pickText } from './text.js';
 /** 一段文字的第一段，当作描述 @param {{ zh: string[], en?: string[] } | undefined} text @param {Locale} locale */
 const firstParagraph = (text, locale) => (text ? (text[locale] ?? text.zh)[0] : undefined);
 
+/** 「N 张」；分了页时加「 · 第 n 页，共 M 页」（DESIGN 3.5、第 5 节） @param {Locale} locale @param {number} total @param {number} page @param {number} pages */
+const countLine = (locale, total, page, pages) => {
+  const ui = UI[locale];
+  return pages > 1 ? `${ui.photoCount(total)} · ${ui.pageOf(page, pages)}` : ui.photoCount(total);
+};
+
+/** 「查看全部」卡片的拼图最多几格（DESIGN 3.6：2×2） */
+export const MOSAIC_TILES = 4;
+
+/**
+ * 「查看全部」卡片拼图用哪几个系列（DESIGN 3.6，组长 2026-12-10 定）：始终拼 4 格，先放首页没列出的系列，
+ * 不够 4 个时按顺序用首页列着的补齐；同一个系列不重复。全站不到 4 个系列时有几个放几个，空格子组件只画底色。
+ * @param {string[]} all 全站系列，按顺序 @param {string[]} shown 首页列出的
+ * @returns {string[]} 最多 MOSAIC_TILES 个
+ */
+export function mosaicSeries(all, shown) {
+  return [...all.filter((id) => !shown.includes(id)), ...shown.filter((id) => all.includes(id))].slice(0, MOSAIC_TILES);
+}
+
 /**
  * 首页（精选的每一页）。首图轮播每一页都有，结构相同。
  * @param {Site} site @param {Locale} locale
@@ -84,15 +126,44 @@ export function homePages(site, locale) {
   const { home, settings, series } = site.catalog;
   const sizes = pageSizes(home.featured.length, settings.featuredPerPage);
   const hrefs = sizes.map((_, i) => routes.featuredPage(i + 1));
+  const { tagline, intro, title } = site.catalog.site;
+  const sub = intro ? pickParagraphs(intro, locale) : undefined;
+  const m = home.hero.length;
   // 第 1 页：首图第一张优先加载；第 2 页起翻页停在精选，精选的前几张优先，首图第一张不懒加载但不加优先（8.6）
-  const heroOf = (/** @type {number} */ n) =>
-    home.hero.map((h, i) => ({
-      seriesTitle: pickText(site.series(h.series).title, locale),
-      seriesHref: routes.series(h.series),
-      photo: { ...photoCell(site, locale, h.photo, { loading: i === 0 ? 'eager' : 'lazy', priority: i === 0 && n === 1 }), alt: heroAlt(site, locale, h.photo) },
-    }));
+  const heroOf = (/** @type {number} */ n) => ({
+    heading: pickText(tagline ?? title, locale),
+    ...(sub?.paragraphs[0] ? { sub: { text: sub.paragraphs[0], ...(sub.lang ? { lang: sub.lang } : {}) } } : {}),
+    slides: home.hero.map((h, i) => {
+      const seriesTitle = pickText(site.series(h.series).title, locale);
+      const photo = site.photo(h.photo);
+      const photoTitle = photo.title ? pickText(photo.title, locale) : undefined;
+      return {
+        series: seriesTitle,
+        href: routes.series(h.series),
+        ...(photoTitle ? { title: photoTitle } : {}),
+        photo: { ...photoCell(site, locale, h.photo, { loading: i === 0 ? 'eager' : 'lazy', priority: i === 0 && n === 1 }), alt: heroAlt(site, locale, h.photo) },
+        label: ui.slideLabel(i + 1, m, seriesTitle.text),
+        dot: ui.slideOf(i + 1, m),
+        enter: ui.enterSeries(seriesTitle.text),
+        live: ui.slideLive(i + 1, m, seriesTitle.text, photoTitle?.text ?? ''),
+      };
+    }),
+  });
   const cards = home.series.map((id) => seriesCard(site, locale, id));
-  const allSeries = series.length > home.series.length ? { href: routes.allSeries(), total: series.length } : undefined;
+  const mosaic = mosaicSeries(series.map((s) => s.id), home.series);
+  /** @type {AllSeriesCardView | undefined} */
+  const allSeries =
+    series.length > home.series.length
+      ? {
+          href: routes.allSeries(),
+          total: series.length,
+          more: series.length - home.series.length,
+          covers: mosaic.map((id) => picture(site, site.series(id).cover, { alt: { text: '' } })),
+          blanks: MOSAIC_TILES - mosaic.length,
+        }
+      : undefined;
+  // 「N 个」是全站系列的个数（原型：列 8 个、共 12 个时写「12 个」）
+  const seriesCountText = ui.seriesCount(series.length);
   let start = 0;
   return sizes.map((size, i) => {
     const ids = home.featured.slice(start, start + size);
@@ -113,9 +184,10 @@ export function homePages(site, locale) {
         cells: ids.map((id, j) =>
           photoCell(site, locale, id, { place: 'featured', loading: n > 1 && j < EAGER_COUNT ? 'eager' : 'lazy', priority: n > 1 && j === 0 }),
         ),
+        count: countLine(locale, home.featured.length, n, sizes.length),
         pager: pagerView(hrefs, n, ANCHORS.featured),
       },
-      series: { cards, ...(allSeries ? { allSeries } : {}) },
+      series: { cards, count: seriesCountText, ...(allSeries ? { allSeries } : {}) },
     };
   });
 }
@@ -205,6 +277,7 @@ export function allPhotosPages(site, locale) {
       kind: /** @type {const} */ ('all-photos'),
       page: n,
       total: ids.length,
+      count: countLine(locale, ids.length, n, sizes.length),
       ...pageMeta(site, locale, {
         href: (r) => r.allPhotos(n),
         pageName: ui.allPhotos,
