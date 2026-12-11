@@ -370,10 +370,10 @@ export interface PhotoDate {
 export declare function parsePhotoDate(text: string): PhotoDate | { error: string };
 
 // ─────────────────────────────────────────────────────────────
-// 7. 网址：全站只有 routes 知道网址长什么样、知道 /photos 前缀和语言前缀
+// 7. 网址：全站只有 routes 知道网址长什么样、知道 /afterglow 前缀和语言前缀
 // ─────────────────────────────────────────────────────────────
 
-/** 某一种语言的网址。中文：/photos/bay-area-dusk/；英文：/photos/en/bay-area-dusk/ */
+/** 某一种语言的网址。中文：/afterglow/bay-area-dusk/；英文：/afterglow/en/bay-area-dusk/ */
 export interface Routes {
   locale: Locale;
   home(): string;
@@ -381,7 +381,7 @@ export interface Routes {
   featuredPage(n: number): string;
   allSeries(): string;
   series(id: SeriesId): string;
-  /** 单张大图：/photos/p/<id>/（决定 1） */
+  /** 单张大图：/afterglow/p/<id>/（决定 1） */
   photo(id: PhotoId): string;
   allPhotos(page?: number): string;
   about(): string;
@@ -400,7 +400,7 @@ export declare const ASSET_DIRS: readonly string[];
  * TOP_SEGMENTS + ASSET_DIRS + 所有语言代码（Object.keys(LOCALES)）。
  */
 export declare const RESERVED_SERIES_IDS: readonly string[];
-/** 页面网址 → Astro 的 [...path] 参数（去掉 /photos 和首尾的斜杠；首页是 undefined）。 */
+/** 页面网址 → Astro 的 [...path] 参数（去掉 /afterglow 和首尾的斜杠；首页是 undefined）。 */
 export declare function toPathParam(basePath: string, href: string): string | undefined;
 /** 浏览器里用：从网址认出语言（看有没有 /en/ 前缀）。prefixes 是语言 → 网址前缀（PATH_PREFIXES），由调用方传入。 */
 export declare function localeOfPath(basePath: string, pathname: string, prefixes: Record<Locale, string>): Locale;
@@ -488,7 +488,7 @@ export interface PageMeta {
   description: string;
   /** 分享卡片用的图片对象（image-presets 的分享档），组件不用自己找图。M5 做分享卡片时才填 */
   ogImage?: ImageRef;
-  /** 不带域名的网址，例如 "/photos/en/bay-area-dusk/"；Base 用 Astro.site 补成完整网址 */
+  /** 不带域名的网址，例如 "/afterglow/en/bay-area-dusk/"；Base 用 Astro.site 补成完整网址 */
   canonical: string;
   /** 每种语言的同一页（含自己），给 hreflang 和站点地图用 */
   alternates: { locale: Locale; hreflang: string; href: string }[];
@@ -581,7 +581,7 @@ export interface PagerView {
   total: number;
   /** 这一块的锚点："featured"（精选）或 "by-date"（全部照片）。组件也拿它当这一块的 id */
   anchor: string;
-  /** 每一页的网址，已经带上 #anchor，例如 "/photos/page/2/#featured"；下标 0 是第 1 页 */
+  /** 每一页的网址，已经带上 #anchor，例如 "/afterglow/page/2/#featured"；下标 0 是第 1 页 */
   hrefs: string[];
 }
 
@@ -647,7 +647,7 @@ export interface AboutView extends PageMeta {
  * 404：GitHub Pages 只有一个 404.html，所以每种语言一块都在这一页上，有脚本时按网址只显示一块。
  * 每块都有自己的顶栏、目录、页脚（和其他页面一样，只是没有当前项）。
  * 没有脚本时两块都显示：中文块完整，英文块只显示它的页头，顶栏、目录、页脚用 CSS 藏起来（DESIGN 3.14）。
- * 页面里所有地址都是 /photos/ 开头的绝对路径（第 6.4 节）。
+ * 页面里所有地址都是 /afterglow/ 开头的绝对路径（第 6.4 节）。
  */
 export interface NotFoundView {
   kind: 'not-found';

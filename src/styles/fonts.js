@@ -18,7 +18,7 @@ export const FONTS = Object.freeze([
 
 /**
  * @font-face 规则。
- * @param {string} base 网站根路径，以 / 结尾（例如 "/photos/"）
+ * @param {string} base 网站根路径，以 / 结尾（例如 "/afterglow/"）
  */
 export function fontFaceCss(base) {
   return FONTS.map(

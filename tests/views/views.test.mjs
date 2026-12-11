@@ -33,12 +33,12 @@ describe('chrome：顶栏、目录、页脚', () => {
       assert.equal(c.drawer.allSeries, undefined);
       assert.deepEqual(c.drawer.series.map((s) => s.current), [false, true, false, false]);
       for (const s of c.drawer.series) assert.deepEqual(s.thumb.alt, { text: '' });
-      assert.equal(c.homeHref, locale === 'zh' ? '/photos/' : '/photos/en/');
-      assert.equal(c.drawer.allPhotosHref, locale === 'zh' ? '/photos/all/' : '/photos/en/all/');
+      assert.equal(c.homeHref, locale === 'zh' ? '/afterglow/' : '/afterglow/en/');
+      assert.equal(c.drawer.allPhotosHref, locale === 'zh' ? '/afterglow/all/' : '/afterglow/en/all/');
 
       const few = views.chrome(exampleSite((cfg) => (cfg.settings.drawerSeries = 2)), locale);
       assert.equal(few.drawer.series.length, 2);
-      assert.deepEqual(few.drawer.allSeries, { href: locale === 'zh' ? '/photos/series/' : '/photos/en/series/', total: 4 });
+      assert.deepEqual(few.drawer.allSeries, { href: locale === 'zh' ? '/afterglow/series/' : '/afterglow/en/series/', total: 4 });
     });
 
     it(`${locale}：当前系列排在前 X 个之外时，在前 X 个下面多列一行当前系列（DESIGN 3.2，M1 质检问题 8）`, () => {
@@ -76,9 +76,9 @@ describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
     assert.equal(zh.title, '湾区 · 暮色 · Afterglow');
     assert.equal(zh.htmlLang, 'zh-CN');
     assert.equal(zh.pageName, '湾区 · 暮色');
-    assert.deepEqual(zh.back, { href: '/photos/', label: '返回首页' });
+    assert.deepEqual(zh.back, { href: '/afterglow/', label: '返回首页' });
     assert.deepEqual(zh.langSwitch, {
-      href: '/photos/en/bay-area-dusk/',
+      href: '/afterglow/en/bay-area-dusk/',
       hreflang: 'en',
       items: [
         { label: '中', lang: 'zh-CN', current: true },
@@ -86,11 +86,11 @@ describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
       ],
       srText: '，切换到英文',
     });
-    assert.deepEqual(zh.alternates.map((a) => a.href), ['/photos/bay-area-dusk/', '/photos/en/bay-area-dusk/']);
+    assert.deepEqual(zh.alternates.map((a) => a.href), ['/afterglow/bay-area-dusk/', '/afterglow/en/bay-area-dusk/']);
     const en = views.seriesPages(site, 'en')[0];
     assert.equal(en.title, 'Bay Area · Dusk · Afterglow');
-    assert.deepEqual(en.back, { href: '/photos/en/', label: 'Back to Home' });
-    assert.equal(en.langSwitch?.href, '/photos/bay-area-dusk/');
+    assert.deepEqual(en.back, { href: '/afterglow/en/', label: 'Back to Home' });
+    assert.equal(en.langSwitch?.href, '/afterglow/bay-area-dusk/');
     assert.equal(en.langSwitch?.srText, ', switch to Chinese');
   });
 
@@ -106,8 +106,8 @@ describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
     const pages = views.allPages(site);
     const byHref = new Map(pages.map((p) => [p.view.canonical, p.view]));
     const kinds = new Set();
-    const zhOf = (/** @type {string} */ href) => href.replace(/^\/photos\/en\//, '/photos/');
-    const enOf = (/** @type {string} */ href) => href.replace(/^\/photos\//, '/photos/en/');
+    const zhOf = (/** @type {string} */ href) => href.replace(/^\/afterglow\/en\//, '/afterglow/');
+    const enOf = (/** @type {string} */ href) => href.replace(/^\/afterglow\//, '/afterglow/en/');
     for (const { view } of pages) {
       kinds.add(view.kind);
       const zh = zhOf(view.canonical);
@@ -168,7 +168,7 @@ describe('首页（精选的每一页）', () => {
   for (const locale of BOTH) {
     it(`${locale}：按 featuredPerPage 分页，翻页链接带 #featured，每页都有首图`, () => {
       const pages = views.homePages(small, locale);
-      const prefix = locale === 'zh' ? '/photos/' : '/photos/en/';
+      const prefix = locale === 'zh' ? '/afterglow/' : '/afterglow/en/';
       assert.deepEqual(pages.map((p) => p.featured.cells.length), [6, 7], '13 张：最后一页只有 1 张，并入前一页');
       assert.deepEqual(pages[0].featured.pager.hrefs, [`${prefix}#featured`, `${prefix}page/2/#featured`]);
       assert.deepEqual(pages.map((p) => p.canonical), [prefix, `${prefix}page/2/`]);
@@ -193,7 +193,7 @@ describe('首页（精选的每一页）', () => {
   it('系列卡片：首页只放 home.series，总数更多时有「查看全部」；封面替代文字为空', () => {
     const p = views.homePages(site, 'zh')[0];
     assert.deepEqual(p.series.cards.map((c) => c.key), ['s:bay-area-dusk', 's:new-york-autumn', 's:shanghai-summer']);
-    assert.deepEqual(p.series.allSeries, { href: '/photos/series/', total: 4 });
+    assert.deepEqual(p.series.allSeries, { href: '/afterglow/series/', total: 4 });
     for (const c of p.series.cards) assert.deepEqual(c.cover.alt, { text: '' });
   });
 
@@ -218,7 +218,7 @@ describe('系列页', () => {
     const v = views.seriesPages(site, 'zh').find((s) => s.id === 'shanghai-summer');
     assert.ok(v);
     const file = site.photo(v.cells[0].id).file;
-    assert.equal(v.cells[0].href, `/photos/_astro/${file}`);
+    assert.equal(v.cells[0].href, `/afterglow/_astro/${file}`);
     const line = (/** @type {typeof v} */ page) => page?.cells.map((c) => c.cap.line.map((t) => t.text).join(' · '));
     assert.deepEqual(line(v), ['01 / 07', '02 / 07', '03 / 07', '04 / 07', '05 / 07', '06 / 07', '07 / 07']);
     assert.ok(v.cells.every((c) => c.cap.sr === undefined), '系列页不补只给读屏的字');
@@ -246,14 +246,14 @@ describe('照片的格子', () => {
       assert.deepEqual(photoContext(site, FEATURED_ONLY), { kind: 'featured' });
       const cell = photoCell(site, locale, FEATURED_ONLY, { place: 'featured' });
       assert.equal(cell.from, undefined);
-      assert.equal(contextList(site, locale, FEATURED_ONLY).href, `${locale === 'zh' ? '/photos/' : '/photos/en/'}#featured`);
+      assert.equal(contextList(site, locale, FEATURED_ONLY).href, `${locale === 'zh' ? '/afterglow/' : '/afterglow/en/'}#featured`);
     });
   }
 
   it('alt 只放替代文字：没写、或者和标题一字不差时是空的（DESIGN 3.4，组长 2026-12-10）；「来自」写主系列', () => {
     const cell = photoCell(site, 'en', '06-nyc-f-train-skyline', { place: 'featured' });
     assert.equal(cell.alt.lang, 'zh-CN', '夹具里这张的描述去掉了英文：退回中文');
-    assert.deepEqual(cell.from, { title: { text: 'New York · Late Autumn' }, href: '/photos/en/new-york-autumn/' });
+    assert.deepEqual(cell.from, { title: { text: 'New York · Late Autumn' }, href: '/afterglow/en/new-york-autumn/' });
     const noText = exampleSite((cfg) => delete cfg.photos['09-nyc-seagull']);
     assert.deepEqual(photoCell(noText, 'zh', '09-nyc-seagull').alt, { text: '' }, '不再退回「纽约 · 深秋 第 4 张」');
     const titleOnly = exampleSite((cfg) => delete cfg.photos['11-shanghai-suzhou-creek-overcast'].alt);
@@ -354,7 +354,7 @@ describe('照片的格子', () => {
     });
     const last = s.catalog.home.featured.at(-1);
     assert.equal(last, FEATURED_ONLY);
-    assert.equal(contextList(s, 'zh', FEATURED_ONLY).href, '/photos/page/2/#featured');
+    assert.equal(contextList(s, 'zh', FEATURED_ONLY).href, '/afterglow/page/2/#featured');
   });
 });
 
@@ -448,11 +448,11 @@ describe('全部系列、关于、404', () => {
   it('404：每种语言一块，id 后缀不重名，语言按钮去另一种语言的首页', () => {
     const v = views.notFound(site);
     assert.deepEqual(v.variants.map((x) => [x.locale, x.htmlLang, x.idSuffix]), [['zh', 'zh-CN', ''], ['en', 'en', '-en']]);
-    assert.deepEqual(v.variants.map((x) => x.langSwitch?.href), ['/photos/en/', '/photos/']);
+    assert.deepEqual(v.variants.map((x) => x.langSwitch?.href), ['/afterglow/en/', '/afterglow/']);
     assert.deepEqual(v.variants.map((x) => x.documentTitle), ['找不到这一页 · Afterglow', 'Page not found · Afterglow']);
     assert.deepEqual(v.variants.map((x) => x.home), [
-      { href: '/photos/', label: '回到首页' },
-      { href: '/photos/en/', label: 'Go to the home page' },
+      { href: '/afterglow/', label: '回到首页' },
+      { href: '/afterglow/en/', label: 'Go to the home page' },
     ], 'DESIGN 第 5 节总表');
     assert.ok(v.variants.every((x) => x.chrome.drawer.series.every((s) => !s.current)), '没有当前项');
   });
@@ -471,7 +471,7 @@ describe('全站网址表', () => {
     assert.ok(paths.includes('en'));
     const zh = pages.filter((p) => p.view.locale === 'zh').map((p) => p.view.canonical);
     const en = pages.filter((p) => p.view.locale === 'en').map((p) => p.view.canonical);
-    assert.deepEqual(en, zh.map((h) => h.replace(/^\/photos\//, '/photos/en/')));
+    assert.deepEqual(en, zh.map((h) => h.replace(/^\/afterglow\//, '/afterglow/en/')));
   });
 
   it('正在看：系列页的目录标出这个系列，其他页没有', () => {

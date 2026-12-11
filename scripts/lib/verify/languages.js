@@ -8,7 +8,7 @@
 /**
  * @typedef {object} BuiltPage dist 里的一页
  * @property {string} where 报错时显示的文件名
- * @property {string} pathname 这一页的网址，例如 /photos/en/about/
+ * @property {string} pathname 这一页的网址，例如 /afterglow/en/about/
  * @property {string | undefined} htmlLang <html lang>
  * @property {[string, string][]} alternates <link rel="alternate" hreflang href>：[hreflang, href]
  * @property {{ href?: string, hreflang?: string }[]} switches 语言按钮（data-lang-switch）
@@ -16,7 +16,7 @@
 
 /**
  * @typedef {object} LanguageRules
- * @property {string} base 网站的路径，例如 /photos/
+ * @property {string} base 网站的路径，例如 /afterglow/
  * @property {string} siteUrl 网站的域名，例如 https://example.github.io
  * @property {{ code: string, tag: string, pathPrefix: string }[]} locales 这次生成的语言，主语言（没有前缀）在前
  */

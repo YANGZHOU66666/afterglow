@@ -27,8 +27,8 @@
  本机（有原图）                        仓库 photos/                   GitHub Actions（没有原图）          浏览器
 ┌──────────────────────────┐  提交  ┌────────────────────┐  构建  ┌───────────────────────────┐  上线  ┌───────────────┐
 │ originals/ 照片           │        │ catalog.json        │        │ site-data → views(语言) → │        │ 静态 HTML      │
-│ originals/afterglow.json  │─sync─▶ │ 母版图 <id>.<指纹>.jpg │ ─────▶ │ 网址表 → 页面模板 → dist/  │ ─────▶ │ 中文 /photos/  │
-│ 读配置 · 扫描 · 组装 ·     │        │（发布数据：本机和 CI  │        │ → verify-dist 检查         │        │ 英文 /photos/en/│
+│ originals/afterglow.json  │─sync─▶ │ 母版图 <id>.<指纹>.jpg │ ─────▶ │ 网址表 → 页面模板 → dist/  │ ─────▶ │ 中文 /afterglow/  │
+│ 读配置 · 扫描 · 组装 ·     │        │（发布数据：本机和 CI  │        │ → verify-dist 检查         │        │ 英文 /afterglow/en/│
 │ 处理图片 · 一次性发布      │        │  之间唯一的约定）     │        │                           │        │ + 行为脚本     │
 └──────────────────────────┘        └────────────────────┘        └───────────────────────────┘        └───────────────┘
 ```
@@ -95,7 +95,7 @@
 
 | 规则 | 只写在这里 | 谁会用 |
 |---|---|---|
-| `/photos` 前缀、域名 | `site.config.mjs` | `astro.config.mjs`、`core/routes`、`verify-dist` |
+| `/afterglow` 前缀、域名 | `site.config.mjs` | `astro.config.mjs`、`core/routes`、`verify-dist` |
 | 每种页面的网址长什么样（含语言前缀）；用到哪些顶层网址段（`TOP_SEGMENTS`）、静态文件夹（`ASSET_DIRS`）、网站图标的文件（`SITE_ICONS`） | `src/core/routes.js` | 视图、网址表、`verify-dist`、保留名单、`SiteIcons.astro`、架构测试 |
 | 系列 id 不能用的名字 | 不手写：`src/model/reserved.js` 把 `TOP_SEGMENTS`、`ASSET_DIRS`、所有语言代码合起来 | 配置校验 |
 | 翻页链接的锚点名（`featured`、`by-date`） | `src/views/pager.js` | 首页、全部照片的视图；组件拿它当那一块的 `id` |
@@ -134,7 +134,7 @@
 | `scripts/lib/` | `src/core`、`src/model`、`src/i18n/locales.js`、`node:*`、sharp、exifr | `src/views`、`src/templates`、`src/components`、`src/pages`、`src/client` |
 
 另外还检查：
-- `'/photos'` 这个字符串只出现在 `site.config.mjs`；
+- `'/afterglow'` 这个字符串只出现在 `site.config.mjs`；
 - 颜色值（`#xxx`、`rgb(`）只出现在 `tokens.css`；
 - 要内联进页面的文件（等高行的 `src/core/justify.js`、`src/client/rows-runtime.js`，切换语言的 `src/client/carry-runtime.js`，M4 起轮播的 `src/client/carousel-dom.js`）没有 `import`，顶层只有 `export function`，剥掉 `export` 后能直接运行（第 8.3、6.5 节）；
 - 组件写的 `data-` 属性名和脚本读的一致（第 8.2 节）；
@@ -166,7 +166,7 @@ flowchart LR
     PAGES --> DIST["dist/"]
     DIST --> VERIFY["检查<br>verify-dist"]
   end
-  VERIFY --> LIVE["线上 /photos/ 和 /photos/en/"]
+  VERIFY --> LIVE["线上 /afterglow/ 和 /afterglow/en/"]
   LIVE --> CLIENT["浏览器行为<br>client/*"]
 ```
 
@@ -289,7 +289,7 @@ flowchart LR
 
 - **依赖**：L0、L1。
 - **不能知道**：Astro、文件、屏幕宽度。
-- **测试**：示例配置（17 张，中英双语、故意缺几处英文）组装出 `Catalog`，再 `createSite(catalog, { basePath: '/photos', resolveImage: () => 占位, resolveImageUrl: (file) => 占位网址 })` 做夹具，检查每种视图在两种语言下的结果。不用构建，也不用 Astro。
+- **测试**：示例配置（17 张，中英双语、故意缺几处英文）组装出 `Catalog`，再 `createSite(catalog, { basePath: '/afterglow', resolveImage: () => 占位, resolveImageUrl: (file) => 占位网址 })` 做夹具，检查每种视图在两种语言下的结果。不用构建，也不用 Astro。
 
 ### 2.5 L4 页面
 
@@ -631,33 +631,33 @@ originals/
 
 ### 6.1 网址一览
 
-都由 `src/core/routes.js` 生成。`/photos` 前缀来自 `site.config.mjs`，语言前缀来自 `src/i18n/locales.js`。下表按建议的方案 A（6.3 节）。
+都由 `src/core/routes.js` 生成。`/afterglow` 前缀来自 `site.config.mjs`，语言前缀来自 `src/i18n/locales.js`。下表按建议的方案 A（6.3 节）。
 
 | 页面 | 中文 | 英文 | 视图 |
 |---|---|---|---|
-| 首页（精选第 1 页） | `/photos/` | `/photos/en/` | `homePages[0]` |
-| 精选第 n 页 | `/photos/page/2/`（翻页链接写成 `/photos/page/2/#featured`） | `/photos/en/page/2/` | `homePages[n-1]` |
-| 全部系列 | `/photos/series/` | `/photos/en/series/` | `allSeries` |
-| 系列页 | `/photos/bay-area-dusk/` | `/photos/en/bay-area-dusk/` | `seriesPages` |
-| 单张大图（决定 1） | `/photos/p/01-sf-golden-gate-pink-dusk/` | `/photos/en/p/01-sf-golden-gate-pink-dusk/` | `photoPages` |
-| 全部照片 | `/photos/all/`、`/photos/all/2/`（翻页链接带 `#by-date`） | `/photos/en/all/`、`/photos/en/all/2/` | `allPhotosPages` |
-| 关于 | `/photos/about/` | `/photos/en/about/` | `about` |
-| 404 | `/photos/404.html`（两种语言共用一页） | 同左 | `notFound` |
-| 站点地图 | `/photos/sitemap-index.xml`（含两种语言） | 同左 | — |
+| 首页（精选第 1 页） | `/afterglow/` | `/afterglow/en/` | `homePages[0]` |
+| 精选第 n 页 | `/afterglow/page/2/`（翻页链接写成 `/afterglow/page/2/#featured`） | `/afterglow/en/page/2/` | `homePages[n-1]` |
+| 全部系列 | `/afterglow/series/` | `/afterglow/en/series/` | `allSeries` |
+| 系列页 | `/afterglow/bay-area-dusk/` | `/afterglow/en/bay-area-dusk/` | `seriesPages` |
+| 单张大图（决定 1） | `/afterglow/p/01-sf-golden-gate-pink-dusk/` | `/afterglow/en/p/01-sf-golden-gate-pink-dusk/` | `photoPages` |
+| 全部照片 | `/afterglow/all/`、`/afterglow/all/2/`（翻页链接带 `#by-date`） | `/afterglow/en/all/`、`/afterglow/en/all/2/` | `allPhotosPages` |
+| 关于 | `/afterglow/about/` | `/afterglow/en/about/` | `about` |
+| 404 | `/afterglow/404.html`（两种语言共用一页） | 同左 | `notFound` |
+| 站点地图 | `/afterglow/sitemap-index.xml`（含两种语言） | 同左 | — |
 
 - 网址都以 `/` 结尾，`trailingSlash: 'always'` 不变；第 1 页不带 `/1/`。
-- 中英两边**一一对应**：英文网址就是中文网址在 `/photos/` 后面插入 `en/`。
+- 中英两边**一一对应**：英文网址就是中文网址在 `/afterglow/` 后面插入 `en/`。
 - 系列 id 不能和网站占用的名字重名，配置校验时就挡住了。名单由网址段、静态文件夹、语言合起来，不手写（第 3.2 节）。
 - **锚点**：翻页链接带锚点，打开后停在那一块的开头：精选是 `#featured`，全部照片是 `#by-date`（DESIGN 第 9 节第 8 条，组长定了用英文）。
   - 锚点名只写在 `views/pager.js`：`PagerView` 的每个网址都带上它，组件也拿它当那一块的 `id`，两边不会对不上。
-  - 第 1 页的翻页链接也带（`/photos/#featured`），从第 2 页翻回来同样停在精选。
+  - 第 1 页的翻页链接也带（`/afterglow/#featured`），从第 2 页翻回来同样停在精选。
   - 规范网址、`hreflang`、站点地图、语言按钮不带锚点。
 - 和 `INTEGRATION.md` 一致：
-  - 只在 `/photos/` 下面，`/photos/` 仍然是摄影站的入口；
+  - 只在 `/afterglow/` 下面，`/afterglow/` 仍然是摄影站的入口；
   - 跨站链接只用 `/`、`/blog/`，由 `routes.external` 原样输出、不加任何前缀；
-  - 站点地图在 `/photos/sitemap-index.xml`，和第 3 节根站 `robots.txt` 要列的地址一致；
+  - 站点地图在 `/afterglow/sitemap-index.xml`，和第 3 节根站 `robots.txt` 要列的地址一致；
   - `verify-dist` 允许的跨站链接从发布数据的 `links` 和 `about.contacts` 读，不再写死；
-  - 网站图标用 `/photos/` 下面自己的三份（INTEGRATION v1.2 第 3 节，DESIGN 3.17）：每页（包括 404）的 `<head>` 都写明，不靠根目录的 `/favicon.ico`（那是根站的）。`npm run check:browser` 里浏览器要了 `/photos/` 以外的地址就算错。
+  - 网站图标用 `/afterglow/` 下面自己的三份（INTEGRATION v1.2 第 3 节，DESIGN 3.17）：每页（包括 404）的 `<head>` 都写明，不靠根目录的 `/favicon.ico`（那是根站的）。`npm run check:browser` 里浏览器要了 `/afterglow/` 以外的地址就算错。
 
 ### 6.2 单张大图的网址
 
@@ -665,9 +665,9 @@ originals/
 
 | 方案 | 例子 | 好处 | 问题 |
 |---|---|---|---|
-| A 系列 + 文件名 | `/photos/bay-area-dusk/01-sf-golden-gate-pink-dusk/` | 一看就知道在哪个系列 | 一张照片在 3 个系列里就有 3 个网址；照片换了系列，旧链接就断了 |
-| **B 只用文件名**（已定） | `/photos/p/01-sf-golden-gate-pink-dusk/` | 一张照片一个网址；整理系列、换精选，链接都不会断 | 网址里看不出系列（页面上会写「来自 X」） |
-| C 系列 + 序号 | `/photos/bay-area-dusk/03/` | 短 | 调了顺序，网址就指向别的照片了，不建议 |
+| A 系列 + 文件名 | `/afterglow/bay-area-dusk/01-sf-golden-gate-pink-dusk/` | 一看就知道在哪个系列 | 一张照片在 3 个系列里就有 3 个网址；照片换了系列，旧链接就断了 |
+| **B 只用文件名**（已定） | `/afterglow/p/01-sf-golden-gate-pink-dusk/` | 一张照片一个网址；整理系列、换精选，链接都不会断 | 网址里看不出系列（页面上会写「来自 X」） |
+| C 系列 + 序号 | `/afterglow/bay-area-dusk/03/` | 短 | 调了顺序，网址就指向别的照片了，不建议 |
 
 - 之前组长和工程都建议「用文件名」，这一点不变。
 - 新的考虑：用户改成了「一张照片可以在几个系列里」，网址里带系列就会出现一张照片多个网址的问题，所以选 B。
@@ -686,9 +686,9 @@ originals/
 
 | 方案 | 中文首页 / 英文首页 | 好处 | 问题 |
 |---|---|---|---|
-| **A 中文不带前缀，英文加 `/en/`**（已定） | `/photos/` / `/photos/en/` | 中文网址和以前计划的完全一样；`/photos/` 还是入口，不用跳转；两边一一对应，语言按钮是普通链接，没有脚本也能切换；搜索引擎、分享卡片两种语言各自正确 | 中英两边不对称（中文没有 `/zh/`），对用户没有影响 |
-| B 两种都带前缀 | `/photos/zh/` / `/photos/en/` | 对称，以后加第三种语言也一样 | `/photos/` 要变成一个跳转页。GitHub Pages 不能在服务器上跳转，只能先打开一页再用脚本或 `meta refresh` 跳，每次从主页、博客点进来都多跳一次，搜索引擎也会看到一个空的跳转页 |
-| C 同一个网址，用脚本换语言 | `/photos/` 一个 | 网址最少 | 没有脚本就切换不了；分享出去的链接、搜索结果、分享卡片只能是一种语言；后退、刷新时语言可能变回去 |
+| **A 中文不带前缀，英文加 `/en/`**（已定） | `/afterglow/` / `/afterglow/en/` | 中文网址和以前计划的完全一样；`/afterglow/` 还是入口，不用跳转；两边一一对应，语言按钮是普通链接，没有脚本也能切换；搜索引擎、分享卡片两种语言各自正确 | 中英两边不对称（中文没有 `/zh/`），对用户没有影响 |
+| B 两种都带前缀 | `/afterglow/zh/` / `/afterglow/en/` | 对称，以后加第三种语言也一样 | `/afterglow/` 要变成一个跳转页。GitHub Pages 不能在服务器上跳转，只能先打开一页再用脚本或 `meta refresh` 跳，每次从主页、博客点进来都多跳一次，搜索引擎也会看到一个空的跳转页 |
+| C 同一个网址，用脚本换语言 | `/afterglow/` 一个 | 网址最少 | 没有脚本就切换不了；分享出去的链接、搜索结果、分享卡片只能是一种语言；后退、刷新时语言可能变回去 |
 
 选 A。以后真要换方案，也只改 `src/core/routes.js` 和 `src/i18n/locales.js` 的前缀，视图、模板、组件都不用动。
 
@@ -706,19 +706,19 @@ originals/
 | 「返回」（丁）的名字 | 每页写自己的名字，天然是这一页的语言；切换语言后的第一页不使用上一页（另一种语言）的名字（第 8.4 节） | `PageMeta.pageName` |
 | 404 | 见下 | `views/not-found.js` |
 
-**404 怎么同时照顾两种语言**：GitHub Pages 只认一个 `/photos/404.html`，访问 `/photos/en/不存在/` 时也显示它。
+**404 怎么同时照顾两种语言**：GitHub Pages 只认一个 `/afterglow/404.html`，访问 `/afterglow/en/不存在/` 时也显示它。
 - **页面上两种语言都有**：中文一块、英文一块，各自带 `lang`。每块都有自己的顶栏、目录、页脚（DESIGN 3.14：和其他页面完全一样，只是没有当前项），还有「回到首页」，分别去中文首页和英文首页。`NotFoundView` 给每块一份 `ChromeView`。
 - **两块里的 id 不能重名**：英文那块的 id 加后缀 `-en`（目录是 `#menu-en`），由视图的 `idSuffix` 给出。
 - `<title>` 默认写「找不到这一页 · Afterglow」，脚本按网址换成英文的。
-- **有脚本时只显示一种**：页面里一段很小的内联脚本看地址。在 `/photos/en/` 下，就只显示英文那一块，`<html lang>` 改成 `en`，标题改成英文；否则只显示中文。
+- **有脚本时只显示一种**：页面里一段很小的内联脚本看地址。在 `/afterglow/en/` 下，就只显示英文那一块，`<html lang>` 改成 `en`，标题改成英文；否则只显示中文。
 - **语言按钮**：写法和别的页面一样（「中 / EN」）。没有脚本时去另一种语言的首页；有脚本时直接把显示的那一块换成另一种语言，不跳转、网址不变（第 6.5 节；已定，组长 2026-12-10）。
 - **没有脚本时**（DESIGN 3.14，已定）：两块都显示。中文块完整在上；英文块只显示它自己的页头（「404」、标题、说明、「Go to the home page」），它的顶栏、目录、页脚在没有脚本时用 CSS 藏起来（`html:not(.js)`），中间一条分隔线。
 
 **404 里的链接和资源只能用绝对路径**：
-- 原因：GitHub Pages 会在任何找不到的网址上返回 `404.html`，地址栏还是访客输入的那个网址，例如 `/photos/en/a/b/c/`。页面里的 `../x.css`、`fonts/a.woff2` 这类相对路径会按这个网址去找，层数一变就全错了。
+- 原因：GitHub Pages 会在任何找不到的网址上返回 `404.html`，地址栏还是访客输入的那个网址，例如 `/afterglow/en/a/b/c/`。页面里的 `../x.css`、`fonts/a.woff2` 这类相对路径会按这个网址去找，层数一变就全错了。
 - 做法：
-  - 404 里的链接都由 `routes` 生成，本来就是 `/photos/…` 开头的绝对路径；
-  - 样式、脚本、字体由 Astro 输出，在 `base: '/photos'` 下也是 `/photos/_astro/…`、`/photos/fonts/…` 这样的绝对路径；
+  - 404 里的链接都由 `routes` 生成，本来就是 `/afterglow/…` 开头的绝对路径；
+  - 样式、脚本、字体由 Astro 输出，在 `base: '/afterglow'` 下也是 `/afterglow/_astro/…`、`/afterglow/fonts/…` 这样的绝对路径；
   - 认语言的那段脚本是内联的，不引用外部文件。
 - 全站其他页面也照这条做（INTEGRATION 第 2 节也要求链接带前缀），`verify-dist` 检查每个页面（第 12 节）。
 - 404 页加 `<meta name="robots" content="noindex">`，不让搜索引擎收录。
@@ -883,7 +883,7 @@ const Template = TEMPLATES[view.kind];
 
 - **网址只在 `routes.js` 里定义一次**。`allPages` 用它算出每一页的网址，Astro 按网址生成文件，不再有「文件夹结构」和「网址函数」两份要保持一致。
 - **语言只是参数**：`allPages` 对每种语言调用同一组视图函数。模板、组件一份，不分语言。
-- **实验已验证**（附录 B 第 11 项）：在 `base: '/photos'`、`trailingSlash: 'always'` 下，这个入口生成了 `dist/index.html`、`dist/page/2/`、`dist/en/`、`dist/en/bay-area-dusk/`、`dist/en/p/…/` 等全部页面，`404.astro` 和站点地图照常生成；`<html lang>` 两种语言各自正确。
+- **实验已验证**（附录 B 第 11 项）：在 `base: '/afterglow'`、`trailingSlash: 'always'` 下，这个入口生成了 `dist/index.html`、`dist/page/2/`、`dist/en/`、`dist/en/bay-area-dusk/`、`dist/en/p/…/` 等全部页面，`404.astro` 和站点地图照常生成；`<html lang>` 两种语言各自正确。
 - **代价**（实验第 12 项）：Astro 按「这个入口引用了哪些模板」收集 CSS，所以每页都会带上所有模板的样式。原型全站的样式一共约 34KB（压缩后 9.4KB），合成一个文件后各页共用、浏览器只下载一次，可以接受。脚本不受影响：只有页面上真的用到的组件，它的脚本才会出现。
 - **另一种做法**（同样验证过）：每种页面一个文件，用 `src/pages/[...lang]/[series].astro` 这样的写法，语言也是参数，每页只带自己的样式。代价是网址的样子在文件夹结构里又写了一遍，要靠 `verify-dist` 保证两边一致。两种做法只差 `src/pages/` 这一层，换起来不影响视图、模板和组件。
 
@@ -1094,7 +1094,7 @@ const { view, chrome } = Astro.props;
 
 采用丙。细节：
 - **什么时候后退**（DESIGN 3.8）：两条都满足才拦截点击、`history.back()`：
-  1. 来源页是本站：同源，并且在 `/photos/` 下面；
+  1. 来源页是本站：同源，并且在 `/afterglow/` 下面；
   2. 这个标签页的浏览历史多于一条（`history.length > 1`）。
 - **否则保留构建时写好的链接**：「返回首页」，去这种语言的首页。例如：
   - 从外面直接打开、手输网址；
@@ -1112,7 +1112,7 @@ const { view, chrome } = Astro.props;
 ### 8.5 精选、全部照片的分页：每页一个网址
 
 **建议静态生成**：
-- 精选第 1 页是 `/photos/`，第 2 页起是 `/photos/page/2/`；全部照片是 `/photos/all/`、`/photos/all/2/`；英文版同样加 `/en/`。
+- 精选第 1 页是 `/afterglow/`，第 2 页起是 `/afterglow/page/2/`；全部照片是 `/afterglow/all/`、`/afterglow/all/2/`；英文版同样加 `/en/`。
 - 每页放几张由 `core/paginate` 在构建时算好，规则只写一次：每页 N 张，最后一页不到三分之一并入前一页；全部照片不把一年切出一小截。
 - 这些规则只看宽高比、不看屏幕，所以每页的内容在任何设备上都一样，可以静态生成（原型的注释里也是这样设计的）。分页和语言无关，所以中英两边每页的照片完全一样，语言按钮能准确对应到同一页。
 
@@ -1197,7 +1197,7 @@ const { view, chrome } = Astro.props;
 - **以后再加第三种语言（比如日文）要改什么**：
   - 改：`src/i18n/locales.js` 加一行 `ja`；`src/i18n/ui.js` 加一份日文界面文字（类型检查会逼着把每一条都写上）；`LangSwitch.astro`（两种语言是一个按钮，三种语言可能要变成一个小菜单，由设计定）。
   - 加：无。
-  - 自动跟上（因为都从 `locales.js` 读）：配置里文字可以写 `"ja"`、系列 id 不能叫 `ja`、网址 `/photos/ja/…`、`hreflang`、站点地图、404（多一块）。
+  - 自动跟上（因为都从 `locales.js` 读）：配置里文字可以写 `"ja"`、系列 id 不能叫 `ja`、网址 `/afterglow/ja/…`、`hreflang`、站点地图、404（多一块）。
   - 用户：在 `site.languages` 里加 `"ja"`，写日文内容。
 
 **6. 加访问统计（GoatCounter）这类第三方小部件**
@@ -1323,7 +1323,7 @@ const { view, chrome } = Astro.props;
 | 架构 | 依赖方向、单一来源 | `architecture.test.mjs`（第 0.3 节）：依赖方向；`data-` 属性名两边一致；保留名单齐全；`public/` 顶层只有图标；要内联的文件能剥掉 `export` | 工程 |
 | 构建结果 | `verify-dist` 扩展 | 见下 | 工程写，CI 每次跑 |
 | 浏览器 | 交互、还原度、手机、Safari、性能、无障碍 | 质检在临时目录里用 Lighthouse、axe-core 等免费工具（组长 2026-12-09 定的质检做法） | 质检 |
-| 浏览器控制台 | 切换语言、普通链接、404 换块时控制台没有错误；不向 `/photos/` 以外要东西 | `npm run check:browser`（构建以后）：本机 Chrome 无界面，正常显示、不画帧各跑一遍（6.5） | 工程 |
+| 浏览器控制台 | 切换语言、普通链接、404 换块时控制台没有错误；不向 `/afterglow/` 以外要东西 | `npm run check:browser`（构建以后）：本机 Chrome 无界面，正常显示、不画帧各跑一遍（6.5） | 工程 |
 | 等高行 | 各种宽度下铺满、等高、不闪、出错照样显示、切换语言停在同一张 | `npm run check:browser` 的第二段（8.3「M2 必测」）；判断逻辑 `scripts/lib/verify/rows-layout.js` 有单元测试 | 工程 |
 | 照片淡入 | 6 秒才下载完的照片照样淡入；淡入脚本下载失败时照片 4 秒后照样出现 | `npm run check:browser` 的第三段：用 DevTools 协议扣住一张照片的下载、让淡入脚本下载失败 | 工程 |
 | 照片格子的读屏名字 | Chrome 算出来的名字和 DESIGN 3.4 的规则逐格一样；触屏上说明看不见、名字照样完整 | `npm run check:browser` 的第四段：读 Chrome 的无障碍树，和 `scripts/lib/verify/cell-name.js` 按视图拼的对照。电脑、模拟触屏各一遍；本地服务器去掉格子里的 alt 再一遍（`?cells=noalt`），覆盖「只有标题」「两样都没有」。Chrome 在只给读屏的 `.vh` 前面会多一个空格（「01 / 07 ，系列第 1 张」），读出来一样，对照时不算 | 工程 |
@@ -1346,7 +1346,7 @@ const { view, chrome } = Astro.props;
   - 英文页上不出现中文界面文字。退回显示的中文内容都带 `lang="zh-CN"`，可以和界面文字区分开。
 - **链接**：站内链接都能打开；跨站链接只允许 `links` 和 `about.contacts` 里的。
 - **前缀和隐私**：沿用 M0 的前缀检查、图片元数据检查。
-- **不用相对路径**：所有页面（尤其是 404）的 `href`、`src`、`srcset` 都以 `/photos/` 开头，或者是允许的跨站链接、`#`、`mailto:`、`data:`；出现 `../`、`./` 或不带斜杠开头的路径就失败。
+- **不用相对路径**：所有页面（尤其是 404）的 `href`、`src`、`srcset` 都以 `/afterglow/` 开头，或者是允许的跨站链接、`#`、`mailto:`、`data:`；出现 `../`、`./` 或不带斜杠开头的路径就失败。
 - **等高行脚本**：用到等高行的页面正好有一段，放在 `<head>` 里；没有等高行的页面一段也没有；每个 `[data-rows]` 的下一个兄弟元素就是那一行调用；容器不是空的，每格有 `data-cell` 和 `--r`（第 8.3 节）。
 - **加载**：每页最多一张 `fetchpriority="high"`。
 - **预算**：脚本、样式、HTML、整站体积（第 8.6 节）。
@@ -1397,16 +1397,16 @@ const { view, chrome } = Astro.props;
 
 | # | 问题 | 定了什么 | 正文 |
 |---|---|---|---|
-| 1 | 单张大图的网址 | 方案 B，只用文件名：`/photos/p/<文件名>/`。一张照片一个网址，整理系列时链接不会断 | 6.2 |
+| 1 | 单张大图的网址 | 方案 B，只用文件名：`/afterglow/p/<文件名>/`。一张照片一个网址，整理系列时链接不会断 | 6.2 |
 | 2 | 拍摄参数从哪来 | c：自动读照片自带的拍摄信息，配置里可以手写覆盖。网页图照样不带任何元数据。显示哪几项，做大图（M3）时看原型再定 | 4.2、5.3 |
 | 3 | 放好文件后怎么更新网站（Q9） | a：一键更新，双击或运行一条命令。「触发方式」和「发布流程」分开，以后要全自动只加一个入口 | M0 已有的 `npm run release` |
 | 4 | 配置文件放哪、字段名用什么 | 放在 `originals/afterglow.json`，和照片放在一起；字段名用英文，中文说明在编辑器提示和报错里。`$schema` 写 `../photos/schema/afterglow.schema.json` | 4.1、4.2、附录 A |
 | 5 | 精选是空的 | a：首页不显示「精选」这一块，`sync` 提醒 | 3.6 |
 | 6 | 照片没写进任何系列、也不在精选里 | a：当草稿，不发布，`sync` 列出来 | 3.6、5.2 |
 | 7 | 从精选打开大图时跨不跨页 | 不跨页，只在当前页的照片里切换 | 8.5 |
-| 8 | 英文版的网址 | 方案 A：中文不带前缀，英文加 `/en/`，例如 `/photos/en/bay-area-dusk/` | 6.3 |
+| 8 | 英文版的网址 | 方案 A：中文不带前缀，英文加 `/en/`，例如 `/afterglow/en/bay-area-dusk/` | 6.3 |
 | 9 | 某段文字缺英文 | a：英文页上先显示中文，标出是中文（读屏软件用中文读）；`sync` 列出还缺哪些。英文全没准备好时，仍可用 `"languages": ["zh"]` 先不上英文版 | 3.5、4.4 |
-| 10 | 第一次打开时默认哪种语言 | a：始终中文，`/photos/` 就是中文版，不看浏览器语言 | 6.3 |
+| 10 | 第一次打开时默认哪种语言 | a：始终中文，`/afterglow/` 就是中文版，不看浏览器语言 | 6.3 |
 | 11 | 记不记住上次选的语言 | 不记，网址就是语言。点了语言按钮以后，站内链接都是这种语言 | 6.3 |
 | 12 | 英文内容谁来写 | b：现有 17 张由工程起草（示例配置里已经写了）、用户审改；以后新加照片由用户自己写，没写的先显示中文 | 附录 A |
 | 13 | 「目录」按钮的宽度和排法 | 按最宽的词定宽，两条杠在最右边，打开后 ✕ 在同一个位置；抽屉和大图的「关闭」也是 ✕ 在右边。做法：同一格里叠放「目录 / 关闭 / Contents / Close」，只显示当前那个 | 6.4、8.2 |
@@ -1620,7 +1620,7 @@ afterglow.json 第 31 行：精选里的「01-sf-golden-gat」找不到这张照
 | 4 | zod 自带的中文提示能不能直接用 | 有 `zhCN`，但像「数值过小：期望 string >=1 字符」，不够白话 | 自己写 `explain`，按问题类型配中文，带字段中文名 |
 | 5 | 双语示例配置对不对 | zod 通过；**ajv（另一个独立的 JSON Schema 校验器）也通过**；引用的照片全在 `originals/` 里（17 张，0 张没用上）；3 张照片各在 2 个系列里；故意留了 10 处缺英文，都能按行号列出来。按「不含汉字的两种语言通用」重算还是 10 处（`"Instagram"`、`"Afterglow"` 本来就不算） | 示例可以直接用，也可以直接当初始配置 |
 | 6 | 改坏示例配置时的提示 | 13 种改法都报在正确的行上，提示见 4.4 节标 ✓ 的。中英文字的写法用的是「几种写法选一种」，zod 报出来的是笼统的「不符合任何一种」，`explain` 要按用户实际写的形状挑最接近的那一种来解释（已做到） | 可行 |
-| 7 | Astro 7：`import.meta.glob` 找到的图片能不能给 `<Picture>` 用；自己算的分页能不能生成 `/page/2/` | 都能。`base: '/photos'`、`trailingSlash: 'always'` 下生成 `dist/page/2/index.html`，图片网址带 `/photos/` 前缀 | 不用 content collections |
+| 7 | Astro 7：`import.meta.glob` 找到的图片能不能给 `<Picture>` 用；自己算的分页能不能生成 `/page/2/` | 都能。`base: '/afterglow'`、`trailingSlash: 'always'` 下生成 `dist/page/2/index.html`，图片网址带 `/afterglow/` 前缀 | 不用 content collections |
 | 8 | Astro 7：同一份源码能不能原样内联进页面、同步执行 | `?raw` 读源码 + `<script is:inline set:html>` 可以；普通的 `<script>` 会被打包成 `type="module"`（小的会直接内联），是延后执行的 | 等高行的第一次排版用内联同步脚本（8.3） |
 | 9 | 数据不对时构建会不会失败 | 加载数据时抛错 → `astro build` 退出码 1，`dist/` 里没有任何页面 | 构建会挡住坏数据 |
 | 10 | 图片体积和时间 | 10 张样张（长边 2000），480 / 960 / 1600 三档 AVIF + WebP，加 WebP 回退图：65 个文件，每张照片平均 467KB；冷构建 6.4 秒，有缓存 0.8 秒 | 第 5.3 节的预算 |
@@ -1647,7 +1647,7 @@ afterglow.json 第 31 行：精选里的「01-sf-golden-gat」找不到这张照
 | 3 | 只在精选里的照片：「来自」、上一张下一张、图片描述第三档 | 采纳。引入「所在列表」：主系列，没有就是精选。不写「来自」；在精选里切换；「精选 第 N 张」。规则只在 `photoContext` | 3.4、3.5、3.6；`PhotoContext`、`PhotoView.context` |
 | 4 | 大图离开时历史变成 [A, A, X] | 采纳。`replaceState` 换回 A 的地址，再 `location.replace(X)`，历史是 [A, X]；只拦截普通左键点击；列了 5 个 M3 测试用例 | 8.2、13 |
 | 5 | 等高行只做一个内联脚本 | 采纳。`RowsRuntime` 每页一次，容器后面一行调用；去掉 `rows.js`；构建时剥 `export`，架构测试把关；「先隐藏、排好再显示」写清楚并列为 M2 必测 | 8.3、7.2、0.3、12 |
-| 6 | 保留的系列 id 不要手写 | 采纳。`TOP_SEGMENTS` + `ASSET_DIRS` + 语言代码，在 `model/reserved.js` 合起来；架构测试检查齐全。原来名单里的 `404` 去掉了（`404.html` 是文件，不和 `/photos/404/` 冲突） | 3.2、0.2、0.3、场景 4 |
+| 6 | 保留的系列 id 不要手写 | 采纳。`TOP_SEGMENTS` + `ASSET_DIRS` + 语言代码，在 `model/reserved.js` 合起来；架构测试检查齐全。原来名单里的 `404` 去掉了（`404.html` 是文件，不和 `/afterglow/404/` 冲突） | 3.2、0.2、0.3、场景 4 |
 | 7 | 视图类型的缺口 | 采纳。新增 `PictureView`；目录缩略图、分享图都是图片对象；`NotFoundView` 每种语言带 `ChromeView` 和 id 后缀 | 6.4、7.2；`types.d.ts` |
 | 8 | 视图要能单独测 | 采纳。`createSite(catalog, { basePath, resolveImage })` 是纯函数；比意见多一个 `basePath`，因为视图要用它生成网址，又不能引用 `site.config.mjs` | 2.4、2.5、0.1；`createSite` |
 | 9 | 改造第 4、5 步一起合并 | 采纳「一起合并」，没选「兼容输出 `gallery.json`」：现在只有占位页，兼容代码写了马上要删 | 10.2 |

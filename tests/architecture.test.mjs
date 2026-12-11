@@ -133,8 +133,8 @@ describe('依赖方向（0.3 节）', () => {
 describe('同一件事只写一次（0.2 节）', () => {
   const CODE = [...walk('src'), ...walk('scripts')].filter((f) => /\.(m?js|ts|astro|css)$/.test(f) && !f.startsWith('scripts/tests/') && !f.endsWith('.d.ts'));
 
-  it("'/photos' 只出现在 site.config.mjs", () => {
-    const bad = CODE.filter((f) => /(['"`])\/photos(?:\/[^'"`]*)?\1/.test(stripComments(readFileSync(path.join(ROOT, f), 'utf8'))));
+  it("'/afterglow' 只出现在 site.config.mjs", () => {
+    const bad = CODE.filter((f) => /(['"`])\/afterglow(?:\/[^'"`]*)?\1/.test(stripComments(readFileSync(path.join(ROOT, f), 'utf8'))));
     assert.deepEqual(bad, []);
   });
 

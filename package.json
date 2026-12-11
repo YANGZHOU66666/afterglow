@@ -1,6 +1,6 @@
 {
   "name": "afterglow-photos",
-  "description": "Afterglow 摄影作品站（GitHub Pages /photos/）",
+  "description": "Afterglow 摄影作品站（GitHub Pages /afterglow/）",
   "private": true,
   "type": "module",
   "version": "0.0.0",

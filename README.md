@@ -1,6 +1,6 @@
 # Afterglow
 
-个人摄影作品站，部署在 GitHub Pages 的 `/photos/` 路径下，用 Astro 构建。
+个人摄影作品站，部署在 GitHub Pages 的 `/afterglow/` 路径下，用 Astro 构建。
 
 ## 第一次使用
 
@@ -34,7 +34,7 @@ originals/
 └── _模板/                以 _ 或 . 开头的文件夹不读；. 开头的文件不读，_ 开头的文件照常读（相机给的 _MG_1234.JPG）
 ```
 
-- **照片的名字就是文件名去掉扩展名**（`01-xxx.jpg` 叫 `01-xxx`），也是它的网址 `/photos/p/01-xxx/`。只能用英文小写字母、数字和连字符；两张照片不能同名（放在不同文件夹也不行）。
+- **照片的名字就是文件名去掉扩展名**（`01-xxx.jpg` 叫 `01-xxx`），也是它的网址 `/afterglow/p/01-xxx/`。只能用英文小写字母、数字和连字符；两张照片不能同名（放在不同文件夹也不行）。
 - **只有写进配置的照片才会发布**：在某个系列的 `photos` 里，或者在首页精选 `home.featured` 里。没写进去的照片留在 `originals/` 里也没关系，同步时会提醒一句「先不发布」。
 - 照片格式：JPEG（包括 `.jfif`、`.jpe`）、PNG、TIFF、WebP、AVIF。iPhone 的 HEIC/HEIF 在 Mac 上会自动转换（用系统自带的 `sips`，临时文件放在 `.cache/`，用完即删）；没有 `sips` 的电脑上，新的 HEIC 会报错、请先导出成 JPEG，已经发布过的保留现有版本。RAW、GIF、BMP、PSD 等其他格式不支持，请先导出成 JPEG；视频不读。
 
@@ -45,7 +45,7 @@ originals/
 | `site` | `title` 站名、`languages`（`["zh"]` 或 `["zh", "en"]`）、`tagline` 一句话、`intro` 首页介绍 |
 | `settings` | `heroCount` 首图轮播张数、`featuredPerPage` 精选每页张数、`allPhotosPerPage` 全部照片每页张数、`drawerSeries` 目录里列几个系列 |
 | `home` | `hero` 首图轮播（不写就用首页系列的封面）、`featured` 精选、`series` 首页放哪几个系列 |
-| `series` | 一个系列一项：`id`（网址，例如 `/photos/bay-area-dusk/`）、`title`、`intro`、`cover`（不写用第一张）、`photos`（照片的名字，按这个顺序显示） |
+| `series` | 一个系列一项：`id`（网址，例如 `/afterglow/bay-area-dusk/`）、`title`、`intro`、`cover`（不写用第一张）、`photos`（照片的名字，按这个顺序显示） |
 | `photos` | 照片的文字，都可以不写：`title` 标题、`caption` 说明、`alt` 图片描述（给读屏软件）、`date` 拍摄时间（不写就用照片自带的） |
 | `about` | 关于页：`text` 正文、`contacts` 联系方式（每一项：`label` 名称，写平台名，越短越好，可以中英各写一份；`handle` 账号，显示在名称右边，不翻译、只写一份，不写就不显示；`url` 链接，`mailto:` 或网址） |
 | `links` | 页脚和目录底部的其他站点 |
@@ -62,7 +62,7 @@ originals/
 | `npm run sync` | 按配置把 `originals/` 同步到网站（只处理新增或改过的照片，配置里去掉的一并删掉），然后本地构建并检查 |
 | `npm run config:check` | 只检查配置：写法、字段、和照片文件对不对得上。加 `-- --missing-en` 列出还没写英文的地方 |
 | `npm run release` | 一键发布：`sync` + 提交生成的文件 + 推送到 GitHub，GitHub 随后自动更新网站。加 `-- --no-push` 只提交不推送 |
-| `npm run preview` | 在本机预览构建好的网站：<http://localhost:4321/photos/> |
+| `npm run preview` | 在本机预览构建好的网站：<http://localhost:4321/afterglow/> |
 | `npm run dev` | 开发模式 |
 | `npm test` | 自动测试（配置检查、图片处理、增删改同步、页面数据） |
 | `npm run schema` | 改了配置的格式以后，重新生成 `schema/afterglow.schema.json` |
@@ -80,7 +80,7 @@ originals/
 2. 打开 `originals/afterglow.json`，把照片的名字（文件名去掉扩展名）加进某个系列的 `photos`；想写标题、说明，在 `photos` 里加一项。
 3. 在「访达」里双击 `更新网站.command`（它会打开终端、运行 `npm run release`，跑完按任意键关窗口）。
    也可以自己打开终端，进到 `photos` 文件夹（见「第一次使用」第 3 步），运行 `npm run release`。
-   想先在本机看看效果：运行 `npm run sync`，再运行 `npm run preview`，用浏览器打开 <http://localhost:4321/photos/>（看完在终端按 Ctrl+C 退出）。
+   想先在本机看看效果：运行 `npm run sync`，再运行 `npm run preview`，用浏览器打开 <http://localhost:4321/afterglow/>（看完在终端按 Ctrl+C 退出）。
 4. 看到「✓ 已推送」就完成了，GitHub 会在几分钟内更新网站。如果看到「✗」，照着提示改好，再运行一次。
 
 改文字、删照片、加系列都是一样：改配置文件（和照片），然后运行 `npm run release`。

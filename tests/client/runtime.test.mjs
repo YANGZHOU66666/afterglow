@@ -11,17 +11,17 @@ import { nfLangOf } from '../../src/client/not-found-runtime.js';
 import { inlineScript } from '../../src/core/inline-script.js';
 
 describe('carryFits：切换语言的记录算不算数', () => {
-  const rec = { to: '/photos/en/about/', at: 1_000_000, kb: false, top: true };
+  const rec = { to: '/afterglow/en/about/', at: 1_000_000, kb: false, top: true };
   it('给这一页的、15 秒以内才算', () => {
-    assert.equal(carryFits(rec, '/photos/en/about/', 1_000_000 + 14_999), true);
-    assert.equal(carryFits(rec, '/photos/en/about/', 1_000_000 + 15_000), false);
-    assert.equal(carryFits(rec, '/photos/about/', 1_000_100), false);
+    assert.equal(carryFits(rec, '/afterglow/en/about/', 1_000_000 + 14_999), true);
+    assert.equal(carryFits(rec, '/afterglow/en/about/', 1_000_000 + 15_000), false);
+    assert.equal(carryFits(rec, '/afterglow/about/', 1_000_100), false);
   });
   it('没有记录、记录写坏了、时间在将来：不算', () => {
-    assert.equal(carryFits(null, '/photos/', 0), false);
-    assert.equal(carryFits('x', '/photos/', 0), false);
-    assert.equal(carryFits({ to: '/photos/' }, '/photos/', 0), false);
-    assert.equal(carryFits(rec, '/photos/en/about/', 999_000), false);
+    assert.equal(carryFits(null, '/afterglow/', 0), false);
+    assert.equal(carryFits('x', '/afterglow/', 0), false);
+    assert.equal(carryFits({ to: '/afterglow/' }, '/afterglow/', 0), false);
+    assert.equal(carryFits(rec, '/afterglow/en/about/', 999_000), false);
   });
 });
 
@@ -44,14 +44,14 @@ describe('isAbandonedTransition：浏览器放弃的过渡留下的拒绝（页�
 
 describe('nfLangOf：404 的网址属于哪种语言', () => {
   const variants = [
-    { home: '/photos/', lang: 'zh-CN' },
-    { home: '/photos/en/', lang: 'en' },
+    { home: '/afterglow/', lang: 'zh-CN' },
+    { home: '/afterglow/en/', lang: 'en' },
   ];
   it('取最长的首页前缀', () => {
-    assert.equal(nfLangOf('/photos/en/no/such/page/', variants), 'en');
-    assert.equal(nfLangOf('/photos/en/', variants), 'en');
-    assert.equal(nfLangOf('/photos/no-such/', variants), 'zh-CN');
-    assert.equal(nfLangOf('/photos/english/', variants), 'zh-CN', '不是 /en/ 下面');
+    assert.equal(nfLangOf('/afterglow/en/no/such/page/', variants), 'en');
+    assert.equal(nfLangOf('/afterglow/en/', variants), 'en');
+    assert.equal(nfLangOf('/afterglow/no-such/', variants), 'zh-CN');
+    assert.equal(nfLangOf('/afterglow/english/', variants), 'zh-CN', '不是 /en/ 下面');
   });
   it('都不是前缀时取第一种', () => {
     assert.equal(nfLangOf('/other/', variants), 'zh-CN');

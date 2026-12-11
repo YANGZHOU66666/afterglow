@@ -98,7 +98,7 @@ export function cellsVariant(html, mode) {
 }
 
 /**
- * 只读的本地服务器：网址前缀和线上一样，找不到的返回 404.html。记下浏览器要过的 /photos/ 以外的地址
+ * 只读的本地服务器：网址前缀和线上一样，找不到的返回 404.html。记下浏览器要过的 /afterglow/ 以外的地址
  * @param {string} dist
  * @returns {Promise<{ url: string, outside: Set<string>, close: () => void }>}
  */

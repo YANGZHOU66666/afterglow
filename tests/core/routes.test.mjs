@@ -16,15 +16,15 @@ const all = (/** @type {ReturnType<typeof createRoutes>} */ r) => [
 
 describe('createRoutes', () => {
   it('中文网址（6.1 节的表）', () => {
-    assert.equal(zh.home(), '/photos/');
-    assert.equal(zh.featuredPage(1), '/photos/');
-    assert.equal(zh.featuredPage(2), '/photos/page/2/');
-    assert.equal(zh.allSeries(), '/photos/series/');
-    assert.equal(zh.series('bay-area-dusk'), '/photos/bay-area-dusk/');
-    assert.equal(zh.photo('01-a'), '/photos/p/01-a/');
-    assert.equal(zh.allPhotos(), '/photos/all/');
-    assert.equal(zh.allPhotos(2), '/photos/all/2/');
-    assert.equal(zh.about(), '/photos/about/');
+    assert.equal(zh.home(), '/afterglow/');
+    assert.equal(zh.featuredPage(1), '/afterglow/');
+    assert.equal(zh.featuredPage(2), '/afterglow/page/2/');
+    assert.equal(zh.allSeries(), '/afterglow/series/');
+    assert.equal(zh.series('bay-area-dusk'), '/afterglow/bay-area-dusk/');
+    assert.equal(zh.photo('01-a'), '/afterglow/p/01-a/');
+    assert.equal(zh.allPhotos(), '/afterglow/all/');
+    assert.equal(zh.allPhotos(2), '/afterglow/all/2/');
+    assert.equal(zh.about(), '/afterglow/about/');
     assert.equal(zh.external('/blog/'), '/blog/');
   });
 
@@ -35,7 +35,7 @@ describe('createRoutes', () => {
     }
   });
 
-  it('中英一一对应：英文就是在 /photos/ 后面插入 en/', () => {
+  it('中英一一对应：英文就是在 /afterglow/ 后面插入 en/', () => {
     const z = all(zh), e = all(en);
     z.forEach((u, i) => assert.equal(e[i], u.replace(`${BASE_PATH}/`, `${BASE_PATH}/en/`)));
   });
@@ -67,18 +67,18 @@ describe('createRoutes', () => {
 
 describe('toPathParam、localeOfPath', () => {
   it('网址 → [...path] 参数', () => {
-    assert.equal(toPathParam(BASE_PATH, '/photos/'), undefined);
-    assert.equal(toPathParam(BASE_PATH, '/photos/en/'), 'en');
-    assert.equal(toPathParam(BASE_PATH, '/photos/en/bay-area-dusk/'), 'en/bay-area-dusk');
-    assert.equal(toPathParam(BASE_PATH, '/photos/page/2/#featured'), 'page/2');
+    assert.equal(toPathParam(BASE_PATH, '/afterglow/'), undefined);
+    assert.equal(toPathParam(BASE_PATH, '/afterglow/en/'), 'en');
+    assert.equal(toPathParam(BASE_PATH, '/afterglow/en/bay-area-dusk/'), 'en/bay-area-dusk');
+    assert.equal(toPathParam(BASE_PATH, '/afterglow/page/2/#featured'), 'page/2');
   });
 
   it('从网址认出语言', () => {
-    assert.equal(localeOfPath(BASE_PATH, '/photos/', PATH_PREFIXES), 'zh');
-    assert.equal(localeOfPath(BASE_PATH, '/photos/en/', PATH_PREFIXES), 'en');
-    assert.equal(localeOfPath(BASE_PATH, '/photos/en/a/b/c/', PATH_PREFIXES), 'en');
-    assert.equal(localeOfPath(BASE_PATH, '/photos/english/', PATH_PREFIXES), 'zh');
-    assert.equal(localeOfPath(BASE_PATH, '/photos/404.html', PATH_PREFIXES), 'zh');
+    assert.equal(localeOfPath(BASE_PATH, '/afterglow/', PATH_PREFIXES), 'zh');
+    assert.equal(localeOfPath(BASE_PATH, '/afterglow/en/', PATH_PREFIXES), 'en');
+    assert.equal(localeOfPath(BASE_PATH, '/afterglow/en/a/b/c/', PATH_PREFIXES), 'en');
+    assert.equal(localeOfPath(BASE_PATH, '/afterglow/english/', PATH_PREFIXES), 'zh');
+    assert.equal(localeOfPath(BASE_PATH, '/afterglow/404.html', PATH_PREFIXES), 'zh');
     assert.deepEqual(LOCALE_CODES, ['zh', 'en']);
   });
 });

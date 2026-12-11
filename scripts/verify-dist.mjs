@@ -7,7 +7,7 @@
  *    hreflang 两边互相指向；语言按钮去的是对应的那一页、hreflang 对；两种语言的同一页 data-key 顺序一样；
  *    英文页上没有不带 lang 的中文；每页最多一张 fetchpriority="high"；#ag-end 在最后、字体预加载。
  *    404：两种语言各一块、noindex、语言按钮原地换块、站点地图里没有它。
- * 2. 网址：所有站内链接和资源都以 /photos/ 开头、不用相对路径，并且指向真实存在的文件；跨站链接只允许配置里写的。
+ * 2. 网址：所有站内链接和资源都以 /afterglow/ 开头、不用相对路径，并且指向真实存在的文件；跨站链接只允许配置里写的。
  * 3. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据。
  * 4. 预算：每页的脚本、样式、HTML，整站体积（8.6 节）。
  * 5. 统计：输出图片的格式、尺寸和体积。
@@ -35,7 +35,7 @@ import { VIEW_TRANSITION_OPT_IN } from '../src/styles/view-transition.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
-const BASE = `${BASE_PATH}/`; // "/photos/"
+const BASE = `${BASE_PATH}/`; // "/afterglow/"
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
 /** 预算（8.6 节）：每页合计，压缩前 */
 const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
@@ -278,7 +278,7 @@ function checkShell(doc, where, appName) {
   // 地址栏、状态栏的颜色 = 页面底色 --bg（DESIGN 2.1）
   const theme = doc.elements.filter((e) => e.tag === 'meta' && e.attrs.name === 'theme-color').map((e) => e.attrs.content);
   if (theme.length !== 1 || theme[0] !== THEME_COLOR) problems.push(`${where}：<meta name="theme-color"> 应该正好一个、写 ${THEME_COLOR}（tokens.css 的 --bg），实际是 ${theme.join('、') || '没有'}`);
-  // 网站图标（DESIGN 3.17）：正好这三条、这个顺序，地址在 /photos/ 下面，文件在 dist 里；主屏幕上的名字是站名
+  // 网站图标（DESIGN 3.17）：正好这三条、这个顺序，地址在 /afterglow/ 下面，文件在 dist 里；主屏幕上的名字是站名
   const icons = doc.elements.filter((e) => e.tag === 'link' && /(^|\s)(icon|apple-touch-icon)(\s|$)/.test(e.attrs.rel ?? ''));
   const show = (/** @type {Record<string, string | undefined>} */ a) => ['rel', 'href', 'sizes', 'type'].filter((k) => a[k] !== undefined).map((k) => `${k}="${a[k]}"`).join(' ');
   const want = SITE_ICONS.map((i) => show({ rel: i.rel, href: BASE + i.file, sizes: i.sizes, type: i.type }));

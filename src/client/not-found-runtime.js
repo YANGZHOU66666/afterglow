@@ -2,7 +2,7 @@
 /**
  * 404 的内联脚本（ARCHITECTURE.md 6.4、6.5，DESIGN 3.14、3.16）。不打包：NotFoundPage 剥掉 export、内联进页面。
  * 页面上每种语言一块（[data-nf-block]，各带 lang）；CSS 只显示和 <html lang> 一样的那一块。
- * - <head> 里调用 nfHead：按网址定是哪种语言（/photos/en/ 下面是英文），改 <html lang>，第一次显示前就只有一块；
+ * - <head> 里调用 nfHead：按网址定是哪种语言（/afterglow/en/ 下面是英文），改 <html lang>，第一次显示前就只有一块；
  * - <body> 最后调用 window.__agNf：标题换成这种语言的；语言按钮（[data-nf-swap]）不跳转，原地换成另一种语言的那一块，
  *   支持同一页过渡的浏览器用 .25s 交叉淡入（减少动态效果时直接换），焦点放到新那一块的语言按钮上。
  * 没有脚本时两块都显示，语言按钮是去另一种语言首页的普通链接。

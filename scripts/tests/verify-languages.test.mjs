@@ -9,7 +9,7 @@ import { checkLanguagePairs, counterpart, splitLocale } from '../lib/verify/lang
 
 const SITE = 'https://example.github.io';
 const RULES = {
-  base: '/photos/',
+  base: '/afterglow/',
   siteUrl: SITE,
   locales: [
     { code: 'zh', tag: 'zh-CN', pathPrefix: '' },
@@ -18,8 +18,8 @@ const RULES = {
 };
 /** 按网址规则写对的一页 @param {string} rest @param {'zh' | 'en'} lang */
 const page = (rest, lang) => {
-  const zh = `/photos/${rest}`;
-  const en = `/photos/en/${rest}`;
+  const zh = `/afterglow/${rest}`;
+  const en = `/afterglow/en/${rest}`;
   return {
     where: `dist/${lang === 'en' ? 'en/' : ''}${rest}index.html`,
     pathname: lang === 'zh' ? zh : en,
@@ -36,14 +36,14 @@ const page = (rest, lang) => {
 const site = () => ['', 'about/', 'series/'].flatMap((rest) => [page(rest, 'zh'), page(rest, 'en')]);
 
 describe('网址规则', () => {
-  it('splitLocale、counterpart：/en/ 前缀；/photos/english/ 不是英文页', () => {
-    assert.equal(splitLocale('/photos/en/about/', RULES)?.locale.code, 'en');
-    assert.equal(splitLocale('/photos/en/about/', RULES)?.rest, 'about/');
-    assert.equal(splitLocale('/photos/en/', RULES)?.rest, '');
-    assert.equal(splitLocale('/photos/english/', RULES)?.locale.code, 'zh');
+  it('splitLocale、counterpart：/en/ 前缀；/afterglow/english/ 不是英文页', () => {
+    assert.equal(splitLocale('/afterglow/en/about/', RULES)?.locale.code, 'en');
+    assert.equal(splitLocale('/afterglow/en/about/', RULES)?.rest, 'about/');
+    assert.equal(splitLocale('/afterglow/en/', RULES)?.rest, '');
+    assert.equal(splitLocale('/afterglow/english/', RULES)?.locale.code, 'zh');
     assert.equal(splitLocale('/other/', RULES), undefined);
-    assert.equal(counterpart('about/', RULES.locales[1], '/photos/'), '/photos/en/about/');
-    assert.equal(counterpart('', RULES.locales[0], '/photos/'), '/photos/');
+    assert.equal(counterpart('about/', RULES.locales[1], '/afterglow/'), '/afterglow/en/about/');
+    assert.equal(counterpart('', RULES.locales[0], '/afterglow/'), '/afterglow/');
   });
 });
 
@@ -52,33 +52,33 @@ describe('checkLanguagePairs', () => {
     const r = checkLanguagePairs(site(), RULES);
     assert.deepEqual(r.problems, []);
     assert.deepEqual(r.pairs, [
-      ['/photos/', '/photos/en/'],
-      ['/photos/about/', '/photos/en/about/'],
-      ['/photos/series/', '/photos/en/series/'],
+      ['/afterglow/', '/afterglow/en/'],
+      ['/afterglow/about/', '/afterglow/en/about/'],
+      ['/afterglow/series/', '/afterglow/en/series/'],
     ]);
   });
 
   it('审查员的例子：关于页的 alternate 和语言按钮都指向另一种语言的首页（两边一致地错）', () => {
     const pages = site();
     for (const p of pages.filter((x) => x.pathname.endsWith('about/'))) {
-      const otherHome = p.htmlLang === 'zh-CN' ? '/photos/en/' : '/photos/';
+      const otherHome = p.htmlLang === 'zh-CN' ? '/afterglow/en/' : '/afterglow/';
       p.alternates = p.alternates.map(([l, h]) => [l, l === p.htmlLang ? h : SITE + otherHome]);
       p.switches = [{ ...p.switches[0], href: otherHome }];
     }
     const { problems } = checkLanguagePairs(pages, RULES);
-    assert.ok(problems.includes('dist/about/index.html：hreflang="en" 应该指向 https://example.github.io/photos/en/about/，实际是 https://example.github.io/photos/en/'));
-    assert.ok(problems.includes('dist/about/index.html：语言按钮去的是 /photos/en/，应该是 /photos/en/about/'));
-    assert.ok(problems.includes('dist/en/about/index.html：语言按钮去的是 /photos/，应该是 /photos/about/'));
-    assert.ok(problems.some((m) => m.startsWith('dist/about/index.html：hreflang="en" 指向 https://example.github.io/photos/en/，但那一页的 hreflang="zh-CN" 没有指回来')));
+    assert.ok(problems.includes('dist/about/index.html：hreflang="en" 应该指向 https://example.github.io/afterglow/en/about/，实际是 https://example.github.io/afterglow/en/'));
+    assert.ok(problems.includes('dist/about/index.html：语言按钮去的是 /afterglow/en/，应该是 /afterglow/en/about/'));
+    assert.ok(problems.includes('dist/en/about/index.html：语言按钮去的是 /afterglow/，应该是 /afterglow/about/'));
+    assert.ok(problems.some((m) => m.startsWith('dist/about/index.html：hreflang="en" 指向 https://example.github.io/afterglow/en/，但那一页的 hreflang="zh-CN" 没有指回来')));
   });
 
   it('少了一种语言的页面、多出 hreflang、lang 和网址不符、语言按钮的 hreflang 不对', () => {
-    const pages = site().filter((p) => p.pathname !== '/photos/en/series/');
-    pages[0].alternates.push(['fr', `${SITE}/photos/fr/`]);
+    const pages = site().filter((p) => p.pathname !== '/afterglow/en/series/');
+    pages[0].alternates.push(['fr', `${SITE}/afterglow/fr/`]);
     pages[1].htmlLang = 'zh-CN';
-    pages[2].switches = [{ href: '/photos/en/about/', hreflang: 'zh-CN' }];
+    pages[2].switches = [{ href: '/afterglow/en/about/', hreflang: 'zh-CN' }];
     const { problems } = checkLanguagePairs(pages, RULES);
-    assert.ok(problems.includes('dist/series/index.html：没有对应的 en 页面 /photos/en/series/'));
+    assert.ok(problems.includes('dist/series/index.html：没有对应的 en 页面 /afterglow/en/series/'));
     assert.ok(problems.includes('dist/index.html：多出来的 hreflang="fr"'));
     assert.ok(problems.includes('dist/en/index.html：<html lang="zh-CN">，按网址应该是 en'));
     assert.ok(problems.includes('dist/about/index.html：语言按钮的 hreflang 是 zh-CN，应该是 en'));

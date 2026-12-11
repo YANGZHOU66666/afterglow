@@ -282,7 +282,7 @@ export function handleView(handle, locale) {
 }
 
 /**
- * 404：每种语言一块，都在 /photos/404.html 这一页上（6.4）。
+ * 404：每种语言一块，都在 /afterglow/404.html 这一页上（6.4）。
  * @param {Site} site
  * @param {{ year?: number }} [options]
  * @returns {NotFoundView}
