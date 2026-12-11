@@ -5,6 +5,8 @@
  * 联系方式每一行：名称最宽占一半，不到一半时一行写完、不缩，超过一半时折行（DESIGN 3.10，M1 质检问题 2）；
  * 账号在右边剩下的地方靠右、放不下就折行不省略（在「@」「.」前面优先折）；箭头一直在最右边。
  * 有账号的链接带 aria-label「名称 账号」（视图的 name），读屏名字不被 <wbr> 拆开。
+ * 名称和账号之间写一个空格（M1 质检问题 9）：flex 里不占位置、排版不变；没有它，链接看得见的文字连成
+ * 「Emailyou@example.com」，和 aria-label 对不上（axe 的 label-content-name-mismatch）。
  */
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
@@ -32,9 +34,9 @@ const { text, contacts } = view;
         <h2 id="h-ct" data-key="contact">{ui.contact}</h2>
         <ul class="contact">
           {contacts.map((c) => (
-            <li data-key={c.key}><a href={c.href} aria-label={c.name?.text} lang={c.name?.lang}><span class="k" lang={c.label.lang}>{c.label.text}</span>{c.handle && (
+            <li data-key={c.key}><a href={c.href} aria-label={c.name?.text} lang={c.name?.lang}><span class="k" lang={c.label.lang}>{c.label.text}</span>{c.handle && (<>{' '}
               <span class="v" lang={c.handle.lang}>{c.handle.pieces.map((p, i) => <>{i > 0 && <wbr />}{p}</>)}</span>
-            )}</a></li>
+            </>)}</a></li>
           ))}
         </ul>
       </section>

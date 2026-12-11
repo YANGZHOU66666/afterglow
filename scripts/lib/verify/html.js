@@ -26,9 +26,11 @@ export const decodeEntities = (s) =>
   });
 
 /**
- * @typedef {{ tag: string, attrs: Record<string, string>, lang: string, hidden: boolean, link: boolean, region: boolean }} HtmlElement
+ * @typedef {{ tag: string, attrs: Record<string, string>, lang: string, hidden: boolean, link: boolean, region: boolean, text?: string }} HtmlElement
  * lang：自己或最近的祖先写的 lang；hidden：自己或祖先有 aria-hidden="true"；link：在某个 <a> 里面（不算自己）；
- * region：自己或祖先是地标（header、main、footer、nav、aside，或者带地标、对话框的 role）
+ * region：自己或祖先是地标（header、main、footer、nav、aside，或者带地标、对话框的 role）；
+ * text：只有 <a> 有，里面看得见的文字照原样连起来：标签本身不算空白（<span>a</span><span>b</span> 是「ab」），
+ * 标签之间写了空白才有空白；aria-hidden 的不算（质检 M1 问题 9：axe 的 label-content-name-mismatch 这样读）
  * @typedef {{ text: string, lang: string, hidden: boolean, parent: string, region: boolean }} HtmlText
  * @typedef {{ tag: 'script' | 'style', attrs: Record<string, string>, content: string }} HtmlRaw
  */
@@ -44,7 +46,7 @@ export function scanHtml(html) {
   const texts = [];
   /** @type {HtmlRaw[]} */
   const raws = [];
-  /** @type {{ tag: string, lang: string, hidden: boolean, link: boolean, region: boolean }[]} */
+  /** @type {{ tag: string, lang: string, hidden: boolean, link: boolean, region: boolean, anchor?: HtmlElement }[]} */
   const stack = [{ tag: '#root', lang: '', hidden: false, link: false, region: false }];
   TOKEN.lastIndex = 0;
   for (let m = TOKEN.exec(html); m; m = TOKEN.exec(html)) {
@@ -52,6 +54,7 @@ export function scanHtml(html) {
     const top = stack[stack.length - 1];
     if (text !== undefined) {
       const t = decodeEntities(text);
+      if (top.anchor && !top.hidden) top.anchor.text += t;
       if (t.trim()) texts.push({ text: t, lang: top.lang, hidden: top.hidden, parent: top.tag, region: top.region });
       continue;
     }
@@ -69,7 +72,9 @@ export function scanHtml(html) {
     const lang = attrs.lang ?? top.lang;
     const hidden = top.hidden || attrs['aria-hidden'] === 'true';
     const region = top.region || isLandmark(tag, attrs);
-    elements.push({ tag, attrs, lang, hidden, link: top.link, region });
+    /** @type {HtmlElement} */
+    const el = { tag, attrs, lang, hidden, link: top.link, region, ...(tag === 'a' ? { text: '' } : {}) };
+    elements.push(el);
     if (RAW.has(tag)) {
       const end = html.toLowerCase().indexOf(`</${tag}`, TOKEN.lastIndex);
       const stop = end < 0 ? html.length : end;
@@ -77,7 +82,7 @@ export function scanHtml(html) {
       TOKEN.lastIndex = end < 0 ? html.length : html.indexOf('>', end) + 1;
       continue;
     }
-    if (!VOID.has(tag) && !selfClose) stack.push({ tag, lang, hidden, link: top.link || tag === 'a', region });
+    if (!VOID.has(tag) && !selfClose) stack.push({ tag, lang, hidden, link: top.link || tag === 'a', region, anchor: tag === 'a' ? el : top.anchor });
   }
   return { elements, texts, raws };
 }

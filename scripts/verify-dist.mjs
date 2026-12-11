@@ -247,6 +247,14 @@ function checkShell(doc, where, appName) {
     landmarks.set(id, (landmarks.get(id) ?? 0) + 1);
   }
   for (const [id, n] of landmarks) if (n > 1) problems.push(`${where}：有 ${n} 个一样的地标「${id}」，要各加一个不同的名字（aria-label）`);
+  // 带 aria-label 的链接：看得见的文字要包含在 aria-label 里（不分大小写，连续空白算一个），
+  // 用语音控制的人说出看到的字才点得到（质检 M1 问题 9，axe 的 label-content-name-mismatch，WCAG 2.5.3）
+  const squash = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  for (const a of doc.elements.filter((e) => e.tag === 'a' && e.attrs['aria-label'] !== undefined && squash(e.text ?? ''))) {
+    if (!squash(a.attrs['aria-label']).includes(squash(a.text ?? ''))) {
+      problems.push(`${where}：链接看得见的文字「${squash(a.text ?? '')}」不在它的 aria-label「${a.attrs['aria-label']}」里（标签之间要写空白的地方漏了空格？）`);
+    }
+  }
   // 链接里不能夹着脚本：读屏、textContent 会读到代码（质检 M1 问题 4，Astro 把组件的脚本放在第一次用到组件的地方）
   const scriptInLink = doc.elements.filter((e) => e.tag === 'script' && e.link).length;
   if (scriptInLink) problems.push(`${where}：有 ${scriptInLink} 段 <script> 在 <a> 里面。组件的 <script> 会落在第一次用到它的地方，要从布局引入（见 Photo.astro）`);
