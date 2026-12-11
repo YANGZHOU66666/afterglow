@@ -7,6 +7,7 @@
 import Base from '../layouts/Base.astro';
 import HeroCarousel from '../components/HeroCarousel.astro';
 import HomeRuntime from '../components/HomeRuntime.astro';
+import Lightbox from '../components/Lightbox.astro';
 import JustifiedRows from '../components/JustifiedRows.astro';
 import Pager from '../components/Pager.astro';
 import RowsRuntime from '../components/RowsRuntime.astro';
@@ -27,10 +28,11 @@ const { ui } = chrome;
   <HomeRuntime slot="head" />
   <HeroCarousel hero={view.hero} ui={ui} />
   {view.featured.cells.length > 0 && (
-    <Section title={ui.featured} headingId={view.featured.pager.anchor} count={view.featured.count} paged data-key="featured">
+    <Section title={ui.featured} headingId={view.featured.pager.anchor} count={view.featured.count} paged data-key="featured" data-lightbox={ui.featured}>
       <JustifiedRows cells={view.featured.cells} />
       <Pager pager={view.featured.pager} label={ui.featuredPages} ui={ui} />
     </Section>
   )}
   <SeriesDeck series={view.series} ui={ui} />
+  {view.featured.cells.length > 0 && <Lightbox slot="dialog" chrome={chrome} />}
 </Base>

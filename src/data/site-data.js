@@ -21,7 +21,6 @@ const master = (file) => {
 
 export const site = createSite(parseCatalog(catalogJson), {
   basePath: BASE_PATH,
+  // 只交出图片对象，由 <Picture> 出各档。不用母版图本身的网址（.src）：用到它，Astro 就会把母版图放进 dist/（ARCHITECTURE.md 5.3）
   resolveImage: master,
-  // 母版图文件本身：用到它的网址，Astro 才把它放进 dist/_astro/
-  resolveImageUrl: (file) => master(file).src,
 });

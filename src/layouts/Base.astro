@@ -2,13 +2,15 @@
 /**
  * 普通页面的外壳（ARCHITECTURE.md 2.5、6.4、7.2）：<head> 里的描述、规范网址、hreflang、分享卡片的语言；
  * 页面上的顶栏、目录、内容和页尾的「返回」（都在 <main> 里）、页脚。
- * 模板只往默认插槽里放 <main> 的内容，往 head 插槽里放 <head> 里要加的东西（例如等高行的内联脚本，8.3）。
+ * 模板只往默认插槽里放 <main> 的内容，往 head 插槽里放 <head> 里要加的东西（例如等高行的内联脚本，8.3），
+ * 往 dialog 插槽里放盖在整页上的对话框（单张大图 Lightbox）：它在 <main> 外面，打开时把别的都设成 inert。
  */
 import Document from './Document.astro';
 import TopBar from '../components/TopBar.astro';
 import Drawer from '../components/Drawer.astro';
 import Footer from '../components/Footer.astro';
 import BackLink from '../components/BackLink.astro';
+import HeadMeta from '../components/HeadMeta.astro';
 import type { PageMeta } from '../views/meta.js';
 import type { ChromeView } from '../views/chrome.js';
 
@@ -17,20 +19,10 @@ interface Props {
   chrome: ChromeView;
 }
 const { meta, chrome } = Astro.props;
-const absolute = (href: string) => new URL(href, Astro.site).href;
-const xDefault = meta.alternates[0];
 ---
 <Document lang={meta.htmlLang} title={meta.title} appName={meta.appName} pageName={meta.pageName}>
   <Fragment slot="head">
-    <meta name="description" content={meta.description} />
-    <link rel="canonical" href={absolute(meta.canonical)} />
-    {meta.alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={absolute(a.href)} />)}
-    {xDefault && <link rel="alternate" hreflang="x-default" href={absolute(xDefault.href)} />}
-    <meta property="og:title" content={meta.title} />
-    <meta property="og:description" content={meta.description} />
-    <meta property="og:url" content={absolute(meta.canonical)} />
-    <meta property="og:locale" content={meta.ogLocale} />
-    {meta.ogLocaleAlternates.map((l) => <meta property="og:locale:alternate" content={l} />)}
+    <HeadMeta meta={meta} />
     <slot name="head" />
   </Fragment>
   <TopBar chrome={chrome} langSwitch={meta.langSwitch} />
@@ -41,6 +33,7 @@ const xDefault = meta.alternates[0];
     {meta.back && <div class="page-end" data-key="back"><BackLink back={meta.back} ui={chrome.ui} /></div>}
   </main>
   <Footer chrome={chrome} near={Boolean(meta.back)} />
+  <slot name="dialog" />
 </Document>
 
 <style>

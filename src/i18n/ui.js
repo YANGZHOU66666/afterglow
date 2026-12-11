@@ -76,6 +76,16 @@ const zh = {
   previousPhoto: '上一张',
   nextPhoto: '下一张',
   rotateForLarger: '横过手机，看得更大',
+  /**
+   * 单张大图（DESIGN 3.11、第 5 节）：对话框的名字、提示（电脑、手机）、读屏播报。
+   * 播报里的标题由脚本补上：t 是「titleSep + 标题」，没有标题时是空的（不写冒号）。组件拿 "{n}" "{m}" "{t}" 调用，写成模板放在 HTML 上
+   */
+  photoViewer: '照片大图',
+  browseHintKeys: '← → 切换 · 点任意处关闭',
+  browseHintSwipe: '左右滑动切换 · 点任意处关闭',
+  titleSep: '：',
+  photoOf: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}`,
+  photoOpened: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}。按左右方向键切换，按 Esc 关闭。`,
   shutterUnit: ' 秒',
   formatDate: (/** @type {DateParts} */ d) => `${d.year} 年${d.month ? ` ${d.month} 月` : ''}${d.month && d.day ? ` ${d.day} 日` : ''}`,
   /** 语言按钮后面视觉隐藏的读屏说明，连前面的标点一起写 */
@@ -144,6 +154,12 @@ const en = {
   previousPhoto: 'Previous photo',
   nextPhoto: 'Next photo',
   rotateForLarger: 'Turn your phone sideways to see it larger',
+  photoViewer: 'Photo viewer',
+  browseHintKeys: '← → to browse · Click anywhere to close',
+  browseHintSwipe: 'Swipe to browse · Tap anywhere to close',
+  titleSep: ': ',
+  photoOf: (n, m, t = '') => `Photo ${n} of ${m}${t}`,
+  photoOpened: (n, m, t = '') => `Photo ${n} of ${m}${t}. Use the left and right arrow keys to browse, and Escape to close.`,
   shutterUnit: ' s',
   formatDate: (d) => (d.month ? `${d.day ? `${MONTHS[d.month - 1]} ${d.day}, ` : `${MONTHS[d.month - 1]} `}${d.year}` : String(d.year)),
   switchToOther: ', switch to Chinese',

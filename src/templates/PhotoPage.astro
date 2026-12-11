@@ -1,0 +1,21 @@
+---
+/**
+ * 单张大图页（决定 1，ARCHITECTURE.md 6.2；DESIGN 3.11 的静态版）：/p/<照片 id>/，每张照片每种语言一页。
+ * 直接打开、刷新、别人分享的链接、没有脚本时点格子，看到的都是它。没有顶栏、目录和页脚：整页就是一张大图。
+ */
+import Document from '../layouts/Document.astro';
+import HeadMeta from '../components/HeadMeta.astro';
+import StaticLightbox from '../components/StaticLightbox.astro';
+import type { PhotoView } from '../views/photo.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: PhotoView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+---
+<Document lang={view.htmlLang} title={view.title} appName={view.appName} pageName={view.pageName}>
+  <HeadMeta slot="head" meta={view} />
+  <StaticLightbox view={view} chrome={chrome} />
+</Document>

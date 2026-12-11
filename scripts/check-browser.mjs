@@ -47,6 +47,13 @@
  * - 翻页（有第 2 页时；正式内容只有 1 页，用每页 6 张的测试构建跑）：打开 /page/2/#featured、/all/2/#by-date
  *   停在标题处（离顶栏 16px；页面不够长时停在最底下），焦点在标题上，顶栏不变色；上一页、下一页、当前页；手机上只有「n / M」。
  *
+ * 七、单张大图（M3：ARCHITECTURE 6.2、8.2「大图和后退」，DESIGN 3.11），详见 runLightbox：
+ * - 从系列页、首页精选、全部照片打开，中英文：地址、历史、范围名、位置、标题、说明、「来自」、拍摄年月、播报、焦点、锁定；
+ * - 切换（← →、按钮、手机滑动）、关闭（Esc、「关闭」、点任意处）、前进又打开、Tab 只在大图里转；
+ * - 后退的 5 个用例，大图开着时刷新；单张大图页（键盘、语言按钮、Esc）；没有脚本时都是普通链接；
+ * - 拍摄参数：全有、部分、全缺、超长镜头名 × 1280、390、320 × 中英文 × 竖图横图，不超出、不压到底部提示；
+ * - 大图下载的那一档够清楚。
+ *
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
  * 正常结束、出错、超时三种退出，都关掉 Chrome、删掉它的临时资料夹（系统临时目录里的 afterglow-chrome-*，问题 7）。
@@ -62,6 +69,7 @@ import { cellName } from './lib/verify/cell-name.js';
 import { checkRowsLayout } from './lib/verify/rows-layout.js';
 import { CATALOG_FILE, parseCatalog } from '../src/model/catalog-schema.js';
 import { createSite, views } from '../src/views/index.js';
+import { UI } from '../src/i18n/ui.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -562,7 +570,7 @@ const squashName = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').replace(/
 async function runNames(chrome, base, raw) {
   /** @type {string[]} */
   const problems = [];
-  const make = (/** @type {any} */ c) => createSite(parseCatalog(c), { basePath: BASE_PATH, resolveImage: () => ({}), resolveImageUrl: () => '' });
+  const make = (/** @type {any} */ c) => createSite(parseCatalog(c), { basePath: BASE_PATH, resolveImage: () => ({}) });
   const variants = [
     { label: '', query: '', site: make(raw) },
     // 去掉替代文字：有标题的成了「只有标题」，没标题的成了「两样都没有」
@@ -676,7 +684,7 @@ const slideText = (/** @type {any} */ h) => (h ? `.on=${h.on.join() || '无'}，
 async function runHome(chrome, base, raw) {
   /** @type {string[]} */
   const problems = [];
-  const site = createSite(parseCatalog(raw), { basePath: BASE_PATH, resolveImage: () => ({}), resolveImageUrl: () => '' });
+  const site = createSite(parseCatalog(raw), { basePath: BASE_PATH, resolveImage: () => ({}) });
   const heroCount = views.homePages(site, 'zh')[0].hero.slides.length;
   const pages = { featured: views.homePages(site, 'zh').length, all: views.allPhotosPages(site, 'zh').length };
   begin('首页', '打开 Chrome');
@@ -905,6 +913,499 @@ async function runHome(chrome, base, raw) {
   return { problems, pages };
 }
 
+/**
+ * 七、单张大图（M3：ARCHITECTURE 6.2、8.2「大图和后退」，DESIGN 3.11）里大图开着时的样子和文字
+ * 只读：开没开、地址、滚动位置、顶部、说明里看得见的每一块、拍摄参数每一行的每一项（量有没有超出）、焦点、页面锁定、照片大小
+ */
+const LB_STATE = `(() => {
+  const lb = document.querySelector('[data-lb]');
+  if (!lb) return null;
+  const q = (s) => lb.querySelector(s);
+  const vis = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
+  const text = (s) => (vis(q(s)) ? q(s).textContent : null);
+  const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width }; };
+  const img = q('[data-lb-ph] img');
+  const hint = [...lb.querySelectorAll('.lb-hint > *')].find((e) => e.getClientRects().length);
+  const from = q('[data-lb-from]');
+  // 下载的是哪一档：在 <source>、<img> 的 srcset 里找和 currentSrc 一样的那一项（naturalWidth 是按 sizes 折算过的，不是文件宽度）
+  const candidates = [...lb.querySelectorAll('[data-lb-ph] source, [data-lb-ph] img')].flatMap((el) => (el.getAttribute('srcset') ?? '').split(',').map((c) => c.trim().split(/\\s+/)).filter((c) => c[0]).map(([u, w]) => ({ url: new URL(u, location.href).href, w: parseInt(w, 10) || 0 })));
+  const chosen = img ? candidates.find((c) => c.url === img.currentSrc) : undefined;
+  return {
+    shown: !lb.hidden, open: !lb.hidden && lb.classList.contains('is-open'),
+    path: location.pathname, hist: history.length, y: Math.round(scrollY),
+    scope: q('[data-lb-scope]').textContent, pos: q('[data-lb-pos]').textContent,
+    title: text('[data-lb-title]'), caption: text('[data-lb-caption]'), date: text('[data-lb-date]'),
+    from: vis(from) ? { text: from.textContent, href: from.getAttribute('href') } : null,
+    meta: vis(q('[data-lb-meta]')), shot: vis(q('[data-lb-shot]')),
+    lines: [...lb.querySelectorAll('[data-lb-line]')].map((l) => ({
+      shown: vis(l), items: [...l.children].map((s) => s.textContent),
+      clipped: getComputedStyle(l).overflow === 'hidden', over: l.scrollWidth > l.clientWidth + 1,
+      outside: [...l.children].filter((s) => { const r = s.getBoundingClientRect(), b = l.getBoundingClientRect(); return r.right > b.right + 1 || r.left < b.left - 1; }).length,
+    })),
+    live: q('[data-lb-live]').textContent,
+    prev: q('[data-lb-step="-1"]').getAttribute('aria-disabled'), next: q('[data-lb-step="1"]').getAttribute('aria-disabled'),
+    focusIn: lb.contains(document.activeElement), onLb: document.activeElement === lb,
+    activeKey: document.activeElement?.getAttribute('data-key') ?? null,
+    locked: document.documentElement.classList.contains('lock'),
+    mainInert: document.querySelector('main')?.inert ?? null,
+    cap: box(q('[data-lb-cap]')), ph: box(q('[data-lb-ph]')), lbWidth: lb.scrollWidth,
+    hintTop: hint ? hint.getBoundingClientRect().top : null, bar: q('.lb-top').getBoundingClientRect().bottom,
+    vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio,
+    img: img ? { natural: chosen?.w ?? 0, shown: img.getBoundingClientRect().width, on: img.classList.contains('on'), max: Math.max(0, ...candidates.map((c) => c.w)) } : null,
+  };
+})()`;
+
+/** 第 n 个看得见的格子（从 0 数）在哪个页面范围里 @param {number} n */
+const CELL = (n) => `[...document.querySelectorAll('[data-lightbox] a[data-cell]')].filter((c) => c.getClientRects().length)[${n}]`;
+
+/**
+ * 七、单张大图（M3）：
+ * - 从系列页、首页精选、全部照片打开（中英文）：地址换成这张照片的网址、多一条历史；范围名、「n / N」、标题、说明、「来自」（只在精选和全部照片）、
+ *   拍摄年月（只在全部照片）和视图一样；焦点在大图上；页面锁住、后面 inert；读屏播报；格子有 aria-haspopup。
+ * - 切换：← →、左右按钮；到头不循环、按钮变灰；地址只换不加；播报。手机上左右滑动（短的、偏竖的不算），刚滑过的点击不算。
+ * - 关闭：Esc、「关闭」、点照片；回到原来的滚动位置，焦点回到点开的那一格（中间翻过别的也一样）；前进键又打开。点左右按钮不关。Tab 只在大图里转。
+ * - 后退（8.2 的 5 个用例）：「来自 X」→ 后退回到 A、大图关着、滚动不变；再后退离开 A；切换几张后后退直接关上；
+ *   按着 Cmd（Ctrl）点「来自 X」：新标签页打开、大图不动，新标签页的「返回」写「返回首页」；X 上的「返回」写 A 的名字，点了回到 A。
+ * - 大图开着时刷新：是单张大图页，Esc 回到 A。
+ * - 单张大图页：直接打开，← → 去前后一张（不加历史），Esc 去所在列表，语言按钮去另一种语言的同一张；没有脚本时格子、上一张下一张、「关闭」都是普通链接。
+ * - 拍摄参数（DESIGN 3.11，用户 2026-12-11 定）：全有、部分、全缺、超长镜头名，竖图、横图，1280、390、320 宽，中英文：
+ *   缺的行不出现、两行都缺整块不出现，每一项都在行里、不超出，说明不压到手机底部的提示、不超出屏幕。真数据里有参数的照片，大图和单张大图页上的两行和视图一样。
+ * - 清晰度：大图下载的那一档不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外）。
+ * @param {string} chrome @param {string} base @param {unknown} raw catalog.json
+ */
+async function runLightbox(chrome, base, raw) {
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {string[]} */
+  const notes = [];
+  let checked = 0;
+  const site = createSite(parseCatalog(raw), { basePath: BASE_PATH, resolveImage: () => ({}) });
+  begin('单张大图', '打开 Chrome');
+  const b = await openBrowser(chrome, { noFrames: false });
+  const { errors, state, ev, open, viewport } = await page(b, base, { noFrames: false, section: '单张大图' });
+  const lb = async () => /** @type {any} */ (await ev(LB_STATE));
+  const mac = process.platform === 'darwin';
+  /** @param {string} key @param {number} vk @param {number} [modifiers] */
+  const press = async (key, vk, modifiers = 0) => {
+    for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: vk, modifiers });
+    await sleep(450);
+  };
+  /** 用鼠标点一个元素的中间（expr 是取元素的表达式）；modifiers：4 是 Cmd，2 是 Ctrl @param {string} expr @param {number} [modifiers] */
+  const tap = async (expr, modifiers = 0) => {
+    const at = await ev(`(() => { const e = ${expr}; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    if (!at) {
+      problems.push(`${state.step}：页面上找不到要点的元素（${expr.slice(0, 60)}）`);
+      return;
+    }
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1, modifiers });
+    await sleep(600);
+  };
+  /** 等跳到别的页面（地址变了、读完了） @param {string} from */
+  const arrive = async (from) => {
+    const now = async (/** @type {string} */ x) => String((await ev(x).catch(() => '')) ?? '');
+    for (let i = 0; i < 50 && (await now('location.pathname + "|" + document.readyState')).startsWith(`${from}|`); i++) await sleep(100);
+    for (let i = 0; i < 50 && (await now('document.readyState')) !== 'complete'; i++) await sleep(100);
+    await sleep(700);
+  };
+  /** @param {string} p */
+  const go = async (p) => {
+    const from = await ev('location.pathname');
+    await ev(`history.${p}()`);
+    await arrive(from);
+  };
+  /** 手指滑 @param {number} x @param {number} y @param {number} dx @param {number} dy */
+  const swipe = async (x, y, dx, dy) => {
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 4; k++) await b.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * k) / 4, y: y + (dy * k) / 4 }] });
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  /** @param {string} label @param {boolean} ok @param {string} detail */
+  const expect = (label, ok, detail) => {
+    checked += 1;
+    if (!ok) problems.push(`${label}：${detail}`);
+  };
+
+  /**
+   * 打开以后对照视图：范围名、位置、标题、说明、「来自」、拍摄年月、拍摄参数
+   * @param {string} label @param {any} s 大图的样子 @param {{ scope: string, n: number, total: number, cell: import('../src/views/cells.js').PhotoCellView, locale: 'zh' | 'en' }} want
+   */
+  const sameAsView = (label, s, { scope, n, total, cell, locale }) => {
+    const ui = UI[locale];
+    expect(label, s?.open === true, '大图没有打开');
+    if (!s?.open) return;
+    expect(label, s.path === cell.href, `地址应该是 ${cell.href}，实际 ${s.path}`);
+    expect(label, s.scope === scope, `范围名应该是「${scope}」，实际「${s.scope}」`);
+    expect(label, s.pos === `${n} / ${total}`, `位置应该是「${n} / ${total}」，实际「${s.pos}」`);
+    expect(label, s.title === (cell.title?.text ?? null), `标题应该是「${cell.title?.text ?? '没有'}」，实际「${s.title ?? '没有'}」`);
+    expect(label, s.caption === (cell.caption ? cell.caption.paragraphs.join('') : null), `说明不对：「${s.caption ?? '没有'}」`);
+    const from = cell.from ? ui.fromSeries(cell.from.title.text) : null;
+    expect(label, (s.from?.text ?? null) === from && (!from || s.from.href === cell.from?.href), `「来自」应该是「${from ?? '没有'}」，实际「${s.from?.text ?? '没有'}」`);
+    expect(label, s.date === (cell.date ?? null), `拍摄年月应该是「${cell.date ?? '没有'}」，实际「${s.date ?? '没有'}」`);
+    expect(label, s.meta === Boolean(from || cell.date), `「来自」那一行${from || cell.date ? '应该有' : '什么都没有时不该出现'}`);
+    const want = [cell.shot?.exposure ?? [], cell.shot?.gear ?? []];
+    expect(label, s.shot === Boolean(cell.shot), `拍摄参数${cell.shot ? '应该有' : '没有时整块不该出现'}`);
+    s.lines.forEach((/** @type {any} */ l, /** @type {number} */ i) => {
+      expect(label, l.shown === want[i].length > 0 && (!l.shown || JSON.stringify(l.items) === JSON.stringify(want[i])), `拍摄参数第 ${i + 1} 行应该是 ${want[i].length ? JSON.stringify(want[i]) : '没有'}，实际 ${l.shown ? (l.items.length ? JSON.stringify(l.items) : '一行空的') : '没有'}`);
+    });
+  };
+
+  /** @param {'zh' | 'en'} locale */
+  const lists = (locale) => {
+    const ui = UI[locale];
+    const series = views.seriesPages(site, locale)[0];
+    const home = views.homePages(site, locale)[0];
+    const all = views.allPhotosPages(site, locale)[0];
+    return [
+      { name: '系列页', path: series.canonical, scope: series.heading.text, cells: series.cells },
+      { name: '首页精选', path: home.canonical, scope: ui.featured, cells: home.featured.cells },
+      { name: '全部照片', path: all.canonical, scope: ui.allPhotos, cells: all.years.flatMap((y) => y.cells) },
+    ].filter((l) => l.cells.length > 0);
+  };
+  const start = `${BASE_PATH}/about/`;
+
+  try {
+    // ── 从三种页面打开、切换、关闭（中英文，1280 宽） ──
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      for (const list of lists(locale)) {
+        const label = `${list.name}（${locale}）`;
+        await viewport(1280, 800);
+        await open(list.path);
+        state.step = `单张大图：${label} 打开`;
+        const haspopup = await ev(`[...document.querySelectorAll('[data-lightbox] a[data-cell]')].every((c) => c.getAttribute('aria-haspopup') === 'dialog')`);
+        expect(label, haspopup === true, '格子上应该有 aria-haspopup="dialog"（有脚本时）');
+        const k = Math.min(1, list.cells.length - 1);
+        await ev(`(() => { const c = ${CELL(k)}; c.scrollIntoView({ block: 'center' }); })()`);
+        await sleep(300);
+        const before = await ev('({ y: Math.round(scrollY), hist: history.length })');
+        await tap(CELL(k));
+        let s = await lb();
+        sameAsView(`${label} 打开第 ${k + 1} 张`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
+        expect(label, s?.hist === before.hist + 1, `打开应该多一条历史（${before.hist} → ${before.hist + 1}），实际 ${s?.hist}`);
+        expect(label, s?.onLb === true, '打开后焦点应该在大图上');
+        expect(label, s?.locked === true && s?.mainInert === true, '打开后页面应该锁住、后面的内容 inert');
+        const title = list.cells[k].title?.text;
+        const opened = UI[locale].photoOpened(k + 1, list.cells.length, title ? UI[locale].titleSep + title : '');
+        expect(label, s?.live === opened, `打开时应该播报「${opened}」，实际「${s?.live}」`);
+
+        // 切换：→、按钮、←；地址只换不加
+        state.step = `单张大图：${label} 切换`;
+        if (list.cells.length > k + 1) {
+          await press('ArrowRight', 39);
+          s = await lb();
+          sameAsView(`${label} 按 →`, s, { scope: list.scope, n: k + 2, total: list.cells.length, cell: list.cells[k + 1], locale });
+          expect(label, s?.hist === before.hist + 1, `切换不该加历史，实际 ${s?.hist}`);
+          const t2 = list.cells[k + 1].title?.text;
+          const switched = UI[locale].photoOf(k + 2, list.cells.length, t2 ? UI[locale].titleSep + t2 : '');
+          expect(label, s?.live === switched, `切换后应该播报「${switched}」，实际「${s?.live}」`);
+          await tap(`document.querySelector('[data-lb] [data-lb-step="-1"]')`);
+          s = await lb();
+          sameAsView(`${label} 点「上一张」`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
+        }
+        await press('ArrowLeft', 37);
+        await press('ArrowLeft', 37);
+        s = await lb();
+        expect(label, s?.pos === `1 / ${list.cells.length}` && s?.prev === 'true' && s?.open, `到第一张不循环、「上一张」变灰：位置「${s?.pos}」、aria-disabled=${s?.prev}`);
+        // Tab 只在大图里转
+        for (let i = 0; i < 5; i++) await press('Tab', 9);
+        expect(label, (await lb())?.focusIn === true, '按 Tab 焦点跑出了大图');
+
+        // 关闭：Esc；回到原来的位置，焦点回到点开的那一格
+        state.step = `单张大图：${label} 关闭`;
+        await press('Escape', 27);
+        s = await lb();
+        expect(label, s?.shown === false && s.path === list.path, `按 Esc 应该关上、回到 ${list.path}，实际 ${s?.shown ? '还开着' : '关了'}、${s?.path}`);
+        expect(label, s?.y === before.y, `关上后滚动位置应该是 ${before.y}，实际 ${s?.y}`);
+        expect(label, s?.activeKey === list.cells[k].key, `关上后焦点应该回到点开的那一格（${list.cells[k].key}），实际 ${s?.activeKey}`);
+        expect(label, s?.locked === false && s?.mainInert === false, '关上后页面应该解锁、不再 inert');
+        // 前进键：又打开那一张（关上前停在第 1 张）
+        await go('forward');
+        s = await lb();
+        expect(label, s?.open === true && s.path === list.cells[0].href, `关上后按前进应该又打开 ${list.cells[0].href}，实际 ${s?.open ? s.path : '没打开'}`);
+        await go('back');
+        // 点左右按钮不关；点照片关上；「关闭」关上
+        await tap(CELL(0));
+        await tap(`document.querySelector('[data-lb] [data-lb-step="1"]')`);
+        expect(label, (await lb())?.open === true, '点「下一张」不该关上大图');
+        await tap(`document.querySelector('[data-lb] [data-lb-ph]')`);
+        expect(label, (await lb())?.shown === false, '点照片应该关上大图');
+        await tap(CELL(0));
+        await tap(`document.querySelector('[data-lb] .lb-close')`);
+        s = await lb();
+        expect(label, s?.shown === false && s.path === list.path, '点「关闭」应该关上大图、回到原来的地址');
+      }
+    }
+
+    // ── 后退（8.2 的 5 个用例），中文 ──
+    const [seriesList, featuredList, allList] = ['系列页', '首页精选', '全部照片'].map((n) => lists('zh').find((l) => l.name === n));
+    for (const [list, label] of /** @type {const} */ ([[featuredList, '首页精选'], [allList, '全部照片']])) {
+      if (!list) continue;
+      const k = list.cells.findIndex((c) => c.from);
+      if (k < 0) continue;
+      const cell = list.cells[k];
+      const x = /** @type {{ href: string }} */ (cell.from).href;
+      // 1、2：打开 → 「来自 X」→ 后退：回到 A、关着、滚动不变；再后退离开 A
+      state.step = `单张大图：后退 1、2（${label}）`;
+      await viewport(1280, 800);
+      await open(start);
+      await open(list.path);
+      await ev(`(() => { const c = ${CELL(k)}; c.scrollIntoView({ block: 'center' }); })()`);
+      await sleep(300);
+      const a = await ev('({ y: Math.round(scrollY), hist: history.length, name: document.documentElement.dataset.pageName })');
+      await tap(CELL(k));
+      await tap(`document.querySelector('[data-lb] [data-lb-from]')`);
+      await arrive(cell.href);
+      const there = await ev(`({ path: location.pathname, hist: history.length, back: document.querySelector('a[data-back]')?.textContent?.trim() })`);
+      expect(`后退 1（${label}）`, there.path === x && there.hist === a.hist + 1, `点「来自」应该到 ${x}，历史是 [A, X]（${a.hist + 1} 条），实际 ${there.path}、${there.hist} 条`);
+      // 5：X 上的「返回」写 A 的名字
+      const backText = UI.zh.backTo(a.name);
+      expect(`后退 5（${label}）`, there.back === backText, `X 上的「返回」应该是「${backText}」，实际「${there.back}」`);
+      await go('back');
+      let s = await lb();
+      expect(`后退 1（${label}）`, s?.path === list.path && s?.shown === false && s?.y === a.y, `后退应该回到 ${list.path}、大图关着、滚动 ${a.y}，实际 ${s?.path}、${s?.shown ? '开着' : '关着'}、${s?.y}`);
+      await go('back');
+      const left = await ev('location.pathname');
+      expect(`后退 2（${label}）`, left === start, `再后退应该离开 A 回到 ${start}，实际 ${left}（在 A 停了两次？）`);
+      // 5（接着）：打开 → 「来自 X」→ 在 X 上点「返回」：回到 A
+      state.step = `单张大图：后退 5（${label}）`;
+      await go('forward');
+      await tap(CELL(k));
+      await tap(`document.querySelector('[data-lb] [data-lb-from]')`);
+      await arrive(cell.href);
+      await tap(`document.querySelector('a[data-back]')`);
+      await arrive(x);
+      s = await lb();
+      expect(`后退 5（${label}）`, s?.path === list.path && s?.shown === false, `在 X 上点「返回」应该回到 ${list.path}、大图关着，实际 ${s?.path}、${s?.shown ? '开着' : '关着'}`);
+    }
+
+    // 4：按着 Cmd（Ctrl）点「来自 X」：新标签页打开，原来的大图不动；新标签页的「返回」写「返回首页」
+    if (featuredList) {
+      const k = featuredList.cells.findIndex((c) => c.from);
+      if (k >= 0) {
+        state.step = '单张大图：后退 4（按着 Cmd 点「来自」）';
+        const x = /** @type {{ href: string }} */ (featuredList.cells[k].from).href;
+        await b.sendTo('Target.setDiscoverTargets', { discover: true });
+        /** @type {string[]} */
+        const created = [];
+        b.on((d) => {
+          if (d.method === 'Target.targetCreated' && d.params.targetInfo.type === 'page' && d.params.targetInfo.url.includes(x)) created.push(d.params.targetInfo.targetId);
+        });
+        await open(featuredList.path);
+        await tap(CELL(k));
+        const before = await lb();
+        await tap(`document.querySelector('[data-lb] [data-lb-from]')`, mac ? 4 : 2);
+        for (let i = 0; i < 30 && !created.length; i++) await sleep(100);
+        const after = await lb();
+        expect('后退 4', created.length === 1, `按着 ${mac ? 'Cmd' : 'Ctrl'} 点「来自」应该在新标签页打开 ${x}，实际开了 ${created.length} 个`);
+        expect('后退 4', after?.open === true && after.path === before?.path, `原来的大图应该还开着、地址不变，实际 ${after?.open ? '开着' : '关了'}、${after?.path}`);
+        if (created.length) {
+          const att = await b.sendTo('Target.attachToTarget', { targetId: created[0], flatten: true });
+          const sid = att.result?.sessionId;
+          let text;
+          for (let i = 0; i < 50 && !text; i++) {
+            await sleep(100);
+            const r = await b.sendTo('Runtime.evaluate', { expression: `document.readyState === 'complete' ? document.querySelector('a[data-back]')?.textContent?.trim() : undefined`, returnByValue: true }, sid);
+            text = r.result?.result?.value;
+          }
+          const want = UI.zh.backTo(UI.zh.home);
+          expect('后退 4', text === want, `新标签页的「返回」应该是「${want}」，实际「${text}」`);
+          await b.sendTo('Target.closeTarget', { targetId: created[0] });
+        }
+        await b.sendTo('Target.setDiscoverTargets', { discover: false });
+        await press('Escape', 27);
+      }
+    }
+
+    // 3：打开 → 切换几张 → 后退：直接关上，不会一张一张退
+    if (seriesList && seriesList.cells.length > 3) {
+      state.step = '单张大图：后退 3（切换几张后后退）';
+      await open(start);
+      await open(seriesList.path);
+      await tap(CELL(0));
+      for (let i = 0; i < 3; i++) await press('ArrowRight', 39);
+      await go('back');
+      const s = await lb();
+      expect('后退 3', s?.path === seriesList.path && s?.shown === false, `切换几张后后退应该直接关上、回到 ${seriesList.path}，实际 ${s?.path}、${s?.shown ? '开着' : '关着'}`);
+      await go('back');
+      expect('后退 3', (await ev('location.pathname')) === start, '再后退应该离开 A');
+
+      // 大图开着时刷新：是单张大图页；Esc 回到 A
+      state.step = '单张大图：开着时刷新';
+      await go('forward');
+      await tap(CELL(1));
+      await b.send('Page.reload');
+      await arrive('');
+      const r = await ev(`({ path: location.pathname, page: !!document.querySelector('main[data-photo-page]') })`);
+      expect('刷新', r.page === true && r.path === seriesList.cells[1].href, `大图开着时刷新应该是单张大图页 ${seriesList.cells[1].href}，实际 ${r.path}（${r.page ? '是' : '不是'}单张大图页）`);
+      await press('Escape', 27);
+      await arrive(r.path);
+      // 后退到 A 是同一个文档里的后退（只换地址），单张大图页接着重新读 A：等 A 读出来
+      for (let i = 0; i < 40 && !(await ev(`document.readyState === 'complete' && !!document.querySelector('[data-lb]')`).catch(() => false)); i++) await sleep(100);
+      const back = await lb();
+      expect('刷新', back?.path === seriesList.path && back?.shown === false, `刷新后按 Esc 应该后退回 ${seriesList.path}，实际 ${back?.path}`);
+    }
+
+    // ── 单张大图页：直接打开 ──
+    if (seriesList && seriesList.cells.length > 1) {
+      state.step = '单张大图页：直接打开';
+      const first = seriesList.cells[0];
+      await open(start);
+      await open(first.href);
+      const h0 = await ev('history.length');
+      await press('ArrowRight', 39);
+      await arrive(first.href);
+      const p1 = await ev('({ path: location.pathname, hist: history.length })');
+      expect('单张大图页', p1.path === seriesList.cells[1].href && p1.hist === h0, `按 → 应该换到 ${seriesList.cells[1].href}、不加历史，实际 ${p1.path}、${h0} → ${p1.hist}`);
+      await tap(`document.querySelector('a[data-lang-switch]')`);
+      await arrive(p1.path);
+      const en = await ev('location.pathname');
+      const enHref = views.photoPages(site, 'en').find((v) => v.id === seriesList.cells[1].id)?.canonical;
+      expect('单张大图页', en === enHref, `语言按钮应该去 ${enHref}，实际 ${en}`);
+      await press('Escape', 27);
+      await arrive(en);
+      const listEn = lists('en').find((l) => l.name === '系列页')?.path;
+      expect('单张大图页', (await ev('location.pathname')) === listEn, `直接打开时按 Esc 应该去所在列表 ${listEn}`);
+    }
+
+    // ── 没有脚本：格子、上一张下一张、「关闭」都是普通链接 ──
+    if (seriesList && seriesList.cells.length > 1) {
+      state.step = '单张大图：没有脚本';
+      await b.send('Emulation.setScriptExecutionDisabled', { value: true });
+      try {
+        await open(seriesList.path);
+        const clickNoJs = async (/** @type {string} */ sel) => {
+          const at = (await b.send('Runtime.evaluate', { expression: `(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`, returnByValue: true })).result?.result?.value;
+          const from = (await b.send('Runtime.evaluate', { expression: 'location.pathname', returnByValue: true })).result?.result?.value;
+          for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
+          for (let i = 0; i < 50; i++) {
+            await sleep(100);
+            const now = (await b.send('Runtime.evaluate', { expression: 'location.pathname + "|" + document.readyState', returnByValue: true })).result?.result?.value;
+            if (now && !now.startsWith(`${from}|`) && now.endsWith('|complete')) break;
+          }
+          // 刚读完的页面，Chrome 画出第一帧以前不接收点击
+          await sleep(600);
+          return (await b.send('Runtime.evaluate', { expression: `({ path: location.pathname, h1: document.querySelector('h1')?.textContent })`, returnByValue: true })).result?.result?.value;
+        };
+        let r = await clickNoJs('[data-lightbox] a[data-cell]');
+        expect('没有脚本', r?.path === seriesList.cells[0].href, `点格子应该去 ${seriesList.cells[0].href}，实际 ${r?.path}`);
+        expect('没有脚本', r?.h1 === (seriesList.cells[0].title?.text ?? UI.zh.photo), `单张大图页的 h1 应该是「${seriesList.cells[0].title?.text ?? UI.zh.photo}」，实际「${r?.h1}」`);
+        r = await clickNoJs('a[data-photo-step="1"]');
+        expect('没有脚本', r?.path === seriesList.cells[1].href, `点「下一张」应该去 ${seriesList.cells[1].href}，实际 ${r?.path}`);
+        r = await clickNoJs('a[data-photo-close]');
+        expect('没有脚本', r?.path === seriesList.path, `点「关闭」应该去 ${seriesList.path}，实际 ${r?.path}`);
+      } finally {
+        await b.send('Emulation.setScriptExecutionDisabled', { value: false });
+      }
+    }
+
+    // ── 手机：左右滑动、刚滑过的点击不算 ──
+    if (seriesList && seriesList.cells.length > 2) {
+      state.step = '单张大图：手机滑动';
+      await viewport(390, 844);
+      await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      try {
+        await open(seriesList.path);
+        await tap(CELL(0));
+        const mid = await ev(`(() => { const r = document.querySelector('[data-lb] [data-lb-ph]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+        await swipe(mid[0], mid[1], -120, 10);
+        await sleep(500);
+        expect('手机滑动', (await lb())?.pos === `2 / ${seriesList.cells.length}`, '往左滑应该换到下一张');
+        await swipe(mid[0], mid[1], -30, 0);
+        await sleep(500);
+        await swipe(mid[0], mid[1], -60, 80);
+        await sleep(500);
+        expect('手机滑动', (await lb())?.pos === `2 / ${seriesList.cells.length}`, '短的、偏竖的滑动不该切换');
+        await swipe(mid[0], mid[1], 120, 0);
+        for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: mid[0], y: mid[1], button: 'left', clickCount: 1 });
+        await sleep(300);
+        const s = await lb();
+        expect('手机滑动', s?.pos === `1 / ${seriesList.cells.length}` && s?.open === true, '往右滑回到第一张；刚滑过的点击不该关上大图');
+        await sleep(500);
+        await tap(`document.querySelector('[data-lb] [data-lb-ph]')`);
+        expect('手机滑动', (await lb())?.shown === false, '过一会儿再点应该关上');
+      } finally {
+        await b.send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
+      }
+    }
+
+    // ── 拍摄参数的几种情况 × 宽度 × 语言（在全部照片上：「来自」、拍摄年月都在，最高） ──
+    const VARIANTS = {
+      全有: (/** @type {string} */ s) => ({ exposure: ['50mm', 'f/5.6', `1/30${s}`, 'ISO 640'], gear: ['Sony α7 IV', 'FE 24-70mm F2.8 GM II'] }),
+      部分: (/** @type {string} */ s) => ({ exposure: ['f/5.6', `1/30${s}`] }),
+      全缺: () => ({}),
+      超长镜头名: (/** @type {string} */ s) => ({ exposure: ['6.8mm', 'f/1.8', `1/120${s}`, 'ISO 64'], gear: ['Apple iPhone 15 Pro', 'iPhone 15 Pro back triple camera 6.765mm f/1.78'] }),
+    };
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      const list = lists(locale).find((l) => l.name === '全部照片');
+      if (!list) continue;
+      // 最窄的竖图、最宽的横图
+      const byRatio = list.cells.map((c, i) => ({ i, r: c.ratio })).sort((p, q) => p.r - q.r);
+      const picks = [...new Set([byRatio[0].i, byRatio[byRatio.length - 1].i])];
+      for (const width of [1280, 390, 320]) {
+        state.step = `单张大图：拍摄参数（${locale}，${width} 宽）`;
+        await viewport(width, width === 320 ? 568 : width <= 720 ? 844 : 800);
+        await open(list.path);
+        for (const i of picks) {
+          for (const [name, make] of Object.entries(VARIANTS)) {
+            const label = `拍摄参数「${name}」（${locale}，${width} 宽，第 ${i + 1} 张${list.cells[i].ratio < 1 ? '竖图' : '横图'}）`;
+            const shot = make(UI[locale].shutterUnit);
+            await ev(`(() => { const c = ${CELL(i)}; const s = ${JSON.stringify(shot)}; for (const k of ['exposure', 'gear']) { if (s[k]) c.dataset[k] = JSON.stringify(s[k]); else delete c.dataset[k]; } })()`);
+            await ev(`${CELL(i)}.click()`);
+            await sleep(700);
+            const s = await lb();
+            const cell = { ...list.cells[i], shot: Object.keys(shot).length ? shot : undefined };
+            sameAsView(label, s, { scope: list.scope, n: i + 1, total: list.cells.length, cell, locale });
+            if (s?.open) {
+              for (const [j, l] of s.lines.entries()) if (l.shown) expect(label, l.clipped && !l.over && l.outside === 0, `第 ${j + 1} 行有项超出了这一行（或者没有裁掉行首的「·」）`);
+              expect(label, s.cap.left >= -0.5 && s.cap.right <= s.vw + 0.5 && s.lbWidth <= s.vw, `说明超出了屏幕（${Math.round(s.cap.left)}–${Math.round(s.cap.right)}，屏幕宽 ${s.vw}）`);
+              const floor = width <= 720 ? (s.hintTop ?? s.vh) : s.vh;
+              expect(label, s.cap.bottom <= floor + 0.5, `说明压到了${width <= 720 ? '底部的提示' : '屏幕底边'}（说明底 ${Math.round(s.cap.bottom)}，${width <= 720 ? '提示顶' : '屏幕高'} ${Math.round(floor)}）`);
+              expect(label, s.ph.top >= s.bar - 0.5 && s.ph.bottom <= s.cap.top + 0.5 && s.ph.left >= -0.5 && s.ph.right <= s.vw + 0.5, '照片超出了照片区（盖到顶部一行、说明，或者超出屏幕）');
+            }
+            await press('Escape', 27);
+          }
+        }
+      }
+    }
+
+    // ── 真数据里有拍摄参数的照片：大图、单张大图页上的两行和视图一样 ──
+    state.step = '单张大图：真数据的拍摄参数';
+    await viewport(1280, 800);
+    const real = views.photoPages(site, 'zh').filter((v) => v.text.shot);
+    if (!real.length) notes.push('目录里还没有照片带拍摄参数：单张大图页的参数行只量了样子（上面的几种情况），等有了带拍摄信息的原图再用真数据验收');
+    for (const v of real.slice(0, 6)) {
+      await open(v.canonical);
+      const got = await ev(`[...document.querySelectorAll('.lb-ex1, .lb-ex2')].map((l) => [l.className.split(' ')[0], [...l.children].map((s) => s.textContent)])`);
+      const want = [['lb-ex1', v.text.shot?.exposure], ['lb-ex2', v.text.shot?.gear]].filter(([, x]) => x);
+      expect(`单张大图页 ${v.canonical}`, JSON.stringify(got) === JSON.stringify(want), `拍摄参数应该是 ${JSON.stringify(want)}，实际 ${JSON.stringify(got)}`);
+    }
+
+    // ── 清晰度：大图下载的那一档够不够 ──
+    for (const [width, dpr] of /** @type {const} */ ([[1280, 1], [1440, 2], [390, 3], [320, 2]])) {
+      const list = lists('zh').find((l) => l.name === '全部照片');
+      if (!list) break;
+      state.step = `单张大图：清晰度（${width} 宽 ×${dpr}）`;
+      await b.send('Emulation.setDeviceMetricsOverride', { width, height: width <= 720 ? 844 : 900, deviceScaleFactor: dpr, mobile: width <= 720 });
+      await open(list.path);
+      for (let i = 0; i < Math.min(list.cells.length, 6); i++) {
+        await ev(`${CELL(i)}.click()`);
+        let s;
+        for (let t = 0; t < 40; t++) {
+          await sleep(150);
+          s = await lb();
+          if (s?.img?.natural) break;
+        }
+        const need = Math.round((s?.img?.shown ?? 0) * dpr);
+        expect(`清晰度 ${width} 宽 ×${dpr} 第 ${i + 1} 张`, !!s?.img && (s.img.natural >= need * 0.98 || s.img.natural >= s.img.max), `下载了 ${s?.img?.natural} 宽的一档，显示 ${Math.round(s?.img?.shown ?? 0)} × ${dpr} = ${need}（最大一档 ${s?.img?.max}）`);
+        await press('Escape', 27);
+      }
+    }
+  } finally {
+    await b.close();
+  }
+  problems.push(...errors.map((e) => `控制台 · ${e}`));
+  return { problems, notes, checked };
+}
+
 async function main() {
   console.log('── 浏览器里点一遍、量一遍 ──');
   if (!existsSync(path.join(DIST, 'index.html'))) {
@@ -957,6 +1458,10 @@ async function main() {
     const paged = [home.pages.featured > 1 ? `精选 ${home.pages.featured} 页` : '', home.pages.all > 1 ? `全部照片 ${home.pages.all} 页` : ''].filter(Boolean);
     console.log(`首页：轮播、系列卡片、顶栏、切换语言、没有脚本、${paged.length ? `翻页（${paged.join('、')}）` : '翻页（只有 1 页，没有翻页条）'}，${home.problems.length ? `${home.problems.length} 个问题` : '都对'}`);
     problems.push(...home.problems.map((p) => `首页 · ${p}`));
+    const lightbox = await runLightbox(chrome, server.url, catalog);
+    console.log(`单张大图：查了 ${lightbox.checked} 项（三种页面打开、切换、关闭、后退的 5 个用例、刷新、单张大图页、没有脚本、手机滑动、拍摄参数 4 种 × 3 种宽度 × 中英文、清晰度），${lightbox.problems.length ? `${lightbox.problems.length} 个问题` : '都对'}`);
+    problems.push(...lightbox.problems.map((p) => `单张大图 · ${p}`));
+    notes = [...notes, ...lightbox.notes];
   } finally {
     clearInterval(watchdog);
     server.close();

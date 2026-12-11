@@ -198,6 +198,11 @@ async function connect(proc, profile, noFrames) {
   return {
     /** @param {string} method @param {object} [params] */
     send: (method, params) => sendTo(sessionId, method, params),
+    /**
+     * 发给整个浏览器（不是这个标签页）或者别的标签页：例如发现新标签页（按着 Cmd 点链接打开的）、接上它（M3）
+     * @param {string} method @param {object} [params] @param {string} [session] 别的标签页接上后的 sessionId；不给是整个浏览器
+     */
+    sendTo: (method, params, session) => sendTo(session ?? null, method, params),
     /** @param {(m: any) => void} l */
     on: (l) => listeners.push(l),
     /** 关掉 Chrome；它退出后删掉临时资料夹 */

@@ -9,23 +9,17 @@
  */
 import { heroPlay, heroShow } from './carousel-dom.js';
 import { carryOnSwitch } from './lib/page-memory.js';
+import { swipeStep } from './lib/swipe.js';
 
 export const selector = '[data-carousel]';
 
 /** 每张停留多久 */
 export const INTERVAL = 7000;
-/** 滑动：横向超过这么多像素，而且横向距离大于竖向的 SWIPE_RATIO 倍，才算切换 */
-export const SWIPE_MIN = 40;
-export const SWIPE_RATIO = 1.5;
+/** 滑动的规则和大图共用（lib/swipe.js） */
+export { SWIPE_MIN, SWIPE_RATIO, swipeStep } from './lib/swipe.js';
 
 /** @type {WeakSet<Element>} */
 const mounted = new WeakSet();
-
-/** 这一下滑动算不算切换：-1 往前、1 往后、0 不算 @param {number} dx @param {number} dy @returns {-1 | 0 | 1} */
-export function swipeStep(dx, dy) {
-  if (Math.abs(dx) <= SWIPE_MIN || Math.abs(dx) <= Math.abs(dy) * SWIPE_RATIO) return 0;
-  return dx < 0 ? 1 : -1;
-}
 
 /** @param {HTMLElement} hero */
 export function mount(hero) {

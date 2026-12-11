@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 照片 → 一张图片、等高行的一格（ARCHITECTURE.md 2.4、3.5）：替代文字、拍摄信息、「来自 X」、懒不懒加载；
+ * 照片 → 一张图片、等高行的一格（ARCHITECTURE.md 2.4、3.5）：替代文字、拍摄年月和参数、「来自 X」、懒不懒加载、点了去哪；
  * 照片的所在列表。
  */
 import { pageSizes } from '../core/paginate.js';
@@ -32,9 +32,24 @@ import { pickParagraphs, pickText } from './text.js';
  *   说明里一个看得到的字都没有时不带逗号、英文首字母大写：「精选第 N 张」「Photo N in Selected」
  */
 /**
- * @typedef {PictureView & {
+ * 拍摄参数（用户 2026-12-11 定「方案戊」，DESIGN 3.11「拍摄参数」）：大图里照片说明下面、「来自」上面，另起两行。
+ * 每一项单独一个字符串，项和项之间的「·」由样式加（读屏不念）。缺哪项就没有哪项；一行全缺时这一行没有（不是空数组）。
+ * @typedef {object} ShotView
+ * @property {string[]} [exposure] 第 1 行：焦距、光圈、快门、ISO，例如 ["50mm", "f/5.6", "1/30 秒", "ISO 640"]
+ * @property {string[]} [gear] 第 2 行：相机、镜头，照原文，例如 ["Sony α7 IV", "FE 24-70mm F2.8 GM II"]
+ */
+/**
+ * 大图里一张照片的文字（DESIGN 3.11）：格子把它写在 data- 属性上，单张大图页直接用。
+ * @typedef {object} PhotoTextView
+ * @property {TextView} [title]
+ * @property {ParagraphsView} [caption]
+ * @property {ShotView} [shot] 两行都没有时不给
+ */
+/**
+ * date：拍摄年月「2025 年 8 月」，只在全部照片的格子上有（DESIGN 3.11：和「来自」同一行，和第 8 版原型一样）
+ * @typedef {PictureView & PhotoTextView & {
  *   id: string, key: string, href: string,
- *   title?: TextView, caption?: ParagraphsView, meta?: string,
+ *   date?: string,
  *   from?: { title: TextView, href: string },
  *   cap: CellCaption,
  * }} PhotoCellView
@@ -103,21 +118,61 @@ export function picture(site, id, { alt, loading = 'lazy', priority = false }) {
 /** 系列页悬停说明里的位置，至少两位：「01 / 05」（DESIGN 3.4） @param {number} n 第几张，从 1 起 @param {number} total */
 export const listPosition = (n, total) => `${String(n).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
 
-/** 拍摄时间（年、月）和参数拼成一行，例如「2025 年 8 月 · 35mm · f/4 · 1/15 秒 · ISO 100」 @param {Site} site @param {Locale} locale @param {string} id */
-export function photoMeta(site, locale, id) {
-  const p = site.photo(id);
-  const ui = UI[locale];
-  const parts = [];
-  if (p.date) {
-    const [year, month] = p.date.split(/[-T]/).map(Number);
-    parts.push(ui.formatDate(month ? { year, month } : { year }));
+/** 拍摄年月：「2025 年 8 月」「August 2025」；只有年份时只写年；没有时间时没有 @param {Site} site @param {Locale} locale @param {string} id */
+export function photoDate(site, locale, id) {
+  const { date } = site.photo(id);
+  if (!date) return undefined;
+  const [year, month] = date.split(/[-T]/).map(Number);
+  return UI[locale].formatDate(month ? { year, month } : { year });
+}
+
+/**
+ * 有的几项，每项里的空白（换行、连着的空格）并成一个空格；一项都没有时没有
+ * @param {(string | undefined)[]} parts @returns {string[] | undefined}
+ */
+const items = (parts) => {
+  /** @type {string[]} */
+  const kept = [];
+  for (const x of parts) {
+    const t = x?.replace(/\s+/g, ' ').trim();
+    if (t) kept.push(t);
   }
-  const e = p.exif;
-  if (e?.focalLength) parts.push(`${e.focalLength}mm`);
-  if (e?.aperture) parts.push(`f/${e.aperture}`);
-  if (e?.shutter) parts.push(`${e.shutter}${ui.shutterUnit}`);
-  if (e?.iso) parts.push(`ISO ${e.iso}`);
-  return parts.length ? parts.join(' · ') : undefined;
+  return kept.length ? kept : undefined;
+};
+
+/**
+ * 拍摄参数两行（见 ShotView）。数字原样写：焦距 24.5 → 「24.5mm」，光圈 8 → 「f/8」。
+ * @param {Site} site @param {Locale} locale @param {string} id
+ * @returns {ShotView | undefined}
+ */
+export function photoShot(site, locale, id) {
+  const e = site.photo(id).exif;
+  if (!e) return undefined;
+  const ui = UI[locale];
+  const exposure = items([
+    e.focalLength ? `${e.focalLength}mm` : undefined,
+    e.aperture ? `f/${e.aperture}` : undefined,
+    e.shutter ? `${e.shutter}${ui.shutterUnit}` : undefined,
+    e.iso ? `ISO ${e.iso}` : undefined,
+  ]);
+  const gear = items([e.camera, e.lens]);
+  if (!exposure && !gear) return undefined;
+  return { ...(exposure ? { exposure } : {}), ...(gear ? { gear } : {}) };
+}
+
+/**
+ * 大图里这张照片的文字（标题、说明、拍摄参数），格子和单张大图页共用。
+ * @param {Site} site @param {Locale} locale @param {string} id
+ * @returns {PhotoTextView}
+ */
+export function photoText(site, locale, id) {
+  const p = site.photo(id);
+  const shot = photoShot(site, locale, id);
+  return {
+    ...(p.title ? { title: pickText(p.title, locale) } : {}),
+    ...(p.caption ? { caption: pickParagraphs(p.caption, locale) } : {}),
+    ...(shot ? { shot } : {}),
+  };
 }
 
 /**
@@ -189,19 +244,17 @@ export function cellCaption(site, locale, id, place) {
 export function photoCell(site, locale, id, { place, loading = 'lazy', priority = false } = {}) {
   const p = site.photo(id);
   const routes = site.routes(locale);
-  const title = p.title ? pickText(p.title, locale) : undefined;
-  const meta = photoMeta(site, locale, id);
   const from = place === 'featured' || place === 'all-photos';
+  const date = place === 'all-photos' ? photoDate(site, locale, id) : undefined;
   const main = from && p.mainSeries ? site.series(p.mainSeries) : undefined;
   return {
     ...picture(site, id, { alt: cellAlt(site, locale, id), loading, priority }),
     id,
     key: keyOf.photo(id),
-    // 点照片去哪：只在这里定。M2 先打开母版图文件（组长定：甲）；M3 有了单张大图页，改成 routes.photo(id)
-    href: site.imageUrl(id),
-    ...(title ? { title } : {}),
-    ...(p.caption ? { caption: pickParagraphs(p.caption, locale) } : {}),
-    ...(meta ? { meta } : {}),
+    // 点照片去哪：只在这里定。单张大图页（决定 1）；有脚本时在这一页上打开大图，地址栏换成这个网址（8.2）
+    href: routes.photo(id),
+    ...photoText(site, locale, id),
+    ...(date ? { date } : {}),
     ...(main ? { from: { title: pickText(main.title, locale), href: routes.series(main.id) } } : {}),
     cap: cellCaption(site, locale, id, place),
   };

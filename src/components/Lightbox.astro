@@ -1,0 +1,60 @@
+---
+/**
+ * 单张大图的外壳（ARCHITECTURE.md 7.2、8.2，DESIGN 3.11；原型 v8 的 #lb）：每页一个，放在有照片格子的页面上（首页、系列页、全部照片）。
+ * 构建时是空的、藏着；lightbox.js 点格子时从格子上读照片和文字填进来。
+ * 样式在 styles/lightbox.css，和单张大图页（StaticLightbox.astro，同一个样子的静态版）共用。
+ * 界面文字都按页面语言写在这里（「关闭」「上一张」、提示、读屏播报和「来自 X」的模板），脚本里一个字都没有：
+ * - data-position-template：顶部左边「3 / 17」，{i} 第几张、{n} 一共几张；
+ * - data-live-open、data-live-switch：打开、切换时的读屏播报，{n} {m} 是第几张、一共几张，{t} 是「冒号 + 标题」（没有标题时是空的）；
+ * - data-title-sep：拼 {t} 用的冒号；data-from-template：「来自 {name}」。
+ * 拍摄参数两行（DESIGN 3.11「拍摄参数」）：每一项一个元素，「·」由样式挂在每一项左边的空隙里，排在行首时被裁掉，读屏不念。
+ */
+import '../styles/lightbox.css';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  chrome: ChromeView;
+}
+const { chrome } = Astro.props;
+const { ui, slots } = chrome;
+---
+<div
+  class="lb"
+  id="lb"
+  role="dialog"
+  aria-modal="true"
+  aria-label={ui.photoViewer}
+  tabindex="-1"
+  hidden
+  data-lb
+  data-position-template="{i} / {n}"
+  data-live-open={ui.photoOpened('{n}', '{m}', '{t}')}
+  data-live-switch={ui.photoOf('{n}', '{m}', '{t}')}
+  data-title-sep={ui.titleSep}
+  data-from-template={ui.fromSeries('{name}')}
+>
+  <div class="lb-top">
+    <span class="lb-n"><span class="lb-scope" data-lb-scope></span><span class="lb-i" data-lb-pos></span></span>
+    <span class="lb-hint"><span class="k">{ui.browseHintKeys}</span><span class="sw">{ui.browseHintSwipe}</span></span>
+    <button class="lb-close" type="button"><span class="x" aria-hidden="true"></span><span class="lbl"><span class="t">{ui.close}</span>{slots.close.map((w) => <span class="sz" lang={w.lang} aria-hidden="true">{w.text}</span>)}</span></button>
+  </div>
+  <div class="lb-main" data-lb-main>
+    <figure class="lb-fig" data-lb-fig>
+      <div class="ph lb-ph" data-lb-ph></div>
+      <p class="lb-rot"><i aria-hidden="true"></i>{ui.rotateForLarger}</p>
+      <figcaption class="lb-cap" data-lb-cap>
+        <b class="lb-t" data-lb-title hidden></b>
+        <span class="lb-c" data-lb-caption hidden></span>
+        <span class="lb-ex" data-lb-shot hidden><span class="lb-ex1" data-lb-line hidden></span><span class="lb-ex2" data-lb-line hidden></span></span>
+        <span class="lb-meta" data-lb-meta hidden><a class="lb-s" href="#" data-lb-from hidden></a><span class="lb-x" data-lb-date hidden></span></span>
+      </figcaption>
+    </figure>
+  </div>
+  <button class="lb-prev" type="button" aria-label={ui.previousPhoto} data-lb-step="-1"></button>
+  <button class="lb-next" type="button" aria-label={ui.nextPhoto} data-lb-step="1"></button>
+  <p class="vh" aria-live="polite" data-lb-live></p>
+</div>
+
+<script>
+  import '../client/lightbox.js';
+</script>

@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EAGER_COUNT } from '../../src/model/image-presets.js';
 import { pickParagraphs, pickText } from '../../src/views/text.js';
-import { contextList, heroAlt, listPosition, photoCell, photoContext } from '../../src/views/cells.js';
+import { contextList, heroAlt, listPosition, photoCell, photoContext, photoShot, photoText } from '../../src/views/cells.js';
+import { photoPage } from '../../src/views/photo.js';
 import { cellName } from '../../scripts/lib/verify/cell-name.js';
 import { views } from '../../src/views/index.js';
 import { MOSAIC_TILES, allPhotosOrder, contactName, handleView, mosaicSeries } from '../../src/views/pages.js';
@@ -123,7 +124,7 @@ describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
       assert.ok(there, `${other} 是一页`);
       assert.equal(there?.alternates.find((a) => a.locale === view.locale)?.href, view.canonical, `${other} 指回 ${view.canonical}`);
     }
-    assert.deepEqual([...kinds].sort(), ['about', 'all-photos', 'all-series', 'home', 'series'], '每种页面都查到了');
+    assert.deepEqual([...kinds].sort(), ['about', 'all-photos', 'all-series', 'home', 'photo', 'series'], '每种页面都查到了');
   });
 
   it('只开中文：没有语言按钮，只有一种语言的 hreflang', () => {
@@ -286,16 +287,15 @@ describe('系列页', () => {
     assert.ok(v.cells.every((c) => c.key === `p:${c.id}` && c.from === undefined));
   });
 
-  it('点照片打开母版图文件（M2，组长定：甲；M3 改成单张大图页）；悬停说明第二行是「01 / 07」', () => {
+  it('点照片去单张大图页（M3，决定 1）；悬停说明第二行是「01 / 07」', () => {
     const v = views.seriesPages(site, 'zh').find((s) => s.id === 'shanghai-summer');
     assert.ok(v);
-    const file = site.photo(v.cells[0].id).file;
-    assert.equal(v.cells[0].href, `/afterglow/_astro/${file}`);
+    assert.equal(v.cells[0].href, `/afterglow/p/${v.cells[0].id}/`);
     const line = (/** @type {typeof v} */ page) => page?.cells.map((c) => c.cap.line.map((t) => t.text).join(' · '));
     assert.deepEqual(line(v), ['01 / 07', '02 / 07', '03 / 07', '04 / 07', '05 / 07', '06 / 07', '07 / 07']);
     assert.ok(v.cells.every((c) => c.cap.sr === undefined), '系列页不补只给读屏的字');
     const en = views.seriesPages(site, 'en').find((s) => s.id === 'shanghai-summer');
-    assert.deepEqual(en?.cells.map((c) => c.href), v.cells.map((c) => c.href), '两种语言一样');
+    assert.deepEqual(en?.cells.map((c) => c.href), v.cells.map((c) => c.href.replace('/afterglow/', '/afterglow/en/')), '英文页去英文的单张大图页');
     assert.deepEqual(line(en), line(v));
   });
 
@@ -414,10 +414,110 @@ describe('照片的格子', () => {
     });
   });
 
-  it('拍摄信息一行：年月 + 参数', () => {
-    const cell = photoCell(site, 'zh', '01-sf-golden-gate-pink-dusk');
-    assert.match(cell.meta ?? '', /^2024 年 1 月( · |$)/);
-    assert.match(photoCell(site, 'en', '01-sf-golden-gate-pink-dusk').meta ?? '', /^January 2024/);
+  it('拍摄年月：只在全部照片的格子上有（DESIGN 3.11，和「来自」一行）', () => {
+    const ID = '01-sf-golden-gate-pink-dusk';
+    assert.equal(photoCell(site, 'zh', ID, { place: 'all-photos' }).date, '2024 年 1 月');
+    assert.equal(photoCell(site, 'en', ID, { place: 'all-photos' }).date, 'January 2024');
+    for (const place of /** @type {const} */ (['featured', { series: 'bay-area-dusk' }])) assert.equal('date' in photoCell(site, 'zh', ID, { place }), false);
+  });
+
+  describe('拍摄参数两行（用户 2026-12-11 定）：缺哪项不写哪项，不留多余的「·」；一行全缺时这一行没有', () => {
+    const ID = '01-sf-golden-gate-pink-dusk';
+    /** 给这张照片手写拍摄参数（配置里的覆盖）再组装 @param {object} exif */
+    const withExif = (exif) => exampleSite((cfg) => (cfg.photos[ID] = { ...cfg.photos[ID], exif }));
+    const FULL = { focalLength: 50, aperture: 5.6, shutter: '1/30', iso: 640, camera: 'Sony α7 IV', lens: 'FE 24-70mm F2.8 GM II' };
+
+    it('全有：一行焦距 · 光圈 · 快门 · ISO，一行相机 · 镜头；快门的单位按语言', () => {
+      const s = withExif(FULL);
+      assert.deepEqual(photoShot(s, 'zh', ID), { exposure: ['50mm', 'f/5.6', '1/30 秒', 'ISO 640'], gear: ['Sony α7 IV', 'FE 24-70mm F2.8 GM II'] });
+      assert.deepEqual(photoShot(s, 'en', ID), { exposure: ['50mm', 'f/5.6', '1/30 s', 'ISO 640'], gear: ['Sony α7 IV', 'FE 24-70mm F2.8 GM II'] });
+      assert.deepEqual(photoText(s, 'zh', ID).shot, photoShot(s, 'zh', ID));
+      assert.deepEqual(photoCell(s, 'zh', ID).shot, photoShot(s, 'zh', ID), '格子上也有，给大图用');
+    });
+
+    it('只有部分：缺的那项不写，一行全缺时这一行没有', () => {
+      const cases = /** @type {const} */ ([
+        [{ focalLength: 35, iso: 100 }, { exposure: ['35mm', 'ISO 100'] }],
+        [{ aperture: 5.6, shutter: '1/30' }, { exposure: ['f/5.6', '1/30 秒'] }],
+        [{ shutter: '2', camera: 'Ricoh GR III' }, { exposure: ['2 秒'], gear: ['Ricoh GR III'] }],
+        [{ lens: 'FE 35mm F1.8' }, { gear: ['FE 35mm F1.8'] }],
+        [{ camera: 'Sony α7 IV', focalLength: 24.5 }, { exposure: ['24.5mm'], gear: ['Sony α7 IV'] }],
+        [{ camera: '  SONY\n ILCE-7M4 ', lens: ' ' }, { gear: ['SONY ILCE-7M4'] }],
+      ]);
+      for (const [exif, want] of cases) assert.deepEqual(photoShot(withExif(exif), 'zh', ID), want, JSON.stringify(exif));
+    });
+
+    it('全缺：没有参数（和以前没有参数时一样）；照片说明、年月照常', () => {
+      assert.equal(photoShot(site, 'zh', ID), undefined);
+      assert.equal('shot' in photoText(site, 'zh', ID), false);
+      assert.equal('shot' in photoCell(site, 'en', ID), false);
+      assert.equal(photoText(site, 'zh', ID).title?.text, site.photo(ID).title?.zh);
+    });
+
+    it('超长的镜头名原样保留（排版在页面上换行，check:browser 量 320 宽）', () => {
+      const lens = 'iPhone 15 Pro Max back triple camera 6.765mm f/1.78 with a very long description';
+      assert.deepEqual(photoShot(withExif({ lens, camera: 'Apple iPhone 15 Pro Max' }), 'en', ID)?.gear, ['Apple iPhone 15 Pro Max', lens]);
+    });
+  });
+
+  describe('单张大图页（决定 1，ARCHITECTURE 3.4、3.6、6.2）', () => {
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      const home = locale === 'zh' ? '/afterglow/' : '/afterglow/en/';
+      it(`每张要发布的照片一页，网址只用文件名；格子链接到它（${locale}）`, () => {
+        const pages = views.photoPages(site, locale);
+        assert.equal(pages.length, site.catalog.photos.length);
+        for (const v of pages) {
+          assert.equal(v.kind, 'photo');
+          assert.equal(v.canonical, `${home}p/${v.id}/`);
+          assert.deepEqual(v.alternates.map((a) => a.href), [`/afterglow/p/${v.id}/`, `/afterglow/en/p/${v.id}/`]);
+          assert.equal(v.key, `p:${v.id}`);
+          assert.equal(v.picture.loading, 'eager');
+          assert.equal(v.picture.priority, true);
+        }
+        assert.equal(photoCell(site, locale, '01-sf-golden-gate-pink-dusk').href, `${home}p/01-sf-golden-gate-pink-dusk/`);
+        const paths = views.allPages(site).map((e) => e.view.canonical);
+        for (const v of pages) assert.ok(paths.includes(v.canonical), `网址表里有 ${v.canonical}`);
+      });
+
+      it(`在主系列里切换：位置、上一张、下一张，到头没有（${locale}）`, () => {
+        const ids = site.series('bay-area-dusk').photos;
+        const first = photoPage(site, locale, ids[0]);
+        assert.equal(first.position, `1 / ${ids.length}`);
+        assert.equal(first.prev, undefined);
+        assert.equal(first.next, `${home}p/${ids[1]}/`);
+        assert.deepEqual(first.scope, { title: pickText(site.series('bay-area-dusk').title, locale), href: `${home}bay-area-dusk/` });
+        const last = photoPage(site, locale, ids[ids.length - 1]);
+        assert.equal(last.position, `${ids.length} / ${ids.length}`);
+        assert.equal(last.next, undefined);
+        assert.equal(last.prev, `${home}p/${ids[ids.length - 2]}/`);
+      });
+
+      it(`只在精选里的照片：在整个精选里切换，范围名「精选」，去它所在的那一页（${locale}）`, () => {
+        const ids = site.catalog.home.featured;
+        const v = photoPage(site, locale, FEATURED_ONLY);
+        const i = ids.indexOf(FEATURED_ONLY);
+        assert.equal(v.position, `${i + 1} / ${ids.length}`);
+        assert.equal(v.scope.title.text, locale === 'zh' ? '精选' : 'Selected');
+        assert.equal(v.scope.href, `${home}#featured`);
+        assert.equal(v.prev, i > 0 ? `${home}p/${ids[i - 1]}/` : undefined);
+        assert.equal(v.next, i < ids.length - 1 ? `${home}p/${ids[i + 1]}/` : undefined);
+      });
+    }
+
+    it('页面名是照片标题，没有标题时叫「照片」；描述是说明第一段，其次标题', () => {
+      const v = photoPage(site, 'zh', '01-sf-golden-gate-pink-dusk');
+      assert.equal(v.pageName, v.text.title?.text);
+      assert.equal(v.title, `${v.text.title?.text} · Afterglow`);
+      assert.equal(v.description, v.text.caption?.paragraphs[0] ?? v.text.title?.text);
+      const bare = exampleSite((cfg) => {
+        delete cfg.photos['01-sf-golden-gate-pink-dusk'].title;
+        delete cfg.photos['01-sf-golden-gate-pink-dusk'].caption;
+      });
+      const u = photoPage(bare, 'en', '01-sf-golden-gate-pink-dusk');
+      assert.equal(u.pageName, 'Photo');
+      assert.equal(u.text.title, undefined);
+      assert.ok(u.description.length > 0, '退回网站介绍');
+    });
   });
 
   it('精选第 2 页上的照片：所在列表的网址是第 2 页', () => {
