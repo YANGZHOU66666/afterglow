@@ -43,15 +43,19 @@
  *   手机上横向滑动（短的、偏竖的不算）；
  * - 系列卡片：放不下时有箭头，两头变灰，一次翻放得下的整卡；手机上没有箭头；
  * - 切换语言：轮播停在同一张、暂停的保持暂停，卡片横向位置不变，都在第一次画之前就设好；到了以后接着放；
+ *   减少动态效果时：自己点了播放的接着放、点了暂停的保持暂停；新页面露出来那一刻，屏幕里的照片都加载好了（首图、精选中间、系列页中间）；
  * - 没有脚本：只显示第一张，圆点、暂停按钮、箭头都没有，顶栏是玻璃；
  * - 翻页（有第 2 页时；正式内容只有 1 页，用每页 6 张的测试构建跑）：打开 /page/2/#featured、/all/2/#by-date
  *   停在标题处（离顶栏 16px；页面不够长时停在最底下），焦点在标题上，顶栏不变色；上一页、下一页、当前页；手机上只有「n / M」。
  *
  * 七、单张大图（M3：ARCHITECTURE 6.2、8.2「大图和后退」，DESIGN 3.11），详见 runLightbox：
- * - 从系列页、首页精选、全部照片打开，中英文：地址、历史、范围名、位置、标题、说明、「来自」、拍摄年月、播报、焦点、锁定；
+ * - 从系列页、首页精选、全部照片打开，中英文：地址、历史、范围名、位置、标题行（标题和拍摄年月）、说明、「来自」、播报、焦点、锁定；
  * - 切换（← →、按钮、手机滑动）、关闭（Esc、「关闭」、点任意处）、前进又打开、Tab 只在大图里转；
- * - 后退的 5 个用例，大图开着时刷新；单张大图页（键盘、语言按钮、Esc）；没有脚本时都是普通链接；
+ * - 后退的 5 个用例，大图开着时刷新；单张大图页（键盘、语言按钮、Esc、「关闭」去哪、到头的按钮、320 宽时顶部一行）；
+ *   没有脚本时都是普通链接，手机上上一张、下一张在底部；
+ * - 标题行：有标题有年月、没标题有年月、有标题没年月、两样都没有、英文长标题 × 1280、390、320 × 中英文；
  * - 拍摄参数：全有、部分、全缺、超长镜头名 × 1280、390、320 × 中英文 × 竖图横图，不超出、不压到底部提示；
+ * - 真数据：每一张照片的单张大图页（中英文）和视图一样；
  * - 大图下载的那一档够清楚。
  *
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
@@ -300,6 +304,28 @@ const FIRST_FRAME = `(() => {
       over: document.querySelector('[data-top]')?.classList.contains('over') ?? null,
     };
   });
+  // M4 质检问题 1：减少动态效果时切换语言，新页面要等屏幕里的照片解码好了才露出来，不能先露出模糊的占位图。
+  // 照片多半在缓存里，解码只要几十毫秒，直接看不出来；测的时候（sessionStorage 里有 ag-test-slow-decode）把每张照片的解码拖慢 300ms，
+  // 记下露出来之前开始解码的照片，看过渡结束（新页面露出来）时它们是不是都解码好了、过渡是不是真的等了。
+  if (sessionStorage.getItem('ag-test-slow-decode')) {
+    const od = HTMLImageElement.prototype.decode;
+    /** @type {{ done: boolean }[]} */
+    const jobs = [];
+    let revealed = false;
+    HTMLImageElement.prototype.decode = function () {
+      const job = { done: false };
+      if (!revealed) jobs.push(job);
+      return od.call(this).then(() => new Promise((r) => setTimeout(r, 300))).then(() => { job.done = true; });
+    };
+    addEventListener('pagereveal', (e) => {
+      revealed = true;
+      const v = e.viewTransition;
+      if (!v) { window.__agCut = { vt: false }; return; }
+      let t0 = 0;
+      v.ready.then(() => { t0 = performance.now(); }, () => {});
+      v.finished.then(() => { window.__agCut = { vt: true, n: jobs.length, done: jobs.filter((j) => j.done).length, waited: Math.round(performance.now() - t0) }; }, () => {});
+    });
+  }
 })();`;
 
 /** 首页轮播和卡片现在的样子 */
@@ -822,6 +848,31 @@ async function runHome(chrome, base, raw) {
     await open(`${BASE_PATH}/`, 600);
     h = await hero();
     if (h?.play?.state !== 'paused' || h.play.label !== h.play.playLabel) problems.push(`减少动态效果：应该默认暂停，按钮是「${h?.play?.playLabel}」，实际 ${h?.play?.state}「${h?.play?.label}」`);
+    // 自己点了播放再切换语言：接着放，不回到默认的暂停（带过来的状态优先，M4 质检问题 4）
+    await click('[data-carousel] [data-play]');
+    await sleep(200);
+    await doStep('首页：减少动态效果时点了播放再切换语言', () => click('a.lang'));
+    first = await ev('window.__agFirst');
+    if (first?.play !== 'playing') problems.push(`减少动态效果、自己点了播放后切换语言：新页面应该接着放，实际 ${first?.play}`);
+    await click('[data-carousel] [data-play]');
+    await sleep(200);
+    await doStep('首页：减少动态效果时暂停后切换语言', () => click('a.lang'));
+    first = await ev('window.__agFirst');
+    if (first?.play !== 'paused') problems.push(`减少动态效果、暂停着切换语言：新页面应该还是暂停，实际 ${first?.play}`);
+    // 减少动态效果时切换语言：旧页面盖着，屏幕里的照片都好了才换过去（M4 质检问题 1）。首页首图、精选中间、系列页中间
+    for (const [where, path, sel] of /** @type {const} */ ([['首页首图', `${BASE_PATH}/`, null], ['首页精选中间', `${BASE_PATH}/`, '#featured ~ * a[data-cell], [data-lightbox] a[data-cell]'], ['系列页中间', null, '[data-rows] a[data-cell]']])) {
+      state.step = `首页：减少动态效果时切换语言（${where}）`;
+      await open(path ?? views.seriesPages(createSite(parseCatalog(raw), { basePath: BASE_PATH, resolveImage: () => ({}) }), 'zh').at(-1)?.canonical ?? `${BASE_PATH}/`, 1500);
+      if (sel) await ev(`(() => { const c = [...document.querySelectorAll(${JSON.stringify(sel)})]; const t = c[Math.min(5, c.length - 1)]; if (t) scrollTo(0, scrollY + t.getBoundingClientRect().top - 200); })()`);
+      await sleep(1200);
+      await ev(`sessionStorage.setItem('ag-test-slow-decode', '1')`);
+      await doStep(`首页：减少动态效果时切换语言（${where}）`, () => click('a.lang'));
+      await sleep(1200);
+      const cut = await ev('window.__agCut');
+      await ev(`sessionStorage.removeItem('ag-test-slow-decode')`);
+      if (!cut?.vt) problems.push(`减少动态效果时切换语言（${where}）：应该有跨页过渡（旧页面盖着等照片），实际没有`);
+      else if (!cut.n || cut.done !== cut.n || cut.waited < 250) problems.push(`减少动态效果时切换语言（${where}）：新页面应该等屏幕里的照片解码好了才露出来（解码拖慢 300ms），实际露出来时 ${cut.done} / ${cut.n} 张解码好了，等了 ${cut.waited}ms`);
+    }
     await b.send('Emulation.setEmulatedMedia', { features: [] });
 
     // 手机：横向滑动换张，短的、偏竖的不算；没有箭头
@@ -873,15 +924,17 @@ async function runHome(chrome, base, raw) {
         const h2 = document.getElementById(${JSON.stringify(anchor)});
         const bar = document.querySelector('[data-top]').getBoundingClientRect().bottom;
         const nav = document.querySelector('nav.pager');
+        // 「上一页」「下一页」是什么：链接 A[href]；到头的是不带 href 的 A[role=link][aria-disabled=true]（M4 质检问题 6）
+        const kind = (x) => (x ? x.tagName + (x.hasAttribute('href') ? '[href]' : '') + (x.getAttribute('role') ? '[role=' + x.getAttribute('role') + ']' : '') + (x.getAttribute('aria-disabled') ? '[aria-disabled=' + x.getAttribute('aria-disabled') + ']' : '') : null);
         const cur = nav && nav.querySelector('[aria-current="page"]');
         // 页面不够长时滚不到标题处，停在最底下也算对（只有测试构建里每页 6 张时会这样）
         const end = scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
         return { gap: h2 ? h2.getBoundingClientRect().top - bar : null, end, focused: document.activeElement === h2, path: location.pathname, hash: location.hash,
           over: document.querySelector('[data-top]').classList.contains('over'), runs: window.__agBarRuns || [],
-          current: cur ? cur.textContent.trim() : null, prev: nav && nav.querySelector('.prev') ? nav.querySelector('.prev').tagName + (nav.querySelector('.prev').getAttribute('aria-disabled') || '') : null,
-          next: nav && nav.querySelector('.next') ? nav.querySelector('.next').tagName + (nav.querySelector('.next').getAttribute('aria-disabled') || '') : null,
+          current: cur ? cur.textContent.trim() : null, prev: kind(nav && nav.querySelector('.prev')), next: kind(nav && nav.querySelector('.next')),
           nums: nav ? getComputedStyle(nav.querySelector('.pg-nums')).display : null, of: nav ? getComputedStyle(nav.querySelector('.pg-of')).display : null };
       })()`;
+      const OFF = 'A[role=link][aria-disabled=true]';
       const gapOk = (/** @type {any} */ p) => p.gap !== null && (Math.abs(p.gap - 16) <= 1 || (p.end && p.gap > 16));
       await open(`${pageUrl(2)}#${anchor}`, 1200);
       state.step = `翻页：${label}第 2 页`;
@@ -891,13 +944,13 @@ async function runHome(chrome, base, raw) {
       if (pg.over) problems.push(`${label}第 2 页：停在${label}时顶栏不该透明`);
       if (pg.runs.length) problems.push(`${label}第 2 页：打开时顶栏跑了变色过渡（${pg.runs.join('、')}）`);
       if (pg.current !== '2') problems.push(`${label}第 2 页：当前页应该是 2，实际 ${pg.current}`);
-      if (pg.prev !== 'A') problems.push(`${label}第 2 页：「上一页」应该是链接，实际 ${pg.prev}`);
-      if (pg.next !== (total > 2 ? 'A' : 'SPANtrue')) problems.push(`${label}第 2 页：「下一页」应该是${total > 2 ? '链接' : ' aria-disabled 的 span'}，实际 ${pg.next}`);
+      if (pg.prev !== 'A[href]') problems.push(`${label}第 2 页：「上一页」应该是链接，实际 ${pg.prev}`);
+      if (pg.next !== (total > 2 ? 'A[href]' : OFF)) problems.push(`${label}第 2 页：「下一页」应该是${total > 2 ? '链接' : `不能点的 ${OFF}`}，实际 ${pg.next}`);
       await doStep(`翻页：${label}第 2 页按「上一页」`, () => click('nav.pager .prev'));
       pg = await ev(PAGER);
       if (pg.path !== pageUrl(1) || pg.hash !== `#${anchor}`) problems.push(`${label}：按「上一页」应该到 ${pageUrl(1)}#${anchor}，实际 ${pg.path}${pg.hash}`);
       if (!gapOk(pg)) problems.push(`${label}第 1 页：标题应该离顶栏 16px，实际 ${pg.gap}`);
-      if (pg.prev !== 'SPANtrue') problems.push(`${label}第 1 页：「上一页」应该是 aria-disabled 的 span，实际 ${pg.prev}`);
+      if (pg.prev !== OFF) problems.push(`${label}第 1 页：「上一页」应该是不能点的 ${OFF}，实际 ${pg.prev}`);
       await viewport(390);
       await open(`${pageUrl(2)}#${anchor}`, 800);
       state.step = `翻页：${label}第 2 页（390 宽）`;
@@ -934,7 +987,10 @@ const LB_STATE = `(() => {
     shown: !lb.hidden, open: !lb.hidden && lb.classList.contains('is-open'),
     path: location.pathname, hist: history.length, y: Math.round(scrollY),
     scope: q('[data-lb-scope]').textContent, pos: q('[data-lb-pos]').textContent,
-    title: text('[data-lb-title]'), caption: text('[data-lb-caption]'), date: text('[data-lb-date]'),
+    title: text('[data-lb-title]'), caption: text('[data-lb-caption]'), date: text('[data-lb-date]'), head: vis(q('[data-lb-head]')),
+    t: vis(q('[data-lb-title]')) ? box(q('[data-lb-title]')) : null, x: vis(q('[data-lb-date]')) ? box(q('[data-lb-date]')) : null,
+    xParts: q('[data-lb-date]').getClientRects().length, c: vis(q('[data-lb-caption]')) ? box(q('[data-lb-caption]')) : null,
+    capTop: q('[data-lb-cap]').getBoundingClientRect().top + parseFloat(getComputedStyle(q('[data-lb-cap]')).paddingTop),
     from: vis(from) ? { text: from.textContent, href: from.getAttribute('href') } : null,
     meta: vis(q('[data-lb-meta]')), shot: vis(q('[data-lb-shot]')),
     lines: [...lb.querySelectorAll('[data-lb-line]')].map((l) => ({
@@ -960,14 +1016,19 @@ const CELL = (n) => `[...document.querySelectorAll('[data-lightbox] a[data-cell]
 
 /**
  * 七、单张大图（M3）：
- * - 从系列页、首页精选、全部照片打开（中英文）：地址换成这张照片的网址、多一条历史；范围名、「n / N」、标题、说明、「来自」（只在精选和全部照片）、
- *   拍摄年月（只在全部照片）和视图一样；焦点在大图上；页面锁住、后面 inert；读屏播报；格子有 aria-haspopup。
+ * - 从系列页、首页精选、全部照片打开（中英文）：地址换成这张照片的网址、多一条历史；范围名、「n / N」、标题行（标题、拍摄年月，哪里都有）、
+ *   说明、「来自」（只在精选和全部照片，单独一行）和视图一样；焦点在大图上；页面锁住、后面 inert；读屏播报；格子有 aria-haspopup。
  * - 切换：← →、左右按钮；到头不循环、按钮变灰；地址只换不加；播报。手机上左右滑动（短的、偏竖的不算），刚滑过的点击不算。
  * - 关闭：Esc、「关闭」、点照片；回到原来的滚动位置，焦点回到点开的那一格（中间翻过别的也一样）；前进键又打开。点左右按钮不关。Tab 只在大图里转。
  * - 后退（8.2 的 5 个用例）：「来自 X」→ 后退回到 A、大图关着、滚动不变；再后退离开 A；切换几张后后退直接关上；
  *   按着 Cmd（Ctrl）点「来自 X」：新标签页打开、大图不动，新标签页的「返回」写「返回首页」；X 上的「返回」写 A 的名字，点了回到 A。
  * - 大图开着时刷新：是单张大图页，Esc 回到 A。
- * - 单张大图页：直接打开，← → 去前后一张（不加历史），Esc 去所在列表，语言按钮去另一种语言的同一张；没有脚本时格子、上一张下一张、「关闭」都是普通链接。
+ * - 单张大图页（DESIGN 3.11 单张大图页）：直接打开，← → 去前后一张（不加历史），语言按钮去另一种语言的同一张；
+ *   「关闭」、Esc：从本站来的后退（换了几张以后也是），从别的网站来的去所在列表，刷新再切换语言以后去另一种语言的列表；
+ *   到头的按钮是不带 href 的 a[role=link][aria-disabled=true]，点了不动；320 宽时顶部一行只缩范围名（大图也一样）；
+ *   没有脚本时格子、上一张下一张、「关闭」都是普通链接，手机上上一张、下一张在底部（离底边 40px，左右 --pad），提示不出现。
+ * - 标题行（DESIGN 3.11，用户 2026-12-11 选位置 1）：有标题有年月、没标题有年月、有标题没年月、两样都没有，英文长标题时年月整个换行，
+ *   1280、390、320 × 中英文；年月和标题按基线对齐、间距 10px，说明的上边距；单张大图页上年月不在 h1 里，没有标题时 h1 只给读屏。
  * - 拍摄参数（DESIGN 3.11，用户 2026-12-11 定）：全有、部分、全缺、超长镜头名，竖图、横图，1280、390、320 宽，中英文：
  *   缺的行不出现、两行都缺整块不出现，每一项都在行里、不超出，说明不压到手机底部的提示、不超出屏幕。真数据里有参数的照片，大图和单张大图页上的两行和视图一样。
  * - 清晰度：大图下载的那一档不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外）。
@@ -1041,7 +1102,8 @@ async function runLightbox(chrome, base, raw) {
     const from = cell.from ? ui.fromSeries(cell.from.title.text) : null;
     expect(label, (s.from?.text ?? null) === from && (!from || s.from.href === cell.from?.href), `「来自」应该是「${from ?? '没有'}」，实际「${s.from?.text ?? '没有'}」`);
     expect(label, s.date === (cell.date ?? null), `拍摄年月应该是「${cell.date ?? '没有'}」，实际「${s.date ?? '没有'}」`);
-    expect(label, s.meta === Boolean(from || cell.date), `「来自」那一行${from || cell.date ? '应该有' : '什么都没有时不该出现'}`);
+    expect(label, s.head === Boolean(cell.title || cell.date), `标题行${cell.title || cell.date ? '应该有' : '没有标题、没有年月时不该出现'}`);
+    expect(label, s.meta === Boolean(from), `「来自」那一行${from ? '应该有' : '没有「来自」时不该出现'}`);
     const want = [cell.shot?.exposure ?? [], cell.shot?.gear ?? []];
     expect(label, s.shot === Boolean(cell.shot), `拍摄参数${cell.shot ? '应该有' : '没有时整块不该出现'}`);
     s.lines.forEach((/** @type {any} */ l, /** @type {number} */ i) => {
@@ -1266,6 +1328,86 @@ async function runLightbox(chrome, base, raw) {
       expect('单张大图页', (await ev('location.pathname')) === listEn, `直接打开时按 Esc 应该去所在列表 ${listEn}`);
     }
 
+    // ── 单张大图页的「关闭」（DESIGN 3.11、3.8）：从本站来的后退，从外面来的去所在列表；换到前后一张以后照旧 ──
+    if (seriesList && seriesList.cells.length > 2) {
+      const [c0, c1] = seriesList.cells;
+      state.step = '单张大图页：从本站来的「关闭」';
+      await viewport(1280, 800);
+      await open(start);
+      await open(seriesList.path);
+      await ev(`location.href = ${JSON.stringify(c0.href)}`);
+      await arrive(seriesList.path);
+      await press('ArrowRight', 39);
+      await arrive(c0.href);
+      await press('Escape', 27);
+      await arrive(c1.href);
+      let at = await ev('location.pathname');
+      expect('单张大图页「关闭」', at === seriesList.path, `从系列页过来、换到下一张以后按 Esc，应该后退回 ${seriesList.path}，实际 ${at}`);
+      await go('back');
+      at = await ev('location.pathname');
+      expect('单张大图页「关闭」', at === start, `是后退回去的，再后退应该到 ${start}，实际 ${at}（「关闭」加了一条历史？）`);
+
+      state.step = '单张大图页：从外面来的「关闭」';
+      await open(start);
+      await b.send('Page.navigate', { url: base + c0.href, referrer: 'https://example.com/' });
+      await arrive(start);
+      await press('ArrowRight', 39);
+      await arrive(c0.href);
+      await tap(`document.querySelector('a[data-photo-close]')`);
+      await arrive(c1.href);
+      at = await ev('({ path: location.pathname, ref: document.referrer })');
+      expect('单张大图页「关闭」', at.path === seriesList.path && at.ref.endsWith(c1.href), `从别的网站过来、换到下一张以后点「关闭」，应该去所在列表 ${seriesList.path}（不后退），实际 ${at.path}`);
+
+      state.step = '单张大图页：到头的那一个';
+      await open(c0.href);
+      const off = await ev(`(() => { const a = document.querySelector('[data-photo-step="-1"]'); return a && { tag: a.tagName, href: a.hasAttribute('href'), role: a.getAttribute('role'), dis: a.getAttribute('aria-disabled'), label: a.getAttribute('aria-label'), o: getComputedStyle(a).opacity }; })()`);
+      expect('单张大图页到头', off?.tag === 'A' && !off.href && off.role === 'link' && off.dis === 'true' && !!off.label && off.o === '0.25', `第一张的「上一张」应该是不带 href 的 a，role="link" aria-disabled="true"，留着 aria-label，透明度 .25，实际 ${JSON.stringify(off)}`);
+      await tap(`document.querySelector('[data-photo-step="-1"]')`);
+      expect('单张大图页到头', (await ev('location.pathname')) === c0.href, '点变灰的「上一张」不该跳走，也不算「点任意处关闭」');
+
+      // 大图开着时刷新 → 切换语言 → 「关闭」：去另一种语言的所在列表（刚切换了语言的不算从本站来的）
+      state.step = '单张大图页：刷新、切换语言后「关闭」';
+      await open(seriesList.path);
+      await tap(CELL(1));
+      await b.send('Page.reload');
+      await arrive('');
+      await tap(`document.querySelector('a[data-lang-switch]')`);
+      await arrive(c1.href);
+      await press('Escape', 27);
+      const enPhoto = views.photoPages(site, 'en').find((v) => v.id === c1.id)?.canonical ?? '';
+      await arrive(enPhoto);
+      const listEn = lists('en').find((l) => l.name === '系列页')?.path;
+      at = await ev('location.pathname');
+      expect('单张大图页「关闭」', at === listEn, `从大图刷新、切换语言以后按 Esc，应该去英文的所在列表 ${listEn}，实际 ${at}`);
+
+      // 顶部一行放不下时只缩范围名（单张大图页、开着的大图都是）
+      for (const where of ['单张大图页', '大图']) {
+        state.step = `${where}：顶部一行放不下`;
+        await viewport(320, 568);
+        const long = 'A Very Long Series Name That Cannot Fit · Shanghai Summer Nights';
+        if (where === '单张大图页') {
+          await open(c1.href);
+          await ev(`document.querySelector('.lb-scope').textContent = ${JSON.stringify(long)}`);
+        } else {
+          await open(seriesList.path);
+          await ev(`document.querySelector('[data-lightbox]').dataset.lightbox = ${JSON.stringify(long)}`);
+          await tap(CELL(1));
+        }
+        const top = await ev(`(() => {
+          const root = document.querySelector('[data-photo-page], [data-lb]:not([hidden])');
+          const q = (s) => root.querySelector(s);
+          const r = (e) => e.getBoundingClientRect();
+          const sc = q('.lb-scope'), i = q('.lb-i'), cl = q('.lb-close'), lang = q('.lb-top .lang');
+          const next = lang ?? cl;
+          return { cut: sc.scrollWidth > sc.clientWidth + 1 && getComputedStyle(sc).textOverflow === 'ellipsis', i: i.scrollWidth <= i.clientWidth + 1 && r(i).right <= r(next).left,
+            close: r(cl).right <= innerWidth + 0.5 && r(cl).height <= 45, lang: !lang || (lang.scrollWidth <= lang.clientWidth + 1 && r(lang).height <= 45), over: document.documentElement.scrollWidth <= innerWidth };
+        })()`);
+        expect(`${where}顶部一行`, top.cut && top.i && top.close && top.lang && top.over, `320 宽、范围名很长时，应该只有范围名加省略号，「n / N」、语言按钮、「关闭」完整不折行、不超出屏幕：${JSON.stringify(top)}`);
+        if (where === '大图') await press('Escape', 27);
+      }
+      await viewport(1280, 800);
+    }
+
     // ── 没有脚本：格子、上一张下一张、「关闭」都是普通链接 ──
     if (seriesList && seriesList.cells.length > 1) {
       state.step = '单张大图：没有脚本';
@@ -1287,11 +1429,30 @@ async function runLightbox(chrome, base, raw) {
         };
         let r = await clickNoJs('[data-lightbox] a[data-cell]');
         expect('没有脚本', r?.path === seriesList.cells[0].href, `点格子应该去 ${seriesList.cells[0].href}，实际 ${r?.path}`);
-        expect('没有脚本', r?.h1 === (seriesList.cells[0].title?.text ?? UI.zh.photo), `单张大图页的 h1 应该是「${seriesList.cells[0].title?.text ?? UI.zh.photo}」，实际「${r?.h1}」`);
+        const h1 = views.photoPages(site, 'zh').find((v) => v.id === seriesList.cells[0].id)?.pageName;
+        expect('没有脚本', r?.h1 === h1, `单张大图页的 h1 应该是「${h1}」，实际「${r?.h1}」`);
         r = await clickNoJs('a[data-photo-step="1"]');
         expect('没有脚本', r?.path === seriesList.cells[1].href, `点「下一张」应该去 ${seriesList.cells[1].href}，实际 ${r?.path}`);
         r = await clickNoJs('a[data-photo-close]');
         expect('没有脚本', r?.path === seriesList.path, `点「关闭」应该去 ${seriesList.path}，实际 ${r?.path}`);
+        // 手机上没有脚本：上一张、下一张在底部（离底边 40px，左右各离边 --pad），不压在照片上；提示不显示
+        for (const width of [390, 320]) {
+          await viewport(width, width === 320 ? 568 : 844);
+          await open(seriesList.cells[1].href);
+          const m = (await b.send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+            const r = (s) => document.querySelector(s).getBoundingClientRect();
+            const p = r('.lb-prev'), n = r('.lb-next'), ph = r('.lb-ph'), page = r('main[data-photo-page]');
+            const probe = document.querySelector('main[data-photo-page]').appendChild(document.createElement('i'));
+            probe.style.cssText = 'position:absolute;width:var(--pad)';
+            const pad = probe.getBoundingClientRect().width;
+            probe.remove();
+            return { shown: p.width === 48 && n.width === 48, bottom: [page.bottom - p.bottom, page.bottom - n.bottom], left: p.left, right: innerWidth - n.right, pad,
+              clear: ph.bottom <= Math.min(p.top, n.top), hint: getComputedStyle(document.querySelector('.lb-hint')).visibility, over: document.documentElement.scrollWidth <= innerWidth };
+          })()` })).result?.result?.value;
+          expect(`没有脚本 ${width} 宽`, m?.shown && m.bottom.every((/** @type {number} */ x) => Math.abs(x - 40) < 1) && Math.abs(m.left - m.pad) < 1 && Math.abs(m.right - m.pad) < 1 && m.clear && m.hint === 'hidden' && m.over,
+            `上一张、下一张应该在底部离底边 40px、左右离边 --pad，不压在照片上，提示不显示：${JSON.stringify(m)}`);
+        }
+        await viewport(1280, 800);
       } finally {
         await b.send('Emulation.setScriptExecutionDisabled', { value: false });
       }
@@ -1367,17 +1528,70 @@ async function runLightbox(chrome, base, raw) {
       }
     }
 
-    // ── 真数据里有拍摄参数的照片：大图、单张大图页上的两行和视图一样 ──
-    state.step = '单张大图：真数据的拍摄参数';
-    await viewport(1280, 800);
-    const real = views.photoPages(site, 'zh').filter((v) => v.text.shot);
-    if (!real.length) notes.push('目录里还没有照片带拍摄参数：单张大图页的参数行只量了样子（上面的几种情况），等有了带拍摄信息的原图再用真数据验收');
-    for (const v of real.slice(0, 6)) {
-      await open(v.canonical);
-      const got = await ev(`[...document.querySelectorAll('.lb-ex1, .lb-ex2')].map((l) => [l.className.split(' ')[0], [...l.children].map((s) => s.textContent)])`);
-      const want = [['lb-ex1', v.text.shot?.exposure], ['lb-ex2', v.text.shot?.gear]].filter(([, x]) => x);
-      expect(`单张大图页 ${v.canonical}`, JSON.stringify(got) === JSON.stringify(want), `拍摄参数应该是 ${JSON.stringify(want)}，实际 ${JSON.stringify(got)}`);
+    // ── 标题行（DESIGN 3.11，用户 2026-12-11 选了位置 1）：有标题有年月、没标题有年月、有标题没年月、两样都没有、英文长标题 ──
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      const list = lists(locale).find((l) => l.name === '系列页');
+      if (!list) continue;
+      const date = UI[locale].formatDate({ year: 2026, month: 7 });
+      const HEADS = {
+        有标题有年月: { title: locale === 'zh' ? '南京路，蓝调时刻' : 'Nanjing Road at Blue Hour', date },
+        没标题有年月: { date },
+        有标题没年月: { title: locale === 'zh' ? '南京路，蓝调时刻' : 'Nanjing Road at Blue Hour' },
+        两样都没有: {},
+        ...(locale === 'en' ? { 长标题: { title: 'The Last Light over the Bund, Seen from the Old Customs House Steps', date } } : {}),
+      };
+      for (const width of [1280, 390, 320]) {
+        state.step = `单张大图：标题行（${locale}，${width} 宽）`;
+        await viewport(width, width === 320 ? 568 : width <= 720 ? 844 : 800);
+        await open(list.path);
+        for (const [name, head] of Object.entries(HEADS)) {
+          const label = `标题行「${name}」（${locale}，${width} 宽）`;
+          await ev(`(() => { const c = ${CELL(0)}; const h = ${JSON.stringify(head)}; for (const k of ['title', 'date']) { if (h[k]) c.dataset[k] = h[k]; else delete c.dataset[k]; } delete c.dataset.titleLang; })()`);
+          await ev(`${CELL(0)}.click()`);
+          await sleep(700);
+          const s = await lb();
+          expect(label, s?.open === true, '大图没有打开');
+          if (!s?.open) continue;
+          const t = /** @type {{ title?: string, date?: string }} */ (head);
+          expect(label, s.title === (t.title ?? null) && s.date === (t.date ?? null) && s.head === Boolean(t.title || t.date), `标题「${s.title}」、年月「${s.date}」、标题行${s.head ? '有' : '没有'}，应该是「${t.title ?? '没有'}」「${t.date ?? '没有'}」`);
+          if (s.x) expect(label, s.xParts === 1, `年月被拆成了 ${s.xParts} 段（应该整个换行，不拆开）`);
+          if (s.t && s.x) {
+            const oneLine = s.t.bottom - s.t.top < 30;
+            if (name === '长标题' && width <= 390) expect(label, s.x.top >= s.t.bottom - 2, '英文长标题在手机上，年月应该整个换到下一行');
+            if (oneLine && s.x.top < s.t.bottom - 2) expect(label, s.x.left >= s.t.right + 9 && Math.abs(s.x.bottom - s.t.bottom) <= 4, `年月和标题同一行时应该跟在后面（间隔 10px，按基线对齐）：标题 ${JSON.stringify(s.t)}，年月 ${JSON.stringify(s.x)}`);
+          }
+          if (s.c) {
+            const want = s.head ? 2 : 0;
+            const above = s.head ? s.c.top - Math.max(s.t?.bottom ?? 0, s.x?.bottom ?? 0) : s.c.top - s.capTop;
+            expect(label, Math.abs(above - want) <= 1.5, `说明的上边距应该是 ${want}px，实际 ${above.toFixed(1)}px`);
+          }
+          expect(label, s.cap.right <= s.vw + 0.5 && s.lbWidth <= s.vw, '说明超出了屏幕');
+          await press('Escape', 27);
+        }
+      }
     }
+
+    // ── 真数据：每一张照片的单张大图页（中英文）和视图一样：h1、标签页标题、标题行、说明、拍摄参数，没有「来自」 ──
+    await viewport(1280, 800);
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      for (const v of views.photoPages(site, locale)) {
+        state.step = `单张大图页：真数据 ${v.canonical}`;
+        await open(v.canonical, 300);
+        const got = await ev(`(() => {
+          const q = (s) => document.querySelector(s);
+          return { h1: q('h1')?.textContent, h1Visible: !q('h1')?.classList.contains('vh'), title: document.title, date: q('.lb-head .lb-x')?.textContent ?? null, head: !!q('.lb-head'),
+            dateInH1: !!q('h1 .lb-x'), caption: [...document.querySelectorAll('.lb-c > span')].map((s) => s.textContent), meta: !!q('.lb-meta, [data-lb-from]'),
+            shot: [...document.querySelectorAll('.lb-ex1, .lb-ex2')].map((l) => [l.className.split(' ')[0], [...l.children].map((s) => s.textContent)]), dialog: !!q('[role="dialog"]'), main: !!q('main[data-photo-page]') };
+        })()`);
+        const want = {
+          h1: v.pageName, h1Visible: Boolean(v.text.title), title: v.title, date: v.text.date ?? null, head: Boolean(v.text.title || v.text.date), dateInH1: false,
+          caption: v.text.caption?.paragraphs ?? [], meta: false,
+          shot: [['lb-ex1', v.text.shot?.exposure], ['lb-ex2', v.text.shot?.gear]].filter(([, x]) => x), dialog: false, main: true,
+        };
+        expect(`单张大图页 ${v.canonical}`, JSON.stringify(got) === JSON.stringify(want), `和视图不一样：\n      实际 ${JSON.stringify(got)}\n      应该 ${JSON.stringify(want)}`);
+      }
+    }
+    if (!views.photoPages(site, 'zh').some((v) => v.text.shot)) notes.push('目录里还没有照片带拍摄参数：参数行只量了注入的几种情况');
 
     // ── 清晰度：大图下载的那一档够不够 ──
     for (const [width, dpr] of /** @type {const} */ ([[1280, 1], [1440, 2], [390, 3], [320, 2]])) {

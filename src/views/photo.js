@@ -21,12 +21,15 @@ import { pageMeta, siteDescription } from './meta.js';
  *   picture: PictureView,
  *   text: PhotoTextView,
  *   scope: { title: TextView, href: string },
+ *   home: string,
  *   position: string,
  *   prev?: string, next?: string,
  * }} PhotoView
  * - picture：不懒加载，优先下载（这一页只有这一张照片）
- * - text：标题、说明、拍摄年月、拍摄参数（和格子上给大图的一样，cells.js 的 photoText）
+ * - pageName：照片标题；没有标题时「上海 · 夏夜 第 4 张」「Photo 4 in Shanghai · Summer Nights」
+ * - text：标题、拍摄年月、说明、拍摄参数（和格子上给大图的一样，cells.js 的 photoText）
  * - scope：所在列表的名字和网址（系列页；只在精选里的照片是它在精选里的那一页，带 #featured）
+ * - home：这种语言的首页（「关闭」判断是不是从本站来的，和「返回」一样，DESIGN 3.8）
  * - position：在所在列表里第几张「3 / 17」（DESIGN 3.11 顶部左边）
  * - prev、next：所在列表里前后一张的单张大图页；到头没有
  */
@@ -42,7 +45,8 @@ export function photoPage(site, locale, id) {
   const routes = site.routes(locale);
   const i = list.ids.indexOf(id);
   const text = photoText(site, locale, id);
-  const pageName = text.title?.text ?? ui.photo;
+  // 没有标题时：「上海 · 夏夜 第 4 张」（h1 只给读屏，<title> 也用它；DESIGN 3.11 单张大图页的无障碍）
+  const pageName = text.title?.text ?? ui.photoInList(list.title.text, i + 1);
   return {
     kind: 'photo',
     ...pageMeta(site, locale, {
@@ -55,6 +59,7 @@ export function photoPage(site, locale, id) {
     picture: picture(site, id, { alt: cellAlt(site, locale, id), loading: 'eager', priority: true }),
     text,
     scope: { title: list.title, href: list.href },
+    home: routes.home(),
     position: `${i + 1} / ${list.ids.length}`,
     ...(i > 0 ? { prev: routes.photo(list.ids[i - 1]) } : {}),
     ...(i < list.ids.length - 1 ? { next: routes.photo(list.ids[i + 1]) } : {}),

@@ -46,6 +46,7 @@ export function mount(lb) {
   const cap = q('[data-lb-cap]');
   const scopeEl = q('[data-lb-scope]');
   const posEl = q('[data-lb-pos]');
+  const headEl = q('[data-lb-head]');
   const titleEl = q('[data-lb-title]');
   const captionEl = q('[data-lb-caption]');
   const shotEl = q('[data-lb-shot]');
@@ -165,10 +166,15 @@ export function mount(lb) {
     if (placeholder) ph.style.setProperty('--ph-img', placeholder);
     else ph.style.removeProperty('--ph-img');
 
+    // 标题行：标题和拍摄年月（从哪里打开都有）；两样都没有时整行不出现，说明也不留上边距（DESIGN 3.11）
     const title = c.dataset.title;
     titleEl.textContent = title ?? '';
     titleEl.hidden = !title;
     setLang(titleEl, c.dataset.titleLang);
+    const date = c.dataset.date;
+    dateEl.textContent = date ?? '';
+    dateEl.hidden = !date;
+    headEl.hidden = !title && !date;
     const paragraphs = readList(c.dataset.caption);
     captionEl.replaceChildren(...paragraphs.map((p) => Object.assign(document.createElement('span'), { textContent: p })));
     captionEl.hidden = paragraphs.length === 0;
@@ -181,18 +187,14 @@ export function mount(lb) {
       line.hidden = parts.length === 0;
     });
     shotEl.hidden = lines.every((l) => l.hidden);
-    // 「来自」只在精选和全部照片里；拍摄年月只在全部照片里；两样都没有时这一行整个不出现
+    // 「来自」单独一行，只在精选和全部照片里；没有时这一行整个不出现
     const fromHref = c.dataset.fromHref;
     const fromTitle = c.dataset.fromTitle;
-    fromEl.hidden = !(fromHref && fromTitle);
+    metaEl.hidden = !(fromHref && fromTitle);
     if (fromHref && fromTitle) {
       fromEl.href = fromHref;
       fromText(fromTitle, c.dataset.fromLang);
     }
-    const date = c.dataset.date;
-    dateEl.textContent = date ?? '';
-    dateEl.hidden = !date;
-    metaEl.hidden = fromEl.hidden && dateEl.hidden;
 
     posEl.textContent = text.position.replace('{i}', String(k + 1)).replace('{n}', String(cells.length));
     steps.forEach((b) => b.setAttribute('aria-disabled', String(k + Number(b.dataset.lbStep) < 0 || k + Number(b.dataset.lbStep) >= cells.length)));

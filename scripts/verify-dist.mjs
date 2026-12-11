@@ -39,7 +39,8 @@ const DIST = path.join(ROOT, 'dist');
 const BASE = `${BASE_PATH}/`; // "/afterglow/"
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
 /** 预算（8.6 节）：每页合计，压缩前 */
-const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
+// 脚本每页 24KB（压缩前）：M3 的大图脚本跟首页一起加载，原来的 20KB 不够（组长 2026-12-11 定，ARCHITECTURE 8.6）
+const BUDGET = { script: 24 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
 /** 切换语言时不要求两边一样的 key：关于页的段落（两种语言段数可以不同，6.5） */
 const KEY_EXEMPT = /^about:/;
 const THEME_COLOR = cssVar(readFileSync(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8'), '--bg');
@@ -97,16 +98,32 @@ function distFileFor(pathname) {
 /** 页面的 [...path] 参数 → dist 里的文件（相对 dist） @param {string | undefined} p */
 const pageFile = (p) => (p ? `${p}/index.html` : 'index.html');
 
-/** 每页的脚本和样式：内联的加上引用的文件 @param {ReturnType<typeof scanHtml>} doc */
+/**
+ * 每页的脚本和样式：内联的加上引用的文件。
+ * 脚本文件再 import 的公共文件（构建拆出来的 page-memory、modal、swipe……）也要下载，一起算，每个文件只算一次
+ * （M3 以前只算了页面上直接写的那几个，首页少算了约 3.5KB）。
+ * @param {ReturnType<typeof scanHtml>} doc
+ */
 function assetBytes(doc) {
   const size = (/** @type {string} */ href) => {
     const file = distFileFor(href.split(/[?#]/)[0]);
     return existsSync(file) ? readFileSync(file).length : 0;
   };
+  /** @type {Set<string>} 这一页已经算过的脚本文件（dist 里的路径） */
+  const seen = new Set();
+  /** 脚本文件和它 import 的文件（相对路径，构建出来的都是 "./xxx.js"）合计多大 @param {string} file */
+  const moduleBytes = (file) => {
+    if (seen.has(file) || !existsSync(file)) return 0;
+    seen.add(file);
+    const code = readFileSync(file, 'utf8');
+    let n = Buffer.byteLength(code);
+    for (const m of code.matchAll(/(?:\bfrom|\bimport)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) n += moduleBytes(path.resolve(path.dirname(file), m[1]));
+    return n;
+  };
   let script = 0;
   let style = 0;
   for (const r of doc.raws) {
-    if (r.tag === 'script') script += r.attrs.src ? size(r.attrs.src) : Buffer.byteLength(r.content);
+    if (r.tag === 'script') script += r.attrs.src ? moduleBytes(distFileFor(r.attrs.src.split(/[?#]/)[0])) : Buffer.byteLength(r.content);
     else style += Buffer.byteLength(r.content);
   }
   for (const e of doc.elements) if (e.tag === 'link' && e.attrs.rel === 'stylesheet' && e.attrs.href) style += size(e.attrs.href);

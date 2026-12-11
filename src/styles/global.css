@@ -45,7 +45,13 @@ img { display: block; width: 100%; height: auto; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  /* 切换语言不交叉淡入：旧页面一直盖着，新页面屏幕里的照片解码好了再一下子换过去（carry-runtime.js 的 carryHold 让它提前结束；
+     最多 .6s）。没有动作，只是换的那一刻晚几十毫秒，不会先闪一下模糊的占位图（M4 质检问题 1） */
+  ::view-transition-old(root), ::view-transition-new(root) { animation: ag-hold .6s step-end both !important; }
+  ::view-transition-new(root) { animation-name: ag-hold-new !important; }
 }
+@keyframes ag-hold { from, to { opacity: 1; } }
+@keyframes ag-hold-new { from, to { opacity: 0; } }
 
 /* 2.9 英文页：段落尽量不让最后一行只剩一个词，标题两行差不多长 */
 html[lang="en"] :is(.lede, .desc, .ab-txt p, .nf-or) { text-wrap: pretty; }

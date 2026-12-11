@@ -414,11 +414,20 @@ describe('照片的格子', () => {
     });
   });
 
-  it('拍摄年月：只在全部照片的格子上有（DESIGN 3.11，和「来自」一行）', () => {
+  it('拍摄年月：从哪里打开大图都有，单张大图页也有（DESIGN 3.11 标题行，用户 2026-12-11 选了位置 1）', () => {
     const ID = '01-sf-golden-gate-pink-dusk';
-    assert.equal(photoCell(site, 'zh', ID, { place: 'all-photos' }).date, '2024 年 1 月');
-    assert.equal(photoCell(site, 'en', ID, { place: 'all-photos' }).date, 'January 2024');
-    for (const place of /** @type {const} */ (['featured', { series: 'bay-area-dusk' }])) assert.equal('date' in photoCell(site, 'zh', ID, { place }), false);
+    for (const place of /** @type {const} */ (['all-photos', 'featured', { series: 'bay-area-dusk' }])) {
+      assert.equal(photoCell(site, 'zh', ID, { place }).date, '2024 年 1 月', JSON.stringify(place));
+      assert.equal(photoCell(site, 'en', ID, { place }).date, 'January 2024', JSON.stringify(place));
+    }
+    assert.equal(photoPage(site, 'zh', ID).text.date, '2024 年 1 月');
+    assert.equal(photoText(site, 'en', ID).date, 'January 2024');
+    const s = exampleSite((cfg) => {
+      cfg.photos[ID].date = '2023';
+      delete cfg.photos['02-sf-skyline-lavender-dusk'].date;
+    });
+    assert.equal(photoText(s, 'zh', ID).date, '2023 年', '只写了年份');
+    assert.equal('date' in photoText(s, 'zh', '02-sf-skyline-lavender-dusk'), false, '没写时没有');
   });
 
   describe('拍摄参数两行（用户 2026-12-11 定）：缺哪项不写哪项，不留多余的「·」；一行全缺时这一行没有', () => {
@@ -504,7 +513,7 @@ describe('照片的格子', () => {
       });
     }
 
-    it('页面名是照片标题，没有标题时叫「照片」；描述是说明第一段，其次标题', () => {
+    it('页面名是照片标题，没有标题时是「范围名 第 n 张」；描述是说明第一段，其次标题', () => {
       const v = photoPage(site, 'zh', '01-sf-golden-gate-pink-dusk');
       assert.equal(v.pageName, v.text.title?.text);
       assert.equal(v.title, `${v.text.title?.text} · Afterglow`);
@@ -514,7 +523,11 @@ describe('照片的格子', () => {
         delete cfg.photos['01-sf-golden-gate-pink-dusk'].caption;
       });
       const u = photoPage(bare, 'en', '01-sf-golden-gate-pink-dusk');
-      assert.equal(u.pageName, 'Photo');
+      assert.equal(u.pageName, 'Photo 1 in Bay Area · Dusk');
+      assert.equal(u.title, 'Photo 1 in Bay Area · Dusk · Afterglow');
+      assert.equal(photoPage(bare, 'zh', '01-sf-golden-gate-pink-dusk').pageName, '湾区 · 暮色 第 1 张');
+      const featuredOnly = photoPage(site, 'zh', FEATURED_ONLY);
+      if (!featuredOnly.text.title) assert.match(featuredOnly.pageName, /^精选 第 \d+ 张$/);
       assert.equal(u.text.title, undefined);
       assert.ok(u.description.length > 0, '退回网站介绍');
     });

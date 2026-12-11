@@ -42,14 +42,13 @@ import { pickParagraphs, pickText } from './text.js';
  * 大图里一张照片的文字（DESIGN 3.11）：格子把它写在 data- 属性上，单张大图页直接用。
  * @typedef {object} PhotoTextView
  * @property {TextView} [title]
+ * @property {string} [date] 拍摄年月「2025 年 8 月」：跟在标题后面，从哪里打开都有（DESIGN 3.11 标题行，用户 2026-12-11 选了位置 1）
  * @property {ParagraphsView} [caption]
  * @property {ShotView} [shot] 两行都没有时不给
  */
 /**
- * date：拍摄年月「2025 年 8 月」，只在全部照片的格子上有（DESIGN 3.11：和「来自」同一行，和第 8 版原型一样）
  * @typedef {PictureView & PhotoTextView & {
  *   id: string, key: string, href: string,
- *   date?: string,
  *   from?: { title: TextView, href: string },
  *   cap: CellCaption,
  * }} PhotoCellView
@@ -168,8 +167,10 @@ export function photoShot(site, locale, id) {
 export function photoText(site, locale, id) {
   const p = site.photo(id);
   const shot = photoShot(site, locale, id);
+  const date = photoDate(site, locale, id);
   return {
     ...(p.title ? { title: pickText(p.title, locale) } : {}),
+    ...(date ? { date } : {}),
     ...(p.caption ? { caption: pickParagraphs(p.caption, locale) } : {}),
     ...(shot ? { shot } : {}),
   };
@@ -245,7 +246,6 @@ export function photoCell(site, locale, id, { place, loading = 'lazy', priority 
   const p = site.photo(id);
   const routes = site.routes(locale);
   const from = place === 'featured' || place === 'all-photos';
-  const date = place === 'all-photos' ? photoDate(site, locale, id) : undefined;
   const main = from && p.mainSeries ? site.series(p.mainSeries) : undefined;
   return {
     ...picture(site, id, { alt: cellAlt(site, locale, id), loading, priority }),
@@ -254,7 +254,6 @@ export function photoCell(site, locale, id, { place, loading = 'lazy', priority 
     // 点照片去哪：只在这里定。单张大图页（决定 1）；有脚本时在这一页上打开大图，地址栏换成这个网址（8.2）
     href: routes.photo(id),
     ...photoText(site, locale, id),
-    ...(date ? { date } : {}),
     ...(main ? { from: { title: pickText(main.title, locale), href: routes.series(main.id) } } : {}),
     cap: cellCaption(site, locale, id, place),
   };

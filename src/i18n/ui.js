@@ -85,6 +85,8 @@ const zh = {
   browseHintSwipe: '左右滑动切换 · 点任意处关闭',
   titleSep: '：',
   photoOf: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}`,
+  /** 单张大图页上没有标题的照片：h1（只给读屏）和标签页标题（DESIGN 3.11、第 5 节） */
+  photoInList: (/** @type {string} */ list, /** @type {number} */ n) => `${list} 第 ${n} 张`,
   photoOpened: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}。按左右方向键切换，按 Esc 关闭。`,
   shutterUnit: ' 秒',
   formatDate: (/** @type {DateParts} */ d) => `${d.year} 年${d.month ? ` ${d.month} 月` : ''}${d.month && d.day ? ` ${d.day} 日` : ''}`,
@@ -159,6 +161,7 @@ const en = {
   browseHintSwipe: 'Swipe to browse · Tap anywhere to close',
   titleSep: ': ',
   photoOf: (n, m, t = '') => `Photo ${n} of ${m}${t}`,
+  photoInList: (list, n) => `Photo ${n} in ${list}`,
   photoOpened: (n, m, t = '') => `Photo ${n} of ${m}${t}. Use the left and right arrow keys to browse, and Escape to close.`,
   shutterUnit: ' s',
   formatDate: (d) => (d.month ? `${d.day ? `${MONTHS[d.month - 1]} ${d.day}, ` : `${MONTHS[d.month - 1]} `}${d.year}` : String(d.year)),

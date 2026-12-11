@@ -51,7 +51,7 @@ const several = hero.slides.length > 1;
 
 <style>
   /* 整块：顶上伸到顶栏下面（顶栏压在照片上时透明，carousel-dom.js 的 topOver） */
-  .hero { position: relative; height: clamp(520px, 90svh, 1080px); margin-top: calc(-1 * var(--bar)); overflow: hidden; background: var(--ph-base); touch-action: pan-y; }
+  .hero { --heroH: clamp(520px, 90svh, 1080px); --heroB: clamp(16px, 3vw, 36px); position: relative; height: var(--heroH); margin-top: calc(-1 * var(--bar)); overflow: hidden; background: var(--ph-base); touch-action: pan-y; }
   .slide { position: absolute; inset: 0; margin: 0; opacity: 0; visibility: hidden; transition: opacity var(--t-slide) ease, visibility 0s var(--t-slide); }
   .slide.on { opacity: 1; visibility: visible; transition: opacity var(--t-slide) ease; }
   .slide :global(.pic) { position: absolute; inset: 0; }
@@ -59,13 +59,20 @@ const several = hero.slides.length > 1;
   /* 点照片任何地方都进入这个系列 */
   .slide-a { position: absolute; inset: 0; }
 
-  /* 两层暗色渐变，照片中间不压东西 */
-  .hero::before, .hero::after { content: ""; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
-  .hero::before { top: 0; height: 200px; background: linear-gradient(var(--hero-top) 0, var(--hero-top-bar) var(--bar), var(--bar-clear) 100%); }
-  .hero::after { bottom: 0; height: min(62%, 560px); background: linear-gradient(to top, var(--hero-foot) 0, var(--hero-foot-26) 26%, var(--hero-foot-56) 56%, var(--bar-clear) 100%); }
+  /* 两层暗色渐变，照片中间不压东西（3.3）。上面那层压暗顶栏下面 */
+  .hero::before { content: ""; position: absolute; left: 0; right: 0; top: 0; z-index: 1; height: 200px; pointer-events: none; background: linear-gradient(var(--hero-top) 0, var(--hero-top-bar) var(--bar), var(--bar-clear) 100%); }
 
   /* 文字层：不挡住点照片，只有链接、按钮能点 */
-  .hero-in { position: absolute; z-index: 2; left: var(--pad); right: var(--pad); bottom: clamp(16px, 3vw, 36px); pointer-events: none; }
+  .hero-in { position: absolute; z-index: 2; left: var(--pad); right: var(--pad); bottom: var(--heroB); pointer-events: none; }
+  /* 下面那层渐变挂在文字层上（M4 质检问题 2）：高度取「首图高的 62%，最多 560px」和「标题上方再 150px」里更高的。
+     正常的屏幕上前一个更高，和原来一样；矮屏上文字层占了大半，渐变跟着标题往上伸，标题不压在亮的天空上。
+     色标按百分比写，伸长时整条一起拉长。100% 是文字层自己的高度 */
+  .hero-in::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    left: calc(-1 * var(--pad)); right: calc(-1 * var(--pad)); bottom: calc(-1 * var(--heroB));
+    top: calc(-1 * max(150px, min(.62 * var(--heroH), 560px) - 100% - var(--heroB)));
+    background: linear-gradient(to top, var(--hero-foot) 0, var(--hero-foot-26) 26%, var(--hero-foot-56) 56%, var(--bar-clear) 100%);
+  }
   .hero-in a, .hero-in button { pointer-events: auto; }
   h1 { margin: 0; max-width: 14em; font-size: clamp(30px, 4.4vw, 56px); line-height: 1.2; font-weight: 300; letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
   .sub { margin: 12px 0 0; color: var(--sub-on); font-size: var(--fs-btn); }
@@ -83,19 +90,20 @@ const several = hero.slides.length > 1;
   .ctrl { display: flex; align-items: center; margin-right: -14px; }
   :global(html:not(.js)) .ctrl { display: none; }
   button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-  .dot { width: var(--hit); height: var(--hit); display: grid; place-items: center; }
+  /* 圆点和暂停按钮都不缩：320 宽时也是 44px（M4 质检问题 3） */
+  .dot { flex: none; width: var(--hit); height: var(--hit); display: grid; place-items: center; }
   .dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot); transition: background-color var(--t-hover), transform var(--t-hover); }
   .dot:hover::before { background: var(--dot-hover); }
   .dot[aria-current="true"]::before { background: var(--ink); transform: scale(1.34); }
-  .play { position: relative; width: var(--hit); height: var(--hit); margin-left: 6px; color: var(--sub-on); }
+  .play { flex: none; position: relative; width: var(--hit); height: var(--hit); margin-left: 6px; color: var(--sub-on); }
   .play::before { content: ""; position: absolute; left: 0; top: 13px; bottom: 13px; border-left: 1px solid var(--hero-rule); }
   .play:hover { color: var(--ink); }
   .play i { position: absolute; left: 50%; top: 50%; width: 9px; height: 11px; margin: -5.5px 0 0 -4.5px; border-left: 2px solid currentColor; border-right: 2px solid currentColor; }
   .play[data-state="paused"] i { width: 0; height: 0; margin: -6px 0 0 -3px; border-style: solid; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
 
   @media (max-width: 720px) {
-    .hero { height: max(480px, 82svh); }
-    .hero::after { height: 70%; }
+    .hero { --heroH: max(480px, 82svh); }
+    .hero-in::before { top: calc(-1 * max(220px, .7 * var(--heroH) - 100% - var(--heroB))); }
     .hero-bar { gap: 0; }
     .now { flex-basis: 100%; }
     .s { font-size: var(--fs-btn); }

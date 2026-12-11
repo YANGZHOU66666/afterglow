@@ -275,7 +275,7 @@ flowchart LR
 |---|---|---|
 | `site.js` | 发布数据 → 查找用的索引：照片、系列、照片在哪些系列里、母版图对应的图片对象、每种语言的网址。纯函数 | `createSite(catalog, { basePath, resolveImage })`。M2 的 `resolveImageUrl`、`imageUrl(id)`（母版图文件的网址）M3 去掉了：格子改去单张大图页，母版图不再进 `dist/`（5.3） |
 | `text.js` | 从 `{ zh, en? }` 里取当前语言的文字；缺了就退回中文，并标出实际语言 | `pickText(localized, locale) → TextView` |
-| `cells.js` | 照片 → 一张图片、等高行的一格（替代文字、「来自 X」、懒不懒加载、**点了去哪**、悬停说明和只给读屏的那一段）；大图上的文字（标题、说明、拍摄参数两行，全部照片上加拍摄年月）；照片的所在列表；列表里的位置「03 / 07」；首图的 alt | `photoCell(site, locale, id, { place })`、`photoText`、`photoShot`、`photoDate`、`cellAlt`、`cellCaption`、`heroAlt`、`photoContext(site, id)`、`listPosition(n, total)` |
+| `cells.js` | 照片 → 一张图片、等高行的一格（替代文字、「来自 X」、懒不懒加载、**点了去哪**、悬停说明和只给读屏的那一段）；大图上的文字（标题、拍摄年月、说明、拍摄参数两行）；照片的所在列表；列表里的位置「03 / 07」；首图的 alt | `photoCell(site, locale, id, { place })`、`photoText`、`photoShot`、`photoDate`、`cellAlt`、`cellCaption`、`heroAlt`、`photoContext(site, id)`、`listPosition(n, total)` |
 | `pager.js` | 翻页条：每页的网址带上这一块的锚点；锚点名只在这里写 | `pagerView(hrefs, current, anchor)` |
 | `keys.js` | 切换语言时认「同一块」的 key，两种语言一样（6.5） | `keyOf` |
 | `chrome.js` | 顶栏、目录、页脚：列前 X 个系列、「查看全部 N 个」、「正在看」、其他站入口、当前语言的界面文字；「目录」「关闭」按钮的文字槽（所有语言的词） | `Views.chrome` |
@@ -782,7 +782,10 @@ originals/
 - **样式**：
   - 开关 `@view-transition { navigation: auto; }`：新旧两页整页交叉淡入。它不在 `global.css` 里，而是由 `CarryRuntime` 内联进每页 `<head>`，放在任何外部样式之前（写在 `src/styles/view-transition.js`，只此一处）。原因：新页面认这个开关时，外部样式可能还没到，浏览器就放弃过渡，报「ViewTransition opt-in disabled」（M1 质检问题 1：平时约 1%；不用缓存、80ms 延迟、CPU 慢 6 倍时 80 次里 80 次。内联以后两种情况都是 0 次）；
   - 过渡本身的样子在 `src/styles/global.css`：.25s ease；
-  - 系统要求减少动态效果时不淡入（过渡动画设成 none），照样停在原处；
+  - 系统要求减少动态效果时不淡入，照样停在原处。也不是一下子就换：那样新页面第一帧里的懒加载照片还没解码，会先闪一下模糊的占位图（M4 质检问题 1，约 20–80 毫秒）。做法：
+    - 到达的那一页在第一次显示前（`carryArrive`，`<body>` 最后）把屏幕里的照片改成马上加载、同步画（`decoding="sync"`），开始 `decode()`（`decodeInView`，结果放在 `window.__agReady`）；
+    - 过渡的旧、新两层改成「旧的一直盖着、新的透明」的 `ag-hold` 动画（`global.css`，最多 .6s，没有动作）；`carryHold` 等 `__agReady` 好了让动画马上结束，新页面一下子出现，照片已经是清楚的；
+    - 实测（无头 Chrome 逐帧录屏，照片区 64×40 个点和最后一帧比）：首页首图、精选中间、系列页「上海 · 夏夜」第 4 张，1280、390 宽，原来每次 0–3 帧模糊（最大差 22.5），改后 3 轮加系列页 16 轮都是 0；一般等 30 毫秒左右。`check:browser` 核对过渡结束时屏幕里的照片都加载好了；
   - `html.carried` 时关掉所有 CSS 过渡，免得顶栏变色、照片淡入、轮播换张在淡入的同时自己又动一下。
 - **只有语言按钮带过渡**（决定 15）：
   - 旧页面：在 `pageswap` 里，不是从语言按钮离开的，跳过过渡；
@@ -819,7 +822,7 @@ originals/
   - 离开时：`carousel.js`、`deck.js` 挂载时各自在 `page-memory` 登记「切换语言时要带什么」，`lang-switch.js` 点的时候统一收集。两个行为和 `lang-switch.js` 互不引用；
   - 到达时：要在第一次显示前用上，所以也是内联：`HeroCarousel`、`SeriesDeck` 在容器后面各放一行调用（和等高行一样），设好第几张、滑到哪里。「显示第几张」写在 `client/carousel-dom.js`，`carousel.js` 和这行调用共用一份（构建时去掉 `export` 内联，做法同 `justify.js`）；
   - `carousel.js` 挂载时从页面上读出当前是第几张、是不是暂停，接着放（重新计时 7 秒），不再读记录。
-  - 实现（M4）：`carryHead` 认可记录时把各个行为的状态放到 `window.__agCarry`（`{ carousel: { i, paused }, deck: scrollLeft }`）；`HomeRuntime` 把 `carousel-dom.js` 内联进 `<head>`，登记 `__agHero`、`__agDeck`，两行调用读 `__agCarry`。没有记录时：系统要求减少动态效果就默认暂停。顶栏的 `.over` 也在 `__agHero` 里定（首图上透明），打开时不跑变色过渡，第一次显示前再定一次（第 2 页起浏览器会滚到 `#featured`）。
+  - 实现（M4）：`carryHead` 认可记录时把各个行为的状态放到 `window.__agCarry`（`{ carousel: { i, paused }, deck: scrollLeft }`）；`HomeRuntime` 把 `carousel-dom.js` 内联进 `<head>`，登记 `__agHero`、`__agDeck`，两行调用读 `__agCarry`。带过来的播放、暂停优先；没有记录时：系统要求减少动态效果就默认暂停（M4 质检问题 4：开着减少动态效果、自己点了播放的，切换后接着放）。顶栏的 `.over` 也在 `__agHero` 里定（首图上透明），打开时不跑变色过渡，第一次显示前再定一次（第 2 页起浏览器会滚到 `#featured`）。
 - **404**（决定见 6.4）：
   - 语言按钮不带 `data-lang-switch`，带 `data-nf-swap`，由 404 自己那段内联脚本处理；
   - 拦下点击，原地换成另一种语言的那一块，`<html lang>`、`<title>` 一起换，网址不变；
@@ -833,7 +836,7 @@ originals/
 - 控制台不能有错误：`npm run check:browser`（构建以后）在无界面 Chrome 里来回点语言按钮（鼠标、键盘）、点普通链接、404 原地换块，正常显示、不画帧各跑一遍，有错误就失败；
 - 慢网也有淡入：`npm run check:browser` 在不用缓存、80ms 延迟、CPU 慢 4 倍时切换语言 4 次，每次新页面的 `pagereveal` 里都要有过渡；`verify-dist` 核对每页 `<head>` 里正好有一段开关、在所有外部样式之前，构建出来的样式文件里没有第二份；
 - 不支持跨页过渡的浏览器（Firefox）：没有淡入，但停在原位；
-- 减少动态效果：不淡入，停在原位；
+- 减少动态效果：不淡入，停在原位；屏幕里的照片解码好了再换过去，不闪模糊的占位图（M4 质检问题 1）；
 - 没有脚本时：普通跳转，回到顶上。
 
 **怎么评估的**：
@@ -923,13 +926,13 @@ const { view, chrome } = Astro.props;
 | `JustifiedRows.astro` | `PhotoCellView[]`；容器后面放一行调用。大图的范围（`data-lightbox="范围名"`）不写在这里，写在模板里包着这些格子的那一块上（系列页的 `section.srows`、首页精选、全部照片的 `Section`）：全部照片一页有好几个年份的等高行，大图要在整页里连着切换（M3） | 等高行内联脚本 |
 | `PhotoCell.astro` | 一个 `PhotoCellView` 和它的 `sizes`（`JustifiedRows` 算好）：链接（去单张大图页）、`--r`、`data-key`；图片用 `Photo`（`grid` 档）；悬停说明 `.cap`，最后只给读屏的 `.vh`；触屏上说明只对眼睛隐藏（不用 `display: none`，DESIGN 3.4）；大图要的文字写在链接的 `data-` 上（8.2） | `fade`、`lightbox`（`aria-haspopup` 由脚本加，没有脚本时它就是普通链接） |
 | `Section.astro` | 首页、全部照片的一大块 `section.sec`：小标题 h2、个数、右边的插槽（首页「系列」放箭头）。`paged` 时 h2 的 id 就是翻页锚点（`PagerView.anchor`），`tabindex="-1"`，`scroll-margin-top` 留出顶栏 + 16px | — |
-| `Pager.astro` | `PagerView`（链接已带锚点；页码列表、上一页、下一页由视图算好）；只有一页时不输出 | 不需要（普通链接） |
+| `Pager.astro` | `PagerView`（链接已带锚点；页码列表、上一页、下一页由视图算好）；只有一页时不输出。到头的「上一页」「下一页」是不带 `href` 的 `<a role="link" aria-disabled="true">`（ARIA 1.2 不认普通 `span` 上的 `aria-disabled`，M4 质检问题 6），单张大图页到头的按钮同一种写法 | 不需要（普通链接） |
 | `YearGroup.astro` | 一年的标题、张数、「接上一页」、格子 | — |
 | `HomeRuntime.astro` | 无。把 `carousel-dom.js` 内联进首页的 `<head>`，每页一次（6.5） | — |
 | `HeroCarousel.astro` | `HomeView.hero`（精选每一页都有）：每一张的名字、播报、左下角的「系列名链接 + 照片标题」都写在页面上，脚本只切换显示哪一组；照片标题不放在链接里（链接名「进入系列：系列名」要包含看得见的字，WCAG 2.5.3）；容器后面一行调用 | `carousel`、首页内联脚本 |
 | `SeriesDeck.astro`、`SeriesCard.astro` | `HomeView.series`：卡片、「N 个」（全站系列数）、列不下时最后一张「查看全部」（`AllSeriesCardView`：拼图封面、空几格）；列表后面一行调用 | `deck`、首页内联脚本 |
 | `Lightbox.astro` | 大图的外壳（有格子的页面每页一份，放在 `Base` 的 `dialog` 插槽，内容由脚本填）；按钮的文字、读屏说明的模板按页面语言写好 | `lightbox` |
-| `StaticLightbox.astro` | 单张大图页：`PhotoView`，样子和大图一样（共用 `styles/lightbox.css`），内容在构建时写好；上一张、下一张、「关闭」、语言按钮都是普通链接；没有「来自」和拍摄年月（M3，DESIGN 3.11 的单张大图页） | `photo-page` |
+| `StaticLightbox.astro` | 单张大图页：`PhotoView`，样子和大图一样（共用 `styles/lightbox.css`），内容在构建时写好；整块是 `main`（不是对话框）。上一张、下一张、「关闭」、语言按钮都是普通链接，到头的那一个是不带 `href` 的 `<a role="link" aria-disabled="true">`；标题行是 `div.lb-head`（`h1.lb-t` 和拍摄年月 `span.lb-x`，年月不在 h1 里），没有标题时 `h1.vh` 写「上海 · 夏夜 第 4 张」；没有「来自」。手机上没有脚本时上一张、下一张放在底部（DESIGN 3.11 单张大图页，组长 2026-12-11 定甲） | `photo-page` |
 | `HeadMeta.astro` | `PageMeta`：描述、规范网址、另一种语言、分享卡片。`Base` 和单张大图页都用 | — |
 | `NotFound.astro` | `NotFoundView`：每种语言一块，各带顶栏、目录、页脚。两块的顶栏、页脚是同样的地标，各带名字「中文」「English」（`regionLabel`，来自 `LOCALES` 的 `name`），读屏分得开（M1 质检问题 6） | 内联的一小段（6.4 节） |
 
@@ -988,7 +991,7 @@ const { view, chrome } = Astro.props;
 | 目录抽屉 | `drawer.js` | `[data-drawer-toggle]`（`aria-controls` 指向）、`[data-drawer]`；按钮文字槽里当前那个词 `[data-label]`，按钮上 `data-label-open`、`data-label-closed`（这一页语言的「关闭」「目录」） | 打开、关闭、焦点只在抽屉里循环、Esc 关闭、关上后焦点回到原处；打开、关上时换按钮上的字（格子宽度不变） | 按钮是指向 `#menu` 的链接，用 CSS `:target` 也能打开抽屉 |
 | 「返回」（丁） | `back.js` | `a[data-back]`、`data-back-template`；`<html data-page-name>` | 见 8.4 | 写着「返回首页」的首页链接 |
 | 单张大图 | `lightbox.js` | 见下面的说明 | 打开、左右切换、滑动、Esc、点任意处关闭；地址栏跟着换（第 6.2 节） | 格子是去单张大图页的普通链接 |
-| 单张大图页 | `photo-page.js` | `main[data-photo-page]`；上一张、下一张 `a[data-photo-step]`，「关闭」`a[data-photo-close]` | ← → 和滑动去前后一张（`location.replace`，不加历史）；Esc、点任意处、「关闭」：是从大图刷新出来的就后退，直接打开的就去所在列表；说明太高时照片缩小 | 都是普通链接 |
+| 单张大图页 | `photo-page.js` | `main[data-photo-page]`（`data-photo-home`：这种语言的首页）；上一张、下一张 `a[data-photo-step]`，「关闭」`a[data-photo-close]` | ← → 和滑动去前后一张（`location.replace`，不加历史）；Esc、点任意处、「关闭」：从本站来的后退回上一页，从外面来的去所在列表（见下）；说明太高时照片缩小 | 都是普通链接 |
 | 首图轮播 | `carousel.js` | `[data-carousel]`；幻灯片 `[data-slide]`（播报文字 `data-live`）、圆点 `[data-dot]`、左下角每一张的一组 `[data-now]`、暂停按钮 `[data-play]`（`data-state`，两种名字 `data-label-play`、`data-label-pause`）；顶栏 `[data-top]`（首页内联脚本切换 `.over`） | 自动播放、暂停、圆点、滑动、键盘；系统设置了减少动态效果时不自动播放 | 只显示第一张，带「进入系列」链接 |
 | 系列卡片 | `deck.js` | `[data-deck]`；列表 `[data-deck-list]`、箭头那一组 `[data-deck-arrows]`（先写 `hidden`）、两个箭头 `button[data-step]`（-1、1） | 电脑上的左右箭头 | 原生横向滚动，箭头隐藏 |
 | 切换语言 | 离开时 `lang-switch.js`；到达时内联的 `CarryRuntime`（`<head>` 一段、`<body>` 最后一段） | `a[data-lang-switch]`；各块上的 `data-key`；`<body>` 最后的 `#ag-end`；404 的语言按钮是 `[data-nf-swap]`，归 404 的内联脚本 | 记下看到哪里，新页面第一次显示前恢复；只给语言切换做跨页过渡（6.5） | 普通链接，整页打开，回到顶上 |
@@ -998,9 +1001,9 @@ const { view, chrome } = Astro.props;
 - 格子上的文字（`PhotoCell.astro` 写）：
   - `data-title`、`data-caption`（几段，JSON 数组），各带 `-lang`；
   - 拍摄参数 `data-exposure`（焦距、光圈、快门、ISO）、`data-gear`（相机、镜头），JSON 数组，每一项一个元素，「·」由 CSS 加（DESIGN 3.11「拍摄参数」）；
-  - `data-date`：拍摄年月，只在全部照片上有；
+  - `data-date`：拍摄年月，从哪里打开都有，大图里跟在标题后面（DESIGN 3.11 标题行，用户 2026-12-11 选了位置 1）；
   - `data-from-title`、`data-from-lang`、`data-from-href`：「来自 X」。
-  - 原来计划的一个 `data-meta` 拆成了上面几个：拍摄参数要分两行、每项一个元素，年月和「来自」在另一行。
+  - 原来计划的一个 `data-meta` 拆成了上面几个：拍摄参数要分两行、每项一个元素，年月跟在标题后面，「来自」单独一行。
 - 格子里的 `<picture>`：大图复制一份，去掉懒加载，换上自己的 `sizes`（5.3）；
 - 外壳（`[data-lb]`）上的模板：`data-position-template`（「{i} / {n}」）、`data-live-open`、`data-live-switch`（读屏播报）、`data-title-sep`、`data-from-template`（「来自 {t}」）；外壳里每一块的钩子都是 `data-lb-*`。
 
@@ -1020,6 +1023,10 @@ const { view, chrome } = Astro.props;
   - X 的来源页是 A 的地址，所以 X 上的「返回」写的是 A 的名字，点了也回到 A。
   - 按着 Ctrl、Cmd 等点击时不拦截，照常在新标签页打开，原来的大图不动。
 - **从缓存恢复页面时**（`pageshow`）：按当前地址校正大图的开关。是 A 的地址就关着，是 `/p/<id>/` 就打开那一张。
+- **单张大图页的「关闭」**（DESIGN 3.11）：从本站来的后退，规则和「返回」一样（`lib/back-target.js`：同源的来源页，历史多于一条，刚切换了语言的不算）。另外两种也算从本站来的：
+  - 这一条记录是大图开着时留下的（`history.state.lightbox`，大图开着时刷新了）；
+  - 从上一张、下一张换过来的：换过来时来源页是上一张，认不出最早从哪来，所以换之前把结果记进 `sessionStorage`（`page-memory.js` 的 `passClose`），新页面认出来源页就是记下的那一页才用（`takeClose`，读了就删）。
+  - 所以从大图刷新、再切换语言以后，「关闭」去另一种语言的所在列表。
 - **大图开着时刷新**：刷新出来的是单张大图页。历史里 A 那一条和大图那一条原来共用一个文档，刷新换掉的是这个共用的文档，所以从单张大图页后退到 A 只换地址、不换内容。`photo-page.js` 在 `popstate` 时发现地址变了就重新读一遍（M3 实测 Chrome 是这样）。单张大图页上 Esc、「关闭」：历史状态里有 `lightbox` 就后退回 A，否则去所在列表。
 - **没选的做法**：先 `history.back()` 再跳。要等 `popstate` 回来才能跳，两次导航，时序靠不住。
 - **M3 的测试用例**（质检在 Chrome 和 Safari 上各走一遍，手机也走一遍）：
@@ -1148,7 +1155,7 @@ const { view, chrome } = Astro.props;
 | Lighthouse 性能、无障碍、最佳实践、SEO | 手机和电脑都 ≥ 90 | 质检每个模块量一次，中英文页各抽几页 |
 | CLS | < 0.1 | 图片按比例占位；等高行同步排版（8.3） |
 | LCP | 每页最先看到的那一块不懒加载 | 视图给每张图写好 `loading`、`priority`：<br>• 首页第 1 页：首图第一张 `fetchpriority="high"`；<br>• 精选第 2 页起（翻页停在精选）、系列页、全部照片各页、全部系列：第一块的前 `EAGER_COUNT` 张不懒加载，第 1 张加 `fetchpriority="high"`。精选第 2 页起的首图第一张也不懒加载，但不加优先；<br>• 其余都懒加载。<br>`EAGER_COUNT` 先定 6，在 `image-presets.js`，M2 按实测调 |
-| 脚本 | 每页合计 ≤ 20KB（压缩前） | `verify-dist` 统计并检查 |
+| 脚本 | 每页合计 ≤ 24KB（压缩前）。原来是 20KB：M3 的大图脚本跟首页一起加载（压缩后约 8KB），首页合计约 22KB，组长 2026-12-11 定放宽到 24KB（没选：大图脚本等点了照片再下载，第一次打开大图会慢一下） | `verify-dist` 统计并检查；首页中英文的 Lighthouse 手机分照样 ≥ 90 |
 | 样式 | 每页合计 ≤ 40KB | 同上 |
 | 单页 HTML | ≤ 150KB | 同上（全部照片每页 24 张，远低于这个数） |
 | 整站 | ≤ 950MB（GitHub Pages 上限 1GB） | 第 5.3 节 |
@@ -1343,8 +1350,8 @@ const { view, chrome } = Astro.props;
 | 照片淡入 | 6 秒才下载完的照片照样淡入；淡入脚本下载失败时照片 4 秒后照样出现 | `npm run check:browser` 的第三段：用 DevTools 协议扣住一张照片的下载、让淡入脚本下载失败 | 工程 |
 | 照片格子的读屏名字 | Chrome 算出来的名字和 DESIGN 3.4 的规则逐格一样；触屏上说明看不见、名字照样完整 | `npm run check:browser` 的第四段：读 Chrome 的无障碍树，和 `scripts/lib/verify/cell-name.js` 按视图拼的对照。电脑、模拟触屏各一遍；本地服务器去掉格子里的 alt 再一遍（`?cells=noalt`），覆盖「只有标题」「两样都没有」。Chrome 在只给读屏的 `.vh` 前面会多一个空格（「01 / 07 ，系列第 1 张」），读出来一样，对照时不算 | 工程 |
 | 图片够清楚 | 每一格下载的那一档不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外） | `npm run check:browser` 的第五段：320×2、390×3、720×1、1024、1440、2560 宽，每个系列页、首页、全部照片 | 工程 |
-| 首页（M4） | 顶栏在首图上透明、打开时不变色；轮播的圆点、键盘、自动播放（用户切换后重新计时）、暂停、减少动态效果、手机滑动；卡片箭头；切换语言时轮播停在同一张、卡片位置不变（第一次画之前就设好），到了接着放；没有脚本时只有第一张；有第 2 页时翻页停在标题处、焦点在标题上 | `npm run check:browser` 的第六段。正式内容只有 1 页，翻页用每页 6 张的测试构建再跑一遍；视图（首图文字、张数、拼图、页码列表）有单元测试 | 工程 |
-| 单张大图（M3） | 从系列页、首页精选、全部照片打开（中英文）：地址、历史、范围名、位置、标题、说明、「来自」、拍摄年月、读屏播报、焦点、锁定和 `inert`；← →、按钮、手机滑动（短的、偏竖的不算，刚滑过的点击不算）；Esc、「关闭」、点照片关上，滚动位置和焦点回到原处，前进又打开；Tab 只在大图里转；8.2 的 5 个后退用例；开着时刷新；单张大图页的键盘、语言按钮、Esc；没有脚本时格子、上一张下一张、「关闭」都是普通链接；拍摄参数全有、部分、全缺、超长镜头名 × 1280、390、320 × 中英文 × 竖图横图（缺的行不出现、每项不超出、说明不压到底部提示）；下载的那一档够清楚 | `npm run check:browser` 的第七段，约 3 分钟。视图（文字、拍摄参数怎么拼、单张大图页的前后张和所在列表）、`swipe.js`、`lightbox-text.js` 有单元测试 | 工程 |
+| 首页（M4） | 顶栏在首图上透明、打开时不变色；轮播的圆点、键盘、自动播放（用户切换后重新计时）、暂停、减少动态效果（默认暂停；自己点了播放切换语言后接着放；切换语言时新页面露出来那一刻屏幕里的照片都好了）、手机滑动；卡片箭头；切换语言时轮播停在同一张、卡片位置不变（第一次画之前就设好），到了接着放；没有脚本时只有第一张；有第 2 页时翻页停在标题处、焦点在标题上 | `npm run check:browser` 的第六段。正式内容只有 1 页，翻页用每页 6 张的测试构建再跑一遍；视图（首图文字、张数、拼图、页码列表）有单元测试 | 工程 |
+| 单张大图（M3） | 从系列页、首页精选、全部照片打开（中英文）：地址、历史、范围名、位置、标题、说明、「来自」、拍摄年月、读屏播报、焦点、锁定和 `inert`；← →、按钮、手机滑动（短的、偏竖的不算，刚滑过的点击不算）；Esc、「关闭」、点照片关上，滚动位置和焦点回到原处，前进又打开；Tab 只在大图里转；8.2 的 5 个后退用例；开着时刷新；单张大图页的键盘、语言按钮、Esc；没有脚本时格子、上一张下一张、「关闭」都是普通链接；拍摄参数全有、部分、全缺、超长镜头名 × 1280、390、320 × 中英文 × 竖图横图（缺的行不出现、每项不超出、说明不压到底部提示）；标题行有标题有年月、没标题有年月、有标题没年月、两样都没有、英文长标题（年月整个换行、按基线跟在标题后面、说明的上边距）；单张大图页的「关闭」（从本站来、从别的网站来、换到下一张以后、刷新再切换语言以后）、到头的按钮、320 宽时顶部一行只缩范围名、手机上没有脚本时的底部按钮；每一张照片的单张大图页（中英文）和视图对照；下载的那一档够清楚 | `npm run check:browser` 的第七段，约 3 分钟。视图（文字、拍摄参数怎么拼、单张大图页的前后张和所在列表）、`swipe.js`、`lightbox-text.js` 有单元测试 | 工程 |
 | 检查不会卡住 | `check:browser` 每一步最多 90 秒、整个最多 15 分钟、发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，关掉 Chrome，退出码 1（M2 质检问题 5）。每一段一开始就换上这一段的步名（「读屏名字：准备（打开 Chrome、开启无障碍功能）」），准备工作卡住时报得对（问题 6）。正常结束、出错、超时都等 Chrome 退出后删掉它的临时资料夹（`afterglow-chrome-*`，每个 50–130MB，问题 7）；中途按 Ctrl+C、被结束（SIGINT、SIGTERM）也一样收尾，退出码 130、143 | 用两份故意卡住的副本验过：一步永远不结束（看门的计时器）、一条命令 Chrome 永远不回应（出错）；跑到一半发 SIGINT、SIGTERM，和像终端按 Ctrl+C 那样发给整组进程 | 工程 |
 
 **`verify-dist` 加的检查**：

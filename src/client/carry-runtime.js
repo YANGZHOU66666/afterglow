@@ -10,7 +10,10 @@
  *   浏览器只好放弃过渡（「Page already revealed」），那个过渡页面拿不到，控制台报 Uncaught (in promise)。
  *   只给语言切换做跨页过渡：别的跳转在 pageswap（旧页面）、pagereveal（新页面）里跳过。
  *   算数时还把各个行为登记的状态放到 window.__agCarry，首页轮播、系列卡片的内联调用读它（carousel-dom.js）。
- * - <body> 最后、#ag-end 前面调用 window.__agArrive：第一次显示前滚到「同一块离屏幕顶端同样远」的地方。
+ * - <body> 最后、#ag-end 前面调用 window.__agArrive：第一次显示前滚到「同一块离屏幕顶端同样远」的地方；
+ *   屏幕里的照片改成马上加载、开始解码（window.__agReady）。
+ * - 系统要求减少动态效果时不交叉淡入：旧页面一直盖着（global.css 的 ag-hold，最多 HOLD_MS），等屏幕里的照片解码好了
+ *   一下子换过去（carryHold），不露出模糊的占位图（M4 质检问题 1：原来新页面第一帧就显示，照片还没解码，闪一下模糊）。
  * 这里只能有 export function（architecture.test 检查），不能 import。
  */
 
@@ -79,12 +82,13 @@ export function carryHead(w, o) {
   const quiet = (/** @type {any} */ v) => {
     for (const p of [v.ready, v.updateCallbackDone, v.finished]) if (p) p.catch(function () {});
   };
-  // 新页面：不是语言切换打开的，跳过过渡
+  // 新页面：不是语言切换打开的，跳过过渡；减少动态效果时等照片解码好了再换过去
   w.addEventListener('pagereveal', function (/** @type {any} */ e) {
     const v = e.viewTransition;
     if (v) {
       quiet(v);
       if (!first) v.skipTransition();
+      else if (w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches) carryHold(w, v);
     }
     first = false;
   });
@@ -102,6 +106,52 @@ export function carryHead(w, o) {
     }
     if (!to || !carryFits(read(), to, Date.now())) v.skipTransition();
   });
+}
+
+/**
+ * 减少动态效果时：过渡准备好以后，旧页面先盖着（global.css 给旧、新两层的 ag-hold 动画，新的一层透明），
+ * 屏幕里的照片都解码好了（window.__agReady）就让动画马上结束，新页面一下子出现，中间没有动作。
+ * 万一一直等不到，动画自己 HOLD_MS 后结束（global.css 的时长）。
+ * @param {any} w window @param {any} v 这次跨页过渡
+ */
+export function carryHold(w, v) {
+  v.ready.then(function () {
+    const anims = w.document.getAnimations().filter(function (/** @type {any} */ a) {
+      return a.effect && typeof a.effect.pseudoElement === 'string' && a.effect.pseudoElement.indexOf('::view-transition') === 0;
+    });
+    const done = function () {
+      for (const a of anims) {
+        try {
+          a.finish();
+        } catch (e) {
+          // 已经结束了
+        }
+      }
+    };
+    Promise.resolve(w.__agReady).then(done, done);
+  }, function () {});
+}
+
+/**
+ * 屏幕里看得见的照片：马上加载（不再等懒加载），同步画（decoding="sync"），开始解码；全部解码好（或者失败）时完成。
+ * 切换语言时照片多半已经在缓存里（两种语言用同一批图片），差的只是解码的这几十毫秒。
+ * @param {any} w window
+ * @returns {Promise<unknown>}
+ */
+export function decodeInView(w) {
+  const vw = w.innerWidth;
+  const vh = w.innerHeight;
+  const jobs = [];
+  for (const img of w.document.querySelectorAll('img')) {
+    const r = img.getBoundingClientRect();
+    if (!r.width || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+    if (w.getComputedStyle(img).visibility !== 'visible') continue;
+    if (img.loading === 'lazy') img.loading = 'eager';
+    // 换过去的那一帧就画出来：async 时 Chrome 可能先画一帧空的（露出模糊的占位图），下一帧才补上照片
+    img.decoding = 'sync';
+    if (img.decode) jobs.push(img.decode().catch(function () {}));
+  }
+  return Promise.all(jobs);
 }
 
 /**
@@ -132,6 +182,7 @@ export function carryArrive(w, rec) {
     w.scrollTo(0, w.scrollY + el.getBoundingClientRect().top - y);
   };
   place();
+  w.__agReady = decodeInView(w);
   // 用键盘切换的：焦点放到语言按钮上（不滚动），接着按 Tab 不用从头来
   if (rec.kb) {
     const a = d.querySelector('a[data-lang-switch]');

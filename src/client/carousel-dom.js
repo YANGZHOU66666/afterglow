@@ -81,7 +81,8 @@ export function topOver(w, hero) {
 }
 
 /**
- * HeroCarousel 后面那一行调用：接着放切换语言前的那一张，暂停了的保持暂停；系统要求减少动态效果时默认暂停。
+ * HeroCarousel 后面那一行调用：接着放切换语言前的那一张，播放还是暂停照切换前按钮的状态；
+ * 系统要求减少动态效果时只决定默认（没有带过来的状态时）暂停：用户自己点了播放的，切换后接着放（M4 质检问题 4）。
  * @param {any} w window @param {any} hero
  */
 export function heroArrive(w, hero) {
@@ -90,7 +91,7 @@ export function heroArrive(w, hero) {
   let paused = still;
   if (carried && typeof carried === 'object') {
     if (typeof carried.i === 'number') heroShow(hero, carried.i);
-    paused = !!carried.paused || still;
+    if (typeof carried.paused === 'boolean') paused = carried.paused;
   }
   heroPlay(hero, paused);
   topOver(w, hero);
