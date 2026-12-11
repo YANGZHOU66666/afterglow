@@ -1,0 +1,28 @@
+---
+/**
+ * 全部系列（DESIGN 3.6）：页头（返回、标题、说明、个数），下面所有系列的卡片排成网格，一页看完；页尾的返回。
+ */
+import Base from '../layouts/Base.astro';
+import PageHead from '../components/PageHead.astro';
+import SeriesCard from '../components/SeriesCard.astro';
+import type { AllSeriesView } from '../views/pages.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: AllSeriesView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+const { ui } = chrome;
+---
+<Base meta={view} chrome={chrome}>
+  <PageHead title={{ text: ui.allSeries }} intro={{ paragraphs: [ui.allSeriesLede] }} count={ui.seriesCount(view.cards.length)} back={view.back} ui={ui} />
+  <section class="grid-sec" aria-label={ui.series} data-key="series">
+    <ul class="grid">{view.cards.map((card) => <SeriesCard card={card} ui={ui} />)}</ul>
+  </section>
+</Base>
+
+<style>
+  .grid-sec { padding: 0 var(--pad); }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: clamp(36px, 4vw, 56px) clamp(16px, 2vw, 28px); }
+</style>

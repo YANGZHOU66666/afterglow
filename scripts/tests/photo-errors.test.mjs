@@ -7,20 +7,32 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
-import { hasSips } from '../lib/heic.mjs';
-import { HARMLESS_WARNINGS, MAX_INPUT_PIXELS, onlyHarmlessWarnings } from '../lib/pipeline.mjs';
-import { PhotoProblem, damagedReminder, explainPhotoError } from '../lib/photo-errors.mjs';
-import { syncGallery } from '../lib/sync-core.mjs';
+import { hasSips } from '../lib/photos/heic.js';
+import { HARMLESS_WARNINGS, MAX_INPUT_PIXELS, onlyHarmlessWarnings } from '../lib/photos/pipeline.js';
+import { PhotoProblem, damagedReminder, explainPhotoError } from '../lib/photos/photo-errors.js';
+import { syncSite } from '../lib/sync.js';
+import { config, writeConfig } from './helpers.mjs';
 
 const SETTINGS = { maxEdge: 400, jpegQuality: 80, placeholderWidth: 16 };
 const noSips = hasSips() ? false : '这台电脑没有 sips';
-const SYNC_CORE = fileURLToPath(new URL('../lib/sync-core.mjs', import.meta.url));
+const SYNC = fileURLToPath(new URL('../lib/sync.js', import.meta.url));
+
+/**
+ * 把原图目录里 s/ 下的照片都写进配置，再同步。
+ * @param {string} root @param {string} originals @param {string[]} ids @param {Partial<Parameters<typeof syncSite>[0]>} [extra]
+ */
+async function syncAll(root, originals, ids, extra = {}) {
+  await writeConfig(originals, config({ s: ids }));
+  return syncSite({ root, originalsDir: originals, configFile: path.join(originals, 'afterglow.json'), settings: SETTINGS, ...extra });
+}
+const errorsOf = (/** @type {Awaited<ReturnType<typeof syncSite>>} */ r) => r.problems.filter((p) => p.level === 'error').map((p) => p.message);
+const warningsOf = (/** @type {Awaited<ReturnType<typeof syncSite>>} */ r) => r.problems.filter((p) => p.level === 'warning').map((p) => p.message);
 
 /** 一张有噪点的 JPEG（数据够多，截掉末尾一段一定会截到图像数据）。 */
 async function noisyJpeg() {
@@ -63,7 +75,7 @@ describe('explainPhotoError：英文原文 → 中文说明', () => {
     for (const [raw, expected] of cases) {
       const text = explainPhotoError(new Error(String(raw)));
       assert.match(text, /** @type {RegExp} */ (expected), String(raw));
-      assert.match(text, /移出这个文件夹/);
+      assert.match(text, /在配置里去掉它/);
       assertChinese(`x：${text}`);
     }
   });
@@ -90,7 +102,9 @@ describe('同步时遇到有问题的图片', () => {
     await mkdir(path.dirname(path.join(originals, rel)), { recursive: true });
     await writeFile(path.join(originals, rel), data);
   };
-  const sync = () => syncGallery({ root, originalsDir: originals, settings: SETTINGS, heicConverter: undefined });
+  const BAD = ['half', 'tail', 'empty', 'text', 'pano', ...(noSips ? [] : ['fake', 'cut'])];
+  /** @param {string[]} ids */
+  const sync = (ids) => syncAll(root, originals, ids);
   /** @param {string[]} errors @param {string} file */
   const errorFor = (errors, file) => {
     const found = errors.find((e) => e.startsWith(`s/${file}：`));
@@ -125,37 +139,45 @@ describe('同步时遇到有问题的图片', () => {
     await rm(tmp, { recursive: true, force: true });
   });
 
-  it('每个坏文件一条中文提示：原因 + 做法，好的照片照常处理', async () => {
-    const r = await sync();
-    assert.deepEqual(r.changes.added, ['s/ok.jpg']);
-    assert.match(errorFor(r.errors, 'half.jpg'), /打不开，可能没拷完整或者已经损坏。请重新导出一份放进来，或者先把它移出这个文件夹/);
-    assert.match(errorFor(r.errors, 'tail.jpg'), /可能没拷完整或者已经损坏/);
-    assert.match(errorFor(r.errors, 'empty.jpg'), /是空文件（0 字节）/);
-    assert.match(errorFor(r.errors, 'text.jpg'), /不是能识别的图片/);
-    const pano = errorFor(r.errors, 'pano.jpg');
+  it('每个坏文件一条中文提示：原因 + 做法；有坏文件时这次不发布', async () => {
+    const r = await sync(['ok', ...BAD]);
+    const errors = errorsOf(r);
+    assert.equal(r.changes.written, false, '有错误时什么都不发布');
+    assert.match(errorFor(errors, 'half.jpg'), /打不开，可能没拷完整或者已经损坏。请重新导出一份放进来，或者先在配置里去掉它（这次就不发布它）/);
+    assert.match(errorFor(errors, 'tail.jpg'), /可能没拷完整或者已经损坏/);
+    assert.match(errorFor(errors, 'empty.jpg'), /是空文件（0 字节）/);
+    assert.match(errorFor(errors, 'text.jpg'), /不是能识别的图片/);
+    const pano = errorFor(errors, 'pano.jpg');
     assert.match(pano, /图片太大：30000×9000，约 2\.70 亿像素，超过了能处理的上限（约 2\.68 亿像素）/);
     assert.match(pano, /先把它缩小/);
     assert.equal(MAX_INPUT_PIXELS, 268402689, '和 sharp 的默认上限一致');
     if (!noSips) {
-      assert.match(errorFor(r.errors, 'fake.heic'), /^s\/fake\.heic：HEIC 转换失败：这张照片打不开/);
-      assert.match(errorFor(r.errors, 'cut.heic'), /可能没拷完整或者已经损坏/);
+      assert.match(errorFor(errors, 'fake.heic'), /^s\/fake\.heic：HEIC 转换失败：这张照片打不开/);
+      assert.match(errorFor(errors, 'cut.heic'), /可能没拷完整或者已经损坏/);
     }
-    assert.equal(r.errors.length, noSips ? 5 : 7);
+    assert.equal(errors.length, noSips ? 5 : 7);
   });
 
-  it('改过的照片处理失败：提示里说明网站上先保留旧版本', async () => {
+  it('改过的照片处理失败：报错，网站上保持上一个版本', async () => {
+    const first = await sync(['ok']);
+    assert.deepEqual(errorsOf(first), []);
+    assert.deepEqual(first.changes.added, ['ok']);
+    const catalogFile = path.join(root, 'src', 'content', 'catalog.json');
+    const before = await readFile(catalogFile, 'utf8');
     const good = await noisyJpeg();
     await put('s/ok.jpg', good.subarray(0, 1000));
-    const r = await sync();
-    assert.match(errorFor(r.errors, 'ok.jpg'), /可能没拷完整或者已经损坏.*（网站上先保留旧版本）$/);
+    const r = await sync(['ok']);
+    assert.match(errorFor(errorsOf(r), 'ok.jpg'), /可能没拷完整或者已经损坏/);
+    assert.equal(await readFile(catalogFile, 'utf8'), before);
     await put('s/ok.jpg', good);
   });
 
-  it('终端上不会多出 libvips / sips 的英文警告', () => {
+  it('终端上不会多出 libvips / sips 的英文警告', async () => {
+    await writeConfig(originals, config({ s: ['ok', ...BAD] }));
     const script = `
-      const { syncGallery } = await import(${JSON.stringify(SYNC_CORE)});
-      const r = await syncGallery({ root: ${JSON.stringify(root)}, originalsDir: ${JSON.stringify(originals)}, settings: ${JSON.stringify(SETTINGS)}, force: true });
-      console.log(r.errors.length);
+      const { syncSite } = await import(${JSON.stringify(SYNC)});
+      const r = await syncSite({ root: ${JSON.stringify(root)}, originalsDir: ${JSON.stringify(originals)}, configFile: ${JSON.stringify(path.join(originals, 'afterglow.json'))}, settings: ${JSON.stringify(SETTINGS)}, force: true });
+      console.log(r.problems.filter((p) => p.level === 'error').length);
     `;
     const out = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
@@ -199,18 +221,21 @@ describe('问题 17：中间数据损坏（花屏）的 JPEG', () => {
     for (const [name, data] of Object.entries({ good, zeroed, flipped, extraBytes })) {
       await writeFile(path.join(originals, 's', `${name}.jpg`), data);
     }
-    const r = await syncGallery({ root: path.join(tmp, 'repo'), originalsDir: originals, settings: SETTINGS });
-    assert.deepEqual(r.errors, []);
-    assert.deepEqual(r.changes.added.sort(), ['s/extraBytes.jpg', 's/flipped.jpg', 's/good.jpg', 's/zeroed.jpg'], '都照常处理');
-    const flagged = r.warnings.filter((w) => w.includes('可能有损坏')).map((w) => w.split('：')[0]).sort();
+    const ids = ['good', 'zeroed', 'flipped', 'extra-bytes'];
+    await rename(path.join(originals, 's', 'extraBytes.jpg'), path.join(originals, 's', 'extra-bytes.jpg'));
+    const r = await syncAll(path.join(tmp, 'repo'), originals, ids);
+    assert.deepEqual(errorsOf(r), []);
+    assert.deepEqual(r.changes.added.sort(), ['extra-bytes', 'flipped', 'good', 'zeroed'], '都照常处理');
+    const flagged = warningsOf(r).filter((w) => w.includes('可能有损坏')).map((w) => w.split('：')[0]).sort();
     assert.deepEqual(flagged, ['s/flipped.jpg', 's/zeroed.jpg']);
-    const w = r.warnings.find((x) => x.startsWith('s/zeroed.jpg'));
+    assert.deepEqual(r.possiblyDamaged.sort(), ['s/flipped.jpg', 's/zeroed.jpg'], '交给 release 在结尾再列一次');
+    const w = warningsOf(r).find((x) => x.startsWith('s/zeroed.jpg'));
     assert.match(w ?? '', /^s\/zeroed\.jpg：这张照片可能有损坏.*请用 npm run preview 在预览里看一下显示是否正常；有花屏或者错位的话，请重新导出一份放进来$/);
 
     // 没改过的照片不再检查，也不再提示
-    const again = await syncGallery({ root: path.join(tmp, 'repo'), originalsDir: originals, settings: SETTINGS });
+    const again = await syncAll(path.join(tmp, 'repo'), originals, ids);
     assert.equal(again.changes.unchanged, 4);
-    assert.ok(!again.warnings.some((x) => x.includes('可能有损坏')));
+    assert.ok(!warningsOf(again).some((x) => x.includes('可能有损坏')));
   });
   it('问题 22：能确认无害的警告（SOS 参数写错、少量多余字节）不提醒；超过白名单的照样提醒', async () => {
     const sos = good.indexOf(Buffer.from([0xff, 0xda]));
@@ -244,10 +269,10 @@ describe('问题 17：中间数据损坏（花屏）的 JPEG', () => {
     const originals = path.join(tmp, 'originals-22');
     await mkdir(path.join(originals, 's'), { recursive: true });
     for (const [name, data] of Object.entries(samples)) await writeFile(path.join(originals, 's', `${name}.jpg`), data);
-    const r = await syncGallery({ root: path.join(tmp, 'repo-22'), originalsDir: originals, settings: SETTINGS });
-    assert.deepEqual(r.errors, []);
+    const r = await syncAll(path.join(tmp, 'repo-22'), originals, Object.keys(samples));
+    assert.deepEqual(errorsOf(r), []);
     assert.equal(r.changes.added.length, 5, '都照常处理');
-    const flagged = r.warnings.filter((w) => w.includes('可能有损坏')).map((w) => w.split('：')[0]);
+    const flagged = warningsOf(r).filter((w) => w.includes('可能有损坏')).map((w) => w.split('：')[0]);
     assert.deepEqual(flagged, ['s/extra-100.jpg'], '只有超过白名单的 100 个多余字节被提醒');
   });
 
@@ -264,14 +289,21 @@ describe('问题 17：中间数据损坏（花屏）的 JPEG', () => {
 });
 
 describe('问题 23：release 结尾的「可能有损坏」提醒', () => {
-  it('按有没有发布改写措辞，列出每张照片', () => {
+  it('按发布到了哪一步改写措辞，列出每张照片', () => {
     assert.equal(
-      damagedReminder(['a/1.jpg', 'b/2.jpg'], false),
+      damagedReminder(['a/1.jpg', 'b/2.jpg'], 'local'),
       '! 还没有发布。这 2 张照片可能有损坏，请用 npm run preview 看一下显示是否正常；有花屏或者错位的话，重新导出一份放进来再发布：\n' +
         '  ! a/1.jpg\n  ! b/2.jpg',
     );
-    const published = damagedReminder(['a/1.jpg'], true);
-    assert.match(published, /^! 已经发布。这 1 张照片可能有损坏，请等网站更新后打开网站看一下显示是否正常；/);
-    assert.doesNotMatch(published, /preview/);
+    const pushed = damagedReminder(['a/1.jpg'], 'pushed');
+    assert.match(pushed, /^! 已经发布。这 1 张照片可能有损坏，请等网站更新后打开网站看一下显示是否正常；/);
+    assert.doesNotMatch(pushed, /preview/);
+  });
+
+  it('GitHub 上本来就是最新的：网站已经是这个版本，不说「请等网站更新后」', () => {
+    const live = damagedReminder(['a/1.jpg'], 'live');
+    assert.match(live, /^! 已经发布。这 1 张照片可能有损坏，请打开网站看一下显示是否正常；有花屏或者错位的话，重新导出一份放进来，再运行一次 npm run release：/);
+    assert.doesNotMatch(live, /等网站更新/);
+    assert.doesNotMatch(live, /preview/);
   });
 });

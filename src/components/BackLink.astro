@@ -1,0 +1,24 @@
+---
+/**
+ * 「返回」（丁）（ARCHITECTURE.md 7.2、8.4，DESIGN 3.8）。构建时写好「返回首页」、去这种语言的首页（没有脚本时就是它）；
+ * back.js 认出是从本站点进来的，就换成「返回 + 上一页的名字」并改成后退。文字模板按页面语言写在链接上：
+ * data-back 是认不出名字时只写的「返回」，data-back-template 是「返回{name}」。
+ */
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  back: { href: string; label: string };
+  ui: ChromeView['ui'];
+}
+const { back, ui } = Astro.props;
+---
+<a class="back-in" href={back.href} data-back={ui.back} data-back-template={ui.backTo('{name}')}>{back.label}</a>
+<script>
+  import '../client/back.js';
+</script>
+
+<style>
+  .back-in { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; min-height: var(--hit); margin-left: -6px; padding: 0 12px 0 6px; font-size: var(--fs-body); color: var(--sub-on); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .back-in::before { content: ""; flex: none; width: 8px; height: 8px; border-left: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateX(2px) rotate(45deg); }
+  .back-in:hover { color: var(--ink); }
+</style>

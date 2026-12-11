@@ -43,3 +43,14 @@ describe('deploy.yml 的权限', () => {
     assert.ok(!build.some((l) => /write/.test(l)), build.join('\n'));
   });
 });
+
+describe('deploy.yml 构建前先检查（ARCHITECTURE.md 10.1）', () => {
+  it('npm test 和 astro check 在构建那一步之前', () => {
+    const build = block('  build:');
+    const at = (/** @type {RegExp} */ re) => build.findIndex((l) => re.test(l));
+    const test = at(/^run: npm test$/), check = at(/^run: npx astro check$/), astro = at(/^uses: withastro\/action@/);
+    assert.ok(test >= 0 && check >= 0 && astro >= 0, build.join('\n'));
+    assert.ok(test < astro && check < astro);
+  });
+});
+

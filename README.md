@@ -21,49 +21,69 @@
 
 ## 内容从哪来
 
-网站内容全部来自仓库外面的 `originals/` 文件夹，不需要手动编辑任何数据文件：
+网站内容全部来自仓库外面的 `originals/` 文件夹：照片文件，加一个配置文件 `afterglow.json`。
 
 ```
 originals/
-├── _site.md              可选：站名、首页介绍
-├── bay-area-dusk/        一个子文件夹 = 一个系列；文件夹名就是网址 /photos/bay-area-dusk/
-│   ├── _series.md        可选：系列标题、排序、封面、介绍
-│   ├── 01-xxx.jpg        照片，默认按文件名排序
-│   └── 01-xxx.md         可选：和照片同名的文字（标题、说明、是否首页精选……）
-├── new-york-autumn/
-└── _模板/                带注释的文字文件示例
+├── afterglow.json        配置：站名、系列、每个系列放哪些照片、精选、照片的文字（中文、英文）
+├── bay-area-dusk/        照片放在哪个文件夹都行，文件夹只是方便自己整理
+│   ├── 01-xxx.jpg
+│   └── 02-xxx.jpg
+├── 新拍的/
+│   └── 18-yyy.jpg
+└── _模板/                以 _ 或 . 开头的文件夹不读；. 开头的文件不读，_ 开头的文件照常读（相机给的 _MG_1234.JPG）
 ```
 
-- 以 `_` 或 `.` 开头的文件和文件夹都不处理。
-- 系列文件夹名只能用英文小写字母、数字和连字符。
-- 照片格式：JPEG（包括 `.jfif`、`.jpe`）、PNG、TIFF、WebP、AVIF。iPhone 的 HEIC/HEIF 在 Mac 上会自动转换（用系统自带的 `sips`，临时文件放在 `.cache/`，用完即删）；在没有 `sips` 的电脑上会跳过并提示。RAW、GIF、BMP、PSD 等其他格式不支持，同步时会提示并跳过，请先导出成 JPEG；视频也会跳过。
-- 所有文字文件都可以不写：系列标题会用文件夹名，照片按文件名排序，封面用第一张。
+- **照片的名字就是文件名去掉扩展名**（`01-xxx.jpg` 叫 `01-xxx`），也是它的网址 `/photos/p/01-xxx/`。只能用英文小写字母、数字和连字符；两张照片不能同名（放在不同文件夹也不行）。
+- **只有写进配置的照片才会发布**：在某个系列的 `photos` 里，或者在首页精选 `home.featured` 里。没写进去的照片留在 `originals/` 里也没关系，同步时会提醒一句「先不发布」。
+- 照片格式：JPEG（包括 `.jfif`、`.jpe`）、PNG、TIFF、WebP、AVIF。iPhone 的 HEIC/HEIF 在 Mac 上会自动转换（用系统自带的 `sips`，临时文件放在 `.cache/`，用完即删）；没有 `sips` 的电脑上，新的 HEIC 会报错、请先导出成 JPEG，已经发布过的保留现有版本。RAW、GIF、BMP、PSD 等其他格式不支持，请先导出成 JPEG；视频不读。
+
+配置文件怎么写，照 `schema/afterglow.example.json`（17 张照片的完整示例）。要点：
+
+| 位置 | 写什么 |
+|---|---|
+| `site` | `title` 站名、`languages`（`["zh"]` 或 `["zh", "en"]`）、`tagline` 一句话、`intro` 首页介绍 |
+| `settings` | `heroCount` 首图轮播张数、`featuredPerPage` 精选每页张数、`allPhotosPerPage` 全部照片每页张数、`drawerSeries` 目录里列几个系列 |
+| `home` | `hero` 首图轮播（不写就用首页系列的封面）、`featured` 精选、`series` 首页放哪几个系列 |
+| `series` | 一个系列一项：`id`（网址，例如 `/photos/bay-area-dusk/`）、`title`、`intro`、`cover`（不写用第一张）、`photos`（照片的名字，按这个顺序显示） |
+| `photos` | 照片的文字，都可以不写：`title` 标题、`caption` 说明、`alt` 图片描述（给读屏软件）、`date` 拍摄时间（不写就用照片自带的） |
+| `about` | 关于页：`text` 正文、`contacts` 联系方式（每一项：`label` 名称，写平台名，越短越好，可以中英各写一份；`handle` 账号，显示在名称右边，不翻译、只写一份，不写就不显示；`url` 链接，`mailto:` 或网址） |
+| `links` | 页脚和目录底部的其他站点 |
+
+- 文字可以只写中文（`"title": "外滩"`），也可以中英文都写（`"title": { "zh": "外滩", "en": "The Bund" }`）。缺英文的地方，英文页上先显示中文。
+- 长文字（介绍、说明）可以写成列表，一项一段。
+- 用 VS Code 打开配置文件，会按 `schema/afterglow.schema.json` 提示每个字段、标出写错的地方。
+- 写错时 `sync` 会停下来，说明是第几行、怎么改，什么都不会发布。先检查不发布：`npm run config:check`。
 
 ## 常用命令
 
 | 命令 | 做什么 |
 |---|---|
-| `npm run sync` | 把 `originals/` 同步到网站（只处理新增或改过的照片，删掉的一并删掉），然后本地构建并检查 |
+| `npm run sync` | 按配置把 `originals/` 同步到网站（只处理新增或改过的照片，配置里去掉的一并删掉），然后本地构建并检查 |
+| `npm run config:check` | 只检查配置：写法、字段、和照片文件对不对得上。加 `-- --missing-en` 列出还没写英文的地方 |
 | `npm run release` | 一键发布：`sync` + 提交生成的文件 + 推送到 GitHub，GitHub 随后自动更新网站。加 `-- --no-push` 只提交不推送 |
 | `npm run preview` | 在本机预览构建好的网站：<http://localhost:4321/photos/> |
 | `npm run dev` | 开发模式 |
-| `npm test` | 自动测试（图片处理、文字解析、增删改同步） |
+| `npm test` | 自动测试（配置检查、图片处理、增删改同步、页面数据） |
+| `npm run schema` | 改了配置的格式以后，重新生成 `schema/afterglow.schema.json` |
 | `npm run check` | TypeScript 类型检查 |
+| `npm run check:browser` | 构建以后，在本机的 Chrome（无界面）里点一遍语言按钮、普通链接、404，控制台有错误就失败。找不到 Chrome 时跳过 |
 
 命令的参数要写在 `--` 后面，例如 `npm run release -- --no-push`。少写了中间的 `--`，npm 会把参数当成它自己的设置；脚本会认出来、照你的意思办，并提醒下次的完整写法（`--no-push` 被吞掉时也绝不会推送）。
 
-`sync` 和 `release` 会自动往上找名叫 `originals` 的文件夹，也可以用 `npm run sync -- --originals <目录>` 或环境变量 `AFTERGLOW_ORIGINALS` 指定。
-一次要删掉一半以上（且至少 5 张）照片、或者同步完网站上一张照片都不剩时，`sync` 会停下来，确认无误后运行 `npm run release -- --allow-delete`（或 `npm run sync -- --allow-delete`）。
+`sync` 和 `release` 会自动往上找名叫 `originals` 的文件夹，也可以用 `npm run sync -- --originals <目录>` 或环境变量 `AFTERGLOW_ORIGINALS` 指定。配置文件默认是原图目录里的 `afterglow.json`，也可以用 `--config <文件>` 指定。
+一次要删掉一半以上（且至少 5 张）照片时，`sync` 会停下来，确认无误后照提示运行 `npm run release -- --allow-delete`（或 `npm run sync -- --allow-delete`）。
 
 ### 加一张新照片
 
-1. 把照片放进 `originals/` 里对应的系列文件夹（用访达拖进去就行）。
-2. （可选）旁边放一个同名的 `.md` 写标题和说明，格式照 `originals/_模板/照片同名.md`。
-3. 打开终端，进到 `photos` 文件夹（见「第一次使用」第 3 步），运行 `npm run release`。
+1. 把照片放进 `originals/`（用访达拖进去就行，哪个文件夹都可以）。
+2. 打开 `originals/afterglow.json`，把照片的名字（文件名去掉扩展名）加进某个系列的 `photos`；想写标题、说明，在 `photos` 里加一项。
+3. 在「访达」里双击 `更新网站.command`（它会打开终端、运行 `npm run release`，跑完按任意键关窗口）。
+   也可以自己打开终端，进到 `photos` 文件夹（见「第一次使用」第 3 步），运行 `npm run release`。
    想先在本机看看效果：运行 `npm run sync`，再运行 `npm run preview`，用浏览器打开 <http://localhost:4321/photos/>（看完在终端按 Ctrl+C 退出）。
 4. 看到「✓ 已推送」就完成了，GitHub 会在几分钟内更新网站。如果看到「✗」，照着提示改好，再运行一次。
 
-改文字、删照片、加系列都是一样：改文件夹，然后运行 `npm run release`。
+改文字、删照片、加系列都是一样：改配置文件（和照片），然后运行 `npm run release`。
 
 ## 隐私
 
@@ -76,57 +96,12 @@ originals/
 
 `npm run sync` 生成两样东西，都要提交（GitHub Actions 读不到本机的 `originals/`），都不要手改：
 
-- `src/assets/photos/<系列>/<照片>.jpg`：网页母版图。构建时 Astro 的 `<Picture>` 再从它生成 AVIF/WebP 和多种尺寸。
-- `src/content/gallery.json`：全站文字和照片信息，格式定义在 `src/lib/content-model.mjs`。
+- `src/assets/photos/<照片>.<指纹>.jpg`：网页母版图（指纹是图片内容的前 8 位 sha256，图换了文件名就跟着换）。构建时 Astro 的 `<Picture>` 再从它生成 AVIF/WebP 和多种尺寸。
+- `src/content/catalog.json`：发布数据，格式定义在 `src/model/catalog-schema.js`。文字已经统一成 `{ zh, en? }`，图片信息（尺寸、平均色、占位图）也在里面。
 
-页面通过三个 content collection 读取（定义在 `src/content.config.ts`，取数据用 `src/lib/gallery.ts`）：
+页面怎么读：`src/data/site-data.js` 读 `catalog.json` → `src/views/`（纯函数，按语言算出每一页要显示什么）→ `src/pages/[...path].astro` 生成每一页。代码分层和约定见 `docs/ARCHITECTURE.md`。
 
-**site**（只有一条）：`title` 站名、`summary` 首页介绍的纯文本摘要；正文用 `render()`。
-
-**series**：`id` 文件夹名（网址）、`title`、`summary`、`cover`（引用 photos）、`order`；正文（系列介绍）用 `render()`。
-
-**photos**：id 是 `系列/照片名`。
-
-| 字段 | 说明 |
-|---|---|
-| `series` | 所属系列（引用 series） |
-| `slug` | 照片在网址里的名字，由文件名生成 |
-| `order` | 在系列里的位置，从 1 开始 |
-| `image` | 母版图，直接交给 `<Picture>` / `<Image>` |
-| `title`、`alt` | 用户写的标题、替代文字，可能没有 |
-| `featured` | 是否首页精选 |
-| `width`、`height` | 母版图尺寸 |
-| `placeholder` | 16px 宽的模糊占位图（WebP data URI） |
-| `exif` | 拍摄参数，可能没有：`camera` `lens` `focalLength` `aperture` `shutter` `iso` `takenAt` |
-| `summary` | 照片说明的纯文本摘要；正文用 `render()` |
-
-文字文件的字段（中文名，也接受括号里的英文名）：
-
-| 文件 | 字段 |
-|---|---|
-| `_site.md` | 标题 (title) |
-| `_series.md` | 标题 (title)、排序 (order)、封面 (cover) |
-| `照片名.md` | 标题 (title)、精选 (featured)、排序 (order)、替代文字 (alt)、相机 (camera)、镜头 (lens)、焦距 (focalLength)、光圈 (aperture)、快门 (shutter)、ISO / 感光度 (iso)、拍摄日期 (takenAt) |
-
-文字文件的写法：
-
-```
----
-标题: 黄昏: 金门大桥
-精选: 是
-# 以 # 开头的整行是注释
----
-这里是照片说明，可以写多段，支持 Markdown。
-<!-- 这样的注释不会发布 -->
-```
-
-- 头部写在开头两行 `---` 之间（三个英文减号，单独一行）。文件开头的空行不算数。
-- 每行一个「字段名: 值」。冒号用中文「：」也行，冒号后面空不空格都行，行首多了空格或 Tab 也没关系。
-- 只在**第一个**冒号处分开，后面的内容原样当文字：`标题: 黄昏: 金门大桥` 的标题就是「黄昏: 金门大桥」；`#`、`*`、`[ ]`、`@`、`&`、`007` 这些都原样保留。
-- 整段值被一对引号包住时（`"…"`、`'…'`、`“…”`、`‘…’`），去掉这对引号；其他位置的引号原样保留。
-- 头部的值都是一行。要写多行的文字（介绍、说明）写在正文里，也就是第二条 `---` 的下面。
-- 写错时 `sync` 会停下来，说明是哪个文件第几行、怎么改，什么都不会发布。少了结尾的 `---`、字段名写错、同一个字段写两次都算写错。
-- 文件要存成 UTF-8 编码（Mac 的「文本编辑」选「纯文本」即可）。
+`.cache/` 是本机缓存（原图指纹、处理中的临时文件），不进仓库，删掉也没关系，下次同步会重新算。
 
 ## 配置
 

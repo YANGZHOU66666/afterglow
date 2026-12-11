@@ -1,0 +1,19 @@
+---
+/**
+ * 全部照片（每一页）。M1 的简版：顶栏、页头（返回、标题、说明）、页尾的返回、页脚。按年份的等高行和翻页在 M2 做。
+ */
+import Base from '../layouts/Base.astro';
+import PageHead from '../components/PageHead.astro';
+import type { AllPhotosView } from '../views/pages.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: AllPhotosView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+const { ui } = chrome;
+---
+<Base meta={view} chrome={chrome}>
+  <PageHead title={{ text: ui.allPhotos }} intro={{ paragraphs: [ui.allPhotosLede] }} back={view.back} ui={ui} />
+</Base>

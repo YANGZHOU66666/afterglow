@@ -1,0 +1,115 @@
+---
+/**
+ * 目录（侧边抽屉）和遮罩（ARCHITECTURE.md 7.2，DESIGN 3.2）。遮罩紧跟在抽屉后面（没有脚本时用 #menu:target + 遮罩 选中它）。
+ * 从上到下：系列（前 X 个，多了加「查看全部 N 个系列」）· 全部照片 · 关于 · 联系方式 ·（底部）我的其他网站（只列已上线的，没有就整块不显示）。
+ * 当前系列名字加下划线，张数前写「正在看 · 」（写在页面里，读屏也读得到）；当前是全部照片、关于时那一行加下划线；404 没有当前项。
+ * 「关闭」的字也放在文字槽里（ChromeView.slots.close），✕ 在最右边。行为在 drawer.js（TopBar 引入）。
+ */
+import Photo from './Photo.astro';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  chrome: ChromeView;
+  /** id 的后缀（404 的英文块是 "-en"） */
+  idSuffix?: string;
+}
+const { chrome, idSuffix = '' } = Astro.props;
+const { ui, slots, drawer } = chrome;
+const id = (name: string) => `${name}${idSuffix}`;
+const current = (page: 'all-photos' | 'about') => (drawer.currentPage === page ? 'page' : undefined);
+---
+<div class="drawer" id={id('menu')} role="dialog" aria-modal="true" aria-labelledby={id('menu-h')} data-drawer>
+  <div class="dh">
+    <h2 id={id('menu-h')}>{ui.contents}</h2>
+    <a class="close" href="#_" data-drawer-close><span class="x" aria-hidden="true"></span><span class="lbl"><span class="t">{ui.close}</span>{slots.close.map((w) => <span class="sz" lang={w.lang} aria-hidden="true">{w.text}</span>)}</span></a>
+  </div>
+  <div class="db">
+    <nav class="m-sec" aria-labelledby={id('ser-h')}>
+      <h3 class="m-lab" id={id('ser-h')}>{ui.series}</h3>
+      <ul class="mlist">
+        {drawer.series.map((s) => (
+          <li>
+            <a href={s.href} aria-current={s.current ? 'page' : undefined}>
+              <Photo picture={s.thumb} preset="thumb" class="th" />
+              <span class="nm" lang={s.title.lang}>{s.title.text}</span>
+              <span class="ct">{s.current && <span class="cur">{ui.viewing} · </span>}{ui.photoCount(s.count)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {drawer.allSeries && <a class="m-all" href={drawer.allSeries.href} aria-current={drawer.currentPage === 'all-series' ? 'page' : undefined}>{ui.seeAllSeries(drawer.allSeries.total)}</a>}
+    </nav>
+    <div class="m-sec"><a class="m-row" href={drawer.allPhotosHref} aria-current={current('all-photos')}>{ui.allPhotos}</a></div>
+    <div class="m-sec"><a class="m-row" href={drawer.aboutHref} aria-current={current('about')}>{ui.aboutContact}</a></div>
+  </div>
+  {drawer.links.length > 0 && (
+    <div class="df">
+      <p class="m-lab" id={id('others-h')}>{ui.otherSites}</p>
+      <nav class="others" aria-labelledby={id('others-h')}>{drawer.links.map((l) => <a href={l.href} lang={l.label.lang}>{l.label.text}</a>)}</nav>
+    </div>
+  )}
+</div>
+<div class="scrim" aria-hidden="true" data-drawer-scrim></div>
+
+<style>
+  /* 从右边滑出，玻璃底；遮罩盖住顶栏（层级：顶栏 30 < 遮罩 35 < 抽屉 40） */
+  .drawer {
+    position: fixed; z-index: var(--z-drawer); top: 0; right: 0; bottom: 0; width: var(--drawer-w);
+    display: flex; flex-direction: column; border-left: 1px solid var(--rule);
+    background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    transform: translateX(100%); visibility: hidden;
+    transition: transform var(--t-drawer) var(--ease-drawer), visibility 0s var(--t-drawer);
+  }
+  .drawer.is-open { transform: none; visibility: visible; transition: transform var(--t-drawer) var(--ease-drawer); }
+  .scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: var(--scrim); opacity: 0; visibility: hidden; transition: opacity var(--t-scrim) ease, visibility 0s var(--t-scrim); }
+  .scrim.is-open { opacity: 1; visibility: visible; transition: opacity var(--t-scrim) ease; }
+  /* 没有脚本时：「目录」指向 #menu，用 :target 打开；「关闭」指向 #_ 关上（页面不跳） */
+  :global(html:not(.js)) .drawer:target { transform: none; visibility: visible; }
+  :global(html:not(.js)) .drawer:target + .scrim { opacity: 1; visibility: visible; }
+
+  .dh { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--bar); padding: 0 24px 0 28px; border-bottom: 1px solid var(--rule); }
+  .dh h2 { margin: 0; font-size: var(--fs-btn); font-weight: 400; color: var(--sub-on); }
+  .close { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 10px; height: var(--hit); margin-right: -10px; padding: 0 10px; font-size: var(--fs-btn); color: var(--sub-on); }
+  .close:hover { color: var(--ink); }
+
+  .db { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 28px 20px; }
+  .df { flex: none; padding: 4px 28px 14px; border-top: 1px solid var(--rule); }
+  .m-lab { margin: 0 0 4px; font-size: var(--fs-small); font-weight: 400; color: var(--sub); }
+  .df .m-lab { margin: 12px 0 0; }
+  .m-sec + .m-sec { margin-top: 6px; padding-top: 2px; border-top: 1px solid var(--rule); }
+
+  /* 系列：缩略图 3:2（--thumb-w 宽）· 名字 · 张数 */
+  .mlist { list-style: none; margin: 0; padding: 0; }
+  .mlist li + li { border-top: 1px solid var(--rule); }
+  .mlist a { display: grid; grid-template-columns: var(--thumb-w) minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: var(--row); padding: 6px 0; }
+  .th { aspect-ratio: 3 / 2; }
+  .th :global(img) { height: 100%; object-fit: cover; }
+  .nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-body); line-height: 1.4; }
+  .ct { font-size: var(--fs-small); line-height: 1.5; color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cur { color: var(--ink); }
+  .mlist a:hover .nm, .mlist a[aria-current] .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+
+  .m-all, .m-row { display: flex; align-items: center; gap: 10px; min-height: var(--row); }
+  .m-all { border-top: 1px solid var(--rule); font-size: var(--fs-desc); color: var(--sub-on); }
+  .m-row { font-size: var(--fs-row); }
+  .m-all::after, .m-row::after { content: ""; width: 7px; height: 7px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); opacity: .7; }
+  .m-row::after { margin-left: auto; }
+  .m-all:hover, .m-row:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+  .m-all[aria-current], .m-row[aria-current] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+
+  .others { display: flex; flex-wrap: wrap; gap: 0 28px; }
+  .others a { display: inline-flex; align-items: center; gap: 8px; min-height: var(--hit); font-size: var(--fs-btn); color: var(--sub-on); }
+  .others a:hover { color: var(--ink); }
+  .others a::after { content: ""; width: 6px; height: 6px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); opacity: .7; }
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .drawer { background: var(--glass-solid); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .drawer { background: var(--opaque); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  @media (max-width: 720px) {
+    .db, .dh { padding-left: 20px; padding-right: 16px; }
+    .df { padding-left: 20px; padding-right: 20px; }
+  }
+</style>

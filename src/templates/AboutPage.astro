@@ -1,0 +1,65 @@
+---
+/**
+ * 关于（DESIGN 3.10）：页头（返回、标题），左边正文（1–7 列），右边联系方式（9–12 列）；手机上上下排。页尾的返回。
+ * 文字和联系方式都来自配置。切换语言时认「同一块」：正文 about、每一段 about:n，联系方式 contact、每一项 contact:n。
+ * 联系方式每一行：名称最宽占一半，不到一半时一行写完、不缩，超过一半时折行（DESIGN 3.10，M1 质检问题 2）；
+ * 账号在右边剩下的地方靠右、放不下就折行不省略（在「@」「.」前面优先折）；箭头一直在最右边。
+ * 有账号的链接带 aria-label「名称 账号」（视图的 name），读屏名字不被 <wbr> 拆开。
+ * 名称和账号之间写一个空格（M1 质检问题 9）：flex 里不占位置、排版不变；没有它，链接看得见的文字连成
+ * 「Emailyou@example.com」，和 aria-label 对不上（axe 的 label-content-name-mismatch）。
+ */
+import Base from '../layouts/Base.astro';
+import PageHead from '../components/PageHead.astro';
+import type { AboutView } from '../views/pages.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: AboutView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+const { ui } = chrome;
+const { text, contacts } = view;
+---
+<Base meta={view} chrome={chrome}>
+  <PageHead title={{ text: ui.about }} back={view.back} ui={ui} />
+  <div class="about">
+    {text && (
+      <div class="ab-txt" lang={text.lang} data-key="about">
+        {text.paragraphs.map((p, i) => <p data-key={text.keys[i]}>{p}</p>)}
+      </div>
+    )}
+    {contacts.length > 0 && (
+      <section class="ab-ct" aria-labelledby="h-ct">
+        <h2 id="h-ct" data-key="contact">{ui.contact}</h2>
+        <ul class="contact">
+          {contacts.map((c) => (
+            <li data-key={c.key}><a href={c.href} aria-label={c.name?.text} lang={c.name?.lang}><span class="k" lang={c.label.lang}>{c.label.text}</span>{c.handle && (<>{' '}
+              <span class="v" lang={c.handle.lang}>{c.handle.pieces.map((p, i) => <>{i > 0 && <wbr />}{p}</>)}</span>
+            </>)}</a></li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </div>
+</Base>
+
+<style>
+  .about { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--cols-gap); padding: 0 var(--pad); }
+  .ab-txt { grid-column: 1 / 8; font-size: var(--fs-about); font-weight: 300; line-height: var(--lh-about); color: var(--sub-on); }
+  .ab-txt p { margin: 0 0 1em; max-width: 30em; }
+  .ab-ct { grid-column: 9 / 13; }
+  .ab-ct h2 { margin: 0 0 8px; font-size: var(--fs-small); font-weight: 400; color: var(--sub); }
+  .contact { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
+  .contact li { border-top: 1px solid var(--rule); }
+  .contact a { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
+  .contact .k { flex: 0 0 auto; max-width: 50%; font-size: var(--fs-row); line-height: 1.4; overflow-wrap: anywhere; }
+  .contact .v { flex: 1 1 0; min-width: 0; font-size: var(--fs-small); line-height: 1.5; color: var(--sub); text-align: right; overflow-wrap: anywhere; }
+  /* margin-left: auto：没写账号（没有 .v）时箭头也在最右边 */
+  .contact a::after { content: ""; flex: none; margin-left: auto; width: 6px; height: 6px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); opacity: .6; }
+  .contact a:hover .k { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+  @media (max-width: 720px) {
+    .about { display: block; }
+    .ab-ct { margin-top: 40px; }
+  }
+</style>

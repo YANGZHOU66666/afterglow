@@ -10,10 +10,10 @@
 > - 定稿原型 `design/m1/v6/`；`docs/DESIGN.md`（设计变量、组件、界面文字总表，第 9 节组长的决定）
 > - main 上的 M0 代码（4a6b619）
 >
-> 附件，都在 `docs/architecture/`：
-> - `types.d.ts`：类型和接口，只有声明，`tsc --strict` 0 错误
-> - `afterglow.schema.json`：配置文件的 JSON Schema 草稿，由实验里的 zod schema 生成
-> - `afterglow.example.json`：用 17 张样张写的中英双语示例配置，zod 和 ajv 各验证了一遍
+> 附件：
+> - `docs/architecture/types.d.ts`：类型和接口，只有声明，`tsc --strict` 0 错误
+> - `schema/afterglow.example.json`：用 17 张样张写的中英双语示例配置（地基第 2 步从 `docs/architecture/` 搬到这里）
+> - `schema/afterglow.schema.json`：配置文件的 JSON Schema，由 `npm run schema` 从 zod schema 生成（地基第 2 步起不再手放草稿）
 >
 > 这是设计，不是实现：现有脚本的行为没有改，也没有写页面代码。
 
@@ -96,7 +96,7 @@
 | 规则 | 只写在这里 | 谁会用 |
 |---|---|---|
 | `/photos` 前缀、域名 | `site.config.mjs` | `astro.config.mjs`、`core/routes`、`verify-dist` |
-| 每种页面的网址长什么样（含语言前缀）；用到哪些顶层网址段（`TOP_SEGMENTS`）、静态文件夹（`ASSET_DIRS`） | `src/core/routes.js` | 视图、网址表、`verify-dist`、保留名单 |
+| 每种页面的网址长什么样（含语言前缀）；用到哪些顶层网址段（`TOP_SEGMENTS`）、静态文件夹（`ASSET_DIRS`）、网站图标的文件（`SITE_ICONS`） | `src/core/routes.js` | 视图、网址表、`verify-dist`、保留名单、`SiteIcons.astro`、架构测试 |
 | 系列 id 不能用的名字 | 不手写：`src/model/reserved.js` 把 `TOP_SEGMENTS`、`ASSET_DIRS`、所有语言代码合起来 | 配置校验 |
 | 翻页链接的锚点名（`featured`、`by-date`） | `src/views/pager.js` | 首页、全部照片的视图；组件拿它当那一块的 `id` |
 | 切换语言时认「同一块」的 key（`p:<照片 id>`、`s:<系列 id>`、块名） | `src/views/keys.js`（`keyOf`） | 视图、组件写 `data-key`；`CarryRuntime` 只按 key 找，不认识它的写法（6.5） |
@@ -178,6 +178,8 @@ flowchart LR
 | 处理图片 | 同上。新母版图只写进暂存区 `.cache/stage/` |
 | 发布 | 分三步：① 写新母版图，文件名带内容指纹，不覆盖旧的；② 一次性替换 `catalog.json`，先写临时文件再改名；③ 删掉不再用的旧母版图。①、② 之间中断时，`catalog.json` 还是旧的，旧母版图也都在，仓库里永远是一个完整的版本 |
 | `release` | 同步、构建、检查任何一步失败就停，不提交、不推送（M0 已经这样） |
+| 同时跑了两个 | `sync`、`release` 开始时在 `.cache/update.lock` 记下进程号；第二个进来说「已经在更新了，请等上一个窗口跑完」，什么都不动，退出码 4（`BUSY_EXIT`）：「更新网站.command」看到它只说「等上一个窗口跑完，再双击一次这个文件」，不说「照着改好」（M1 质检问题 7）。记的进程已经不在（上次被强制关掉）或者锁超过 12 小时，就清掉重拿。`release` 启动的 `sync` 用 `release` 的锁 |
+| 意外的错误（程序的问题） | 各命令最外层接住：先用中文说「出了意外的错误」，请用户把下面的「技术信息」整段发给帮他维护网站的人（比如贴给 Claude），技术细节放在后面。退出码 1 |
 | 构建前（CI） | 先跑 `npm test`：界面文字两种语言齐不齐、架构规则、各层单元测试。不过就停，不构建、不部署 |
 | 构建（CI） | `site-data` 用 `catalog-schema` 检查发布数据。不对就抛出中文错误，构建失败，部署那一步不会运行，线上还是上一个版本 |
 | `verify-dist` | 发现坏链、前缀不对、语言标记不对、图片带元数据、超出体积预算时失败，不部署 |
@@ -220,7 +222,7 @@ flowchart LR
 | `dates.js` | 拍摄时间的校验、规范化、拆出年月日 | `parsePhotoDate` | 无 | 配置字段名、显示成什么样 | 单元测试：闰年、月底、不存在的日期（沿用 M0 问题 18 的用例） |
 | `paginate.js` | 分页规则 | `pageSizes`、`mergeShortTail`、`paginateByYear` | 无 | 照片、页面 | 单元测试 + 性质测试：总数不变、顺序不变、除最后一页外每页正好 N 张、最后一页 ≥ N/3、一年不被切出一小截 |
 | `justify.js` | 等高行的换行（动态规划，算法参考原型 v6） | `justifyRows` | 无。**不能有 import，顶层只有 `export function`**：构建时剥掉 `export` 内联进页面（8.3） | DOM、屏幕 | 单元测试：每行高度在 0.7–1.45 倍之间、顺序不变、全景照片、只有 1 张 |
-| `routes.js` | 所有网址，含语言前缀；网站占用的顶层网址段和静态文件夹 | `createRoutes(basePath, locale)`、`toPathParam`、`localeOfPath`、`TOP_SEGMENTS`、`ASSET_DIRS` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应、第一段都在 `TOP_SEGMENTS` 里 |
+| `routes.js` | 所有网址，含语言前缀；网站占用的顶层网址段和静态文件夹；网站图标的文件和 `<link>` 写法 | `createRoutes(basePath, locale, pathPrefix)`、`toPathParam`、`localeOfPath`、`TOP_SEGMENTS`、`ASSET_DIRS`、`SITE_ICONS` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应、第一段都在 `TOP_SEGMENTS` 里 |
 
 ### 2.2 L1 数据契约和语言 `src/model/`、`src/i18n/`
 
@@ -255,11 +257,15 @@ flowchart LR
 | `lib/catalog/diff.js` | 和上次比：增、删、改、文字变化，用于汇总和提交说明 | `diffCatalog` | 无 | — | 沿用 M0 `gallery-diff` 的用例 |
 | `lib/publish.js` | 一次性发布：写母版图 → 替换 `catalog.json` → 清理旧图；删除保险 | `publish` | `node:fs` | 配置 | 在中途模拟失败，检查仓库仍然完整 |
 | `lib/cli-options.js`、`preflight.js` | 命令行参数、开工前检查 | 不变 | — | — | 沿用 M0 |
+| `lib/lock.js` | 同时只能跑一个 `sync` / `release`：`.cache/update.lock` 记进程号，进程不在了的锁清掉 | `holdLock`、`acquireLock` | `node:fs` | 配置、照片 | 临时目录：锁住、清旧锁、`release` 带的 `sync` 不拦 |
+| `lib/confirm-delete.js` | 双击「更新网站」时删除保险怎么问：列出要删的照片，输入 y 才继续 | `deletePrompt`、`askYes` | `node:readline` | — | 假输入：只有 y、yes 算同意 |
+| `lib/crash.js` | 命令最外层的错误：意外的错误先说中文，技术信息放后面；故意停下的（`Halt`）原样显示 | `describeFailure`、`Halt` | 无 | — | 快照；命令行端到端 |
 | `sync.mjs` | 命令：把上面几步串起来，打印结果 | CLI | 上面全部 | — | 端到端（临时目录） |
 | `release.mjs` | 命令：同步 → 构建 → 检查 → 提交 → 推送 | CLI | `sync`、git | 配置的写法 | 沿用 M0 的端到端测试 |
 | `config-check.mjs`（新） | 命令：只检查配置和照片对不对得上、哪里缺英文、`$schema` 找不找得到，不处理图片，几秒出结果 | CLI | `readConfig`、`scan`、`planCatalog` | — | 端到端 |
 | `schema.mjs`（新） | 命令：由 zod schema 生成 `schema/afterglow.schema.json` | CLI | `config-schema` | — | 生成结果和仓库里的一致（忘了重新生成就失败） |
 | `verify-dist.mjs` | 构建结果检查（第 12 节） | CLI | L0 `routes`、L1 | 原图 | 沿用 + 新用例 |
+| `lib/verify/languages.js` | 只看 `dist/` 里的网页查语言：`hreflang` 目标存在、指回来；中英页按网址规则一一对应；语言按钮去对应的那一页 | `checkLanguagePairs` | L1 `LOCALES` | 视图 | 手写的页面：对的、指错的、缺页、多语言 |
 
 ### 2.4 L3 视图 `src/views/`
 
@@ -338,6 +344,7 @@ flowchart LR
   - 构建输出和 `public/` 的顶层文件夹 `ASSET_DIRS`，现在是 `_astro`、`fonts`；
   - 所有语言代码，现在是 `zh`、`en`。
 - 以后加一种页面、加一个静态文件夹、加一种语言，名单自动跟上。漏了的话架构测试会报：`routes` 生成的网址第一段不在 `TOP_SEGMENTS` 里，或者 `public/` 下多了一个不在 `ASSET_DIRS` 里的文件夹。
+- `public/` 顶层还有网站图标的三个文件（`SITE_ICONS`，DESIGN 3.17）。文件名带点，系列 id 只能用小写字母、数字、连字符，不会重名，所以不进保留名单。架构测试检查 `public/` 顶层只有这三个文件。
 
 ### 3.3 文件改名、换图
 
@@ -346,7 +353,8 @@ flowchart LR
 | **换图**：文件名不变，内容换了 | 内容指纹变了 | 重新处理，母版图换新指纹的文件名，旧的在发布后删掉。网址不变 |
 | **改名** | 旧 id 不见了，又多了一个**内容指纹一样**的新文件 | 配置里还写着旧名字，所以报 error，提示精确到行：「照片 `01-a` 不见了，但多了一张内容完全一样的 `01-b.jpg`，像是改了名。请把配置里的 `01-a` 改成 `01-b`（第 12、40、88 行）」 |
 | **删掉一张照片** | 配置里还引用着它时报 error，指出每一处引用；没被引用的照片本来就没发布，什么都不用做 | — |
-| **删掉很多**（发布的照片少了 5 张以上，或者少了一半以上） | 和上次的 `catalog.json` 比 | 沿用 M0 的删除保险：要加 `--allow-delete` |
+| **删掉很多**（发布的照片少了 5 张以上，并且少了原来的一半以上） | 和上次的 `catalog.json` 比 | 沿用 M0 的删除保险：命令行要加 `--allow-delete`；双击「更新网站」时在窗口里列出要删哪几张，问「确定吗？」，输入 y 回车才继续；否则什么都不改，只说一句「✗ 没有删除，这次什么都没改，也没有发布。」（不算出错，但退出码是 3，`release` 和 `.command` 认出它就不再接别的话） |
+| **上次的 `catalog.json` 读不出来**（git 冲突标记、只写了一半、格式版本不对） | 读上次的 `catalog.json` 时 | 算不出会删掉哪些，整次停下，一张都不删，说明可以用 git 恢复它，或者确认后加 `--allow-delete`（双击时同样在窗口里问）。确认继续时没法和上次比（每张都会算成「新增」），结尾不报新增多少张，说「上次的发布记录读不出来，没法和上次比，这次按配置重新写了一份」（M1 质检问题 7）。`config:check` 只提醒 |
 
 改名会让这张照片的网址变掉，旧链接会 404。v1 先接受。以后需要时，可以在配置里加一个 `redirects` 表，再在构建时生成跳转页（做法同第 9 节场景 4），现在不做。
 
@@ -411,7 +419,7 @@ flowchart LR
 
 ### 4.2 字段
 
-完整的例子见 `docs/architecture/afterglow.example.json`，说明见附录 A。「默认」一栏写「—」的是必填项。
+完整的例子见 `schema/afterglow.example.json`，说明见附录 A。「默认」一栏写「—」的是必填项。
 
 表里「文字」都可以写两种语言：只有中文时直接写 `"…"`；有英文时写成 `{ "zh": "…", "en": "…" }`。「几段」表示还可以写成 `["第一段", "第二段"]`。
 
@@ -443,7 +451,7 @@ flowchart LR
 | `photos.<照片>.mainSeries` | 系列 id | 第一个包含它的系列 | 「来自 X」写哪个系列 |
 | `photos.<照片>.exif` | 相机、镜头、焦距、光圈、快门、ISO | 照片里的 | 手写的拍摄参数，覆盖照片自带的（决定 2） |
 | `about.text` | 文字，可分段 | 没有 | 「关于」页的正文 |
-| `about.contacts` | 列表：`{ label, url }` | `[]` | 联系方式，`label` 是文字 |
+| `about.contacts` | 列表：`{ label, handle?, url }` | `[]` | 联系方式（DESIGN 3.10）：`label` 名称是文字（可以中英各一份）；`handle` 账号，显示在名称右边，不翻译、只写一份，不写就不显示；有汉字时照退回中文的规则在英文页上带 `lang`。视图在账号的「@」「.」前面插 `<wbr>` |
 | `links` | 列表：`{ label, url }` | `[]` | 另外两个站，上线了才写进来 |
 
 **字段名用英文**（决定 4）：
@@ -534,7 +542,7 @@ flowchart LR
 | `$schema` 找不到（警告） | `第 2 行：「$schema」写的 ../photos/schema/afterglow.schema.json 找不到，编辑器里不会有提示。照现在的文件夹，应该写 …` |
 
 **sync、release、构建各怎么表现**：
-- **sync**：三关全部跑完，把所有问题一次列出来，不是遇到第一个就停。有 error 时退出码 1，仓库不动；只有 warning 时照常发布，结尾再列一次 warning。缺英文只在结尾汇总成一行加前几处，不刷屏。
+- **sync**：三关全部跑完，把所有问题一次列出来，不是遇到第一个就停。有 error 时退出码 1，仓库不动；只有 warning 时照常发布，结尾再列一次 warning。缺英文只在结尾汇总成一行加前几处，不刷屏；联系方式、其他网站直接写出是哪一个（「其他网站「博客」的名称」）。
 - **release**：同步没通过就停，不提交、不推送。
 - **构建**：只检查 `catalog.json` 的格式。它是生成的，不对说明有人手改了或者版本不匹配，提示「重新运行 npm run sync」。
 - **`npm run config:check`**（新命令）：只跑三关、不处理图片，几秒出结果，适合手改配置后先检查一遍。加 `--missing-en` 列出全部缺英文的地方。
@@ -563,7 +571,7 @@ originals/
 │   └── …
 ├── 2025-上海/
 │   └── 14-shanghai-pudong-skyline-night.jpg
-└── _模板/                   以 _ 或 . 开头的文件夹不读
+└── _模板/                   以 _ 或 . 开头的文件夹不读；. 开头的文件不读，_ 开头的文件照常读（_MG_1234.JPG）
 ```
 
 - 照片可以放在 `originals/` 下的任何一层文件夹。**文件夹没有含义**：系列由配置决定。
@@ -601,7 +609,7 @@ originals/
 | 等高行的格子（也给大图用） | 400、800、1200、1600、2400 | 按行高估算 | 每页最先看到的那一块：前 `EAGER_COUNT` 张不懒加载，第 1 张加 `fetchpriority="high"`；其余懒加载（8.6） |
 | 首图轮播 | 960、1600、2400 | `100vw` | 第一张不懒加载，首页第 1 页它还加 `fetchpriority="high"`；其余懒加载 |
 | 系列卡片 | 400、800 | 卡片宽度 | 懒加载；全部系列页上前几张同格子的规则 |
-| 目录里的小图 | 120、240 | 固定 | 懒加载 |
+| 目录里的小图 | 120、240 | `48px`：显示的宽度（`tokens.css` 的 `--thumb-w`，测试对照）。1 倍屏、2 倍屏下载 120，3 倍屏 240（M1 质检问题 3） | 懒加载 |
 | 分享卡片 | 1200 JPEG | — | — |
 
 - **格式**：AVIF + WebP。回退图用 WebP，不再另出 JPEG：Chrome 和 Safari 都支持 WebP，这样每张照片能省约 200KB。
@@ -646,7 +654,8 @@ originals/
   - 只在 `/photos/` 下面，`/photos/` 仍然是摄影站的入口；
   - 跨站链接只用 `/`、`/blog/`，由 `routes.external` 原样输出、不加任何前缀；
   - 站点地图在 `/photos/sitemap-index.xml`，和第 3 节根站 `robots.txt` 要列的地址一致；
-  - `verify-dist` 允许的跨站链接从发布数据的 `links` 读，不再写死。
+  - `verify-dist` 允许的跨站链接从发布数据的 `links` 和 `about.contacts` 读，不再写死；
+  - 网站图标用 `/photos/` 下面自己的三份（INTEGRATION v1.2 第 3 节，DESIGN 3.17）：每页（包括 404）的 `<head>` 都写明，不靠根目录的 `/favicon.ico`（那是根站的）。`npm run check:browser` 里浏览器要了 `/photos/` 以外的地址就算错。
 
 ### 6.2 单张大图的网址
 
@@ -701,7 +710,7 @@ originals/
 - `<title>` 默认写「找不到这一页 · Afterglow」，脚本按网址换成英文的。
 - **有脚本时只显示一种**：页面里一段很小的内联脚本看地址。在 `/photos/en/` 下，就只显示英文那一块，`<html lang>` 改成 `en`，标题改成英文；否则只显示中文。
 - **语言按钮**：写法和别的页面一样（「中 / EN」）。没有脚本时去另一种语言的首页；有脚本时直接把显示的那一块换成另一种语言，不跳转、网址不变（第 6.5 节；已定，组长 2026-12-10）。
-- **没有脚本时**（DESIGN 3.14，已定）：两块都显示。中文块完整在上；英文块只显示它自己的页头（「404」、标题、说明、「Go to Home」），它的顶栏、目录、页脚在没有脚本时用 CSS 藏起来（`html:not(.js)`），中间一条分隔线。
+- **没有脚本时**（DESIGN 3.14，已定）：两块都显示。中文块完整在上；英文块只显示它自己的页头（「404」、标题、说明、「Go to the home page」），它的顶栏、目录、页脚在没有脚本时用 CSS 藏起来（`html:not(.js)`），中间一条分隔线。
 
 **404 里的链接和资源只能用绝对路径**：
 - 原因：GitHub Pages 会在任何找不到的网址上返回 `404.html`，地址栏还是访客输入的那个网址，例如 `/photos/en/a/b/c/`。页面里的 `../x.css`、`fonts/a.woff2` 这类相对路径会按这个网址去找，层数一变就全错了。
@@ -768,8 +777,9 @@ originals/
 - 乙、丙、丁能做到「真的不换页」，但用户看到的差别和甲很小，代价是多十几 KB 脚本、改动所有交互，或者每个组件都要写两份，得不偿失。
 
 **甲的做法**（对照第 8 版原型 `design/m1/v8/shared/v8.js` 第 12 段、`v8.css`，和 DESIGN 2.6、3.16）：
-- **样式**（`src/styles/global.css`）：
-  - `@view-transition { navigation: auto; }`，新旧两页整页交叉淡入，.25s ease；
+- **样式**：
+  - 开关 `@view-transition { navigation: auto; }`：新旧两页整页交叉淡入。它不在 `global.css` 里，而是由 `CarryRuntime` 内联进每页 `<head>`，放在任何外部样式之前（写在 `src/styles/view-transition.js`，只此一处）。原因：新页面认这个开关时，外部样式可能还没到，浏览器就放弃过渡，报「ViewTransition opt-in disabled」（M1 质检问题 1：平时约 1%；不用缓存、80ms 延迟、CPU 慢 6 倍时 80 次里 80 次。内联以后两种情况都是 0 次）；
+  - 过渡本身的样子在 `src/styles/global.css`：.25s ease；
   - 系统要求减少动态效果时不淡入（过渡动画设成 none），照样停在原处；
   - `html.carried` 时关掉所有 CSS 过渡，免得顶栏变色、照片淡入、轮播换张在淡入的同时自己又动一下。
 - **只有语言按钮带过渡**（决定 15）：
@@ -787,8 +797,9 @@ originals/
 - **到达时**：一段内联脚本 `CarryRuntime`，不打包，和等高行同一种做法（8.3），分两处：
   - **`<head>` 里**（约 0.4KB）：读记录，网址对得上、15 秒以内才算数。算数时：
     - 给 `<html>` 加 `carried`；
-    - 插入 `<link rel="expect" href="#ag-end" blocking="render">`，让浏览器等整页读完再第一次显示（`#ag-end` 是 `<body>` 最后的一个空元素）。只在切换语言时插，平时打开页面不受影响；
-    - 登记 `pagereveal`（见上）。
+    - 留着 `<head>` 里的 `<link rel="expect" href="#ag-end" blocking="render">`，让浏览器等整页读完再第一次显示（`#ag-end` 是 `<body>` 最后的一个空元素）。这个 link 每页都写在 HTML 里，紧挨在这段脚本前面（和原型一样）；不算数时脚本马上删掉它，平时打开页面不用等；
+    - 登记 `pagereveal`（见上）；
+    - 登记 `unhandledrejection`：浏览器自己放弃的跨页过渡（例如新页面在过渡开始前已经显示出来，Chrome 报「Transition was aborted because of invalid state. Page already revealed」），页面拿不到那个过渡，没法在它的 promise 上接住，只能在这里认出来、不让它进控制台。只认 `InvalidStateError`/`AbortError` 且消息以「Transition was aborted/skipped」开头的，别的拒绝照常报。
   - **`<body>` 最后、`#ag-end` 前面**（约 0.6KB），在第一次显示之前：
     - 滚到「同一块离屏幕顶端同样远」的地方。按那一块对齐，不按滚动距离：两种语言页头文字长短不同，同一张照片离页面顶部的距离不一样（设计实测系列页差 30–40px）；
     - 新页面上找不到那一块时（比如关于页两种语言的段数不同），对齐它所在的大块；记录是在最顶上的，就留在最顶上；
@@ -815,7 +826,9 @@ originals/
 
 **实现时还要实测**（质检）：
 - iPhone 上的 Safari：有没有淡入、停没停在原来那张。caniuse 上 iOS 的 Safari 还不支持 `rel="expect"`，第一次显示的时机由浏览器自己决定：如果整页没读完就先显示了，会在淡入以后再跳一下。要实测多不多；
-- Chrome 认不认脚本插入的 `rel="expect"`：不认的话改成每页都写在 HTML 里（原型就是这样）。代价是每次打开都要等整页 HTML 读完才显示；我们的页面 HTML 压缩后十几 KB，影响很小，但 Lighthouse 要复测；
+- ~~Chrome 认不认脚本插入的 `rel="expect"`~~（M1 已改）：组长在应用内浏览器（Chrome 156）里切换语言后，新页面控制台报 `Uncaught (in promise) InvalidStateError: … Page already revealed`。这是新页面的跨页过渡被浏览器放弃时拒绝的 `ready`：新页面在过渡开始前就显示出来了，页面拿不到这个过渡。改成每页都写在 HTML 里，不算数时脚本马上删掉（普通打开不用等整页读完），再加上面的 `unhandledrejection` 兜底。本机 Chrome 158 上新旧两种写法都停在原处、都不报错，应用内浏览器里也只偶尔出现过一次，所以没能稳定复现原来的报错；Lighthouse 要复测；
+- 控制台不能有错误：`npm run check:browser`（构建以后）在无界面 Chrome 里来回点语言按钮（鼠标、键盘）、点普通链接、404 原地换块，正常显示、不画帧各跑一遍，有错误就失败；
+- 慢网也有淡入：`npm run check:browser` 在不用缓存、80ms 延迟、CPU 慢 4 倍时切换语言 4 次，每次新页面的 `pagereveal` 里都要有过渡；`verify-dist` 核对每页 `<head>` 里正好有一段开关、在所有外部样式之前，构建出来的样式文件里没有第二份；
 - 不支持跨页过渡的浏览器（Firefox）：没有淡入，但停在原位；
 - 减少动态效果：不淡入，停在原位；
 - 没有脚本时：普通跳转，回到顶上。
@@ -895,14 +908,14 @@ const { view, chrome } = Astro.props;
 | 组件 | 接收什么（都来自视图） | 用到的浏览器行为 |
 |---|---|---|
 | `Base.astro`（布局） | `PageMeta`、`ChromeView`；`head` 插槽（模板往里放 `RowsRuntime`）；每页都放 `CarryRuntime` 的两段（`<head>` 里一段，`<body>` 最后一段加 `#ag-end`） | 切换语言到达时的内联脚本（6.5） |
-| `TopBar.astro` | 站名、首页网址、语言按钮、界面文字、「目录」按钮的文字槽（`ChromeView.slots.menu`） | `drawer`（按钮） |
+| `TopBar.astro` | 站名、首页网址、语言按钮、界面文字、「目录」按钮的文字槽（`ChromeView.slots.menu`）；404 上加地标的名字 `label` | `drawer`（按钮） |
 | `LangSwitch.astro` | `LangSwitchView`（「中 / EN」，当前语言亮）；在 404 上写 `data-nf-swap`，别的页面写 `data-lang-switch` | `lang-switch`（只是记住位置，链接照常跳转，6.5）；404 上归 404 的内联脚本 |
-| `Drawer.astro` | `ChromeView.drawer`（缩略图是 `PictureView`）、「关闭」的文字槽（`ChromeView.slots.close`）；id 后缀（404 的英文块是 `menu-en`） | `drawer` |
-| `Footer.astro` | `ChromeView.footer` | — |
+| `Drawer.astro` | `ChromeView.drawer`（缩略图是 `PictureView`）、「关闭」的文字槽（`ChromeView.slots.close`）；id 后缀（404 的英文块是 `menu-en`）。外层是 `<div role="dialog">`（不用 `<aside>`：`aside` 不该带 dialog 的 role，M1 质检问题 6） | `drawer` |
+| `Footer.astro` | `ChromeView.footer`；404 上加地标的名字 `label` | — |
 | `BackLink.astro` | `PageMeta.back` | `back` |
 | `PageHead.astro` | 标题、介绍、张数，上下两个「返回」 | — |
 | `Text.astro` | `TextView` / `ParagraphsView`：输出文字，需要时带 `lang` | — |
-| `Photo.astro` | 一张图片 `PictureView` + 用途（对应 `image-presets` 的一档）；按视图给的 `loading`、`priority` 输出 | `fade` |
+| `Photo.astro` | 一张图片 `PictureView` + 用途（对应 `image-presets` 的一档）；按视图给的 `loading`、`priority` 输出 | `fade`（由 `Document.astro` 引入，见 7.3） |
 | `RowsRuntime.astro` | 无。把等高行脚本内联进 `<head>`，每页一次（8.3） | — |
 | `JustifiedRows.astro` | `PhotoCellView[]`、大图范围的名字；容器后面放一行调用 | 等高行内联脚本、`lightbox` |
 | `Pager.astro` | `PagerView`（链接已带锚点） | 不需要（普通链接） |
@@ -910,7 +923,7 @@ const { view, chrome } = Astro.props;
 | `HeroCarousel.astro` | `HomeView.hero`（精选每一页都有） | `carousel` |
 | `SeriesDeck.astro`、`SeriesCard.astro` | `SeriesCardView[]` | `deck` |
 | `Lightbox.astro` | 大图的外壳（每页一份，内容由脚本填），也用于单张大图页的静态版本；按钮的文字和读屏说明按页面语言写好 | `lightbox` |
-| `NotFound.astro` | `NotFoundView`：每种语言一块，各带顶栏、目录、页脚 | 内联的一小段（6.4 节） |
+| `NotFound.astro` | `NotFoundView`：每种语言一块，各带顶栏、目录、页脚。两块的顶栏、页脚是同样的地标，各带名字「中文」「English」（`regionLabel`，来自 `LOCALES` 的 `name`），读屏分得开（M1 质检问题 6） | 内联的一小段（6.4 节） |
 
 规则：
 - 组件**只接收 props**，不引用 `src/data`、`src/views`、`src/i18n`（自动检查）。
@@ -921,6 +934,8 @@ const { view, chrome } = Astro.props;
 ### 7.3 浏览器脚本怎么进页面
 
 每个组件在自己的 `<script>` 里引入自己的行为，例如 `Drawer.astro` 里写 `import '../client/drawer.js'`。Astro 会打包、去重，只有用到这个组件的页面才带这段脚本（实验第 12 项也确认了）。等高行是例外：它不打包，整段内联（第 8.3 节）。
+
+另一个例外是照片淡入 `fade.js`：Astro 把组件的 `<script>` 放在第一次用到这个组件的地方，`Photo` 第一次出现在目录第一个链接里，脚本就落进了 `<a>`，用 `textContent` 读这个链接会读到一段代码（M1 质检问题 4）。所以它由 `Document.astro` 在 `<body>` 里引入（每页都有照片，至少目录里的小图）。会被放进链接、按钮里的组件，都不在自己里面写 `<script>`；`verify-dist` 检查 `<a>` 里没有 `<script>`。
 
 ### 7.4 设计变量
 
@@ -933,8 +948,11 @@ const { view, chrome } = Astro.props;
 - 界面文字也一样：`src/i18n/ui.js` 的键表按 DESIGN.md 第 5 节「界面固定文字总表」来。
 - 英文页和中文页的不同（行高、换行、长单词），照 DESIGN 2.9 用 `html[lang="en"]` 写在同一份样式里，数值也来自 `tokens.css`。不用 `:lang(en)`：那样会连中文页上带 `lang="en"` 的字（语言按钮的「EN」、文字槽里的「Contents」）也一起改掉。
 - 组件的样式写在组件里（Astro 会自动限定作用范围），只用 `var(--…)`。
+- 不在 CSS 里、但要用颜色的地方，也从 `tokens.css` 读，不另写颜色值：`<meta name="theme-color">` 要的是 `--bg`（DESIGN 2.1），`Document.astro` 构建时读 `tokens.css` 取出来（`styles/token-value.js`）；`verify-dist` 核对每页都有一个、值等于 `--bg`。
+- 唯一的例外是网站图标（DESIGN 3.17，F15）：`favicon.svg`、`favicon.ico`、`apple-touch-icon.png` 是设计给的成品（`design/m1/favicon/`，由那里的 `_build/make.py` 生成），原样放在 `public/`，颜色写死在文件里。架构测试的「颜色只在 tokens.css」把这三个文件列为例外；`tests/styles/icons.test.mjs` 对照 token：SVG 的 `fill`、ICO 里两张 PNG 的圆点都等于 `--acc`，主屏幕图标的圆点等于 `--acc`、底色等于 `--bg`。改了这两个 token，测试会失败，提醒重新生成图标。
+- 每页 `<head>` 里的图标由 `components/SiteIcons.astro` 写：三条 `<link>` 的顺序和属性照 `SITE_ICONS`（ICO 在前、标 `sizes="32x32"`，Chrome 才会用 SVG），地址用 `base` 拼；再加 `<meta name="apple-mobile-web-app-title">`，内容是配置里的站名（视图的 `appName`），从哪一页加到 iPhone 主屏幕，默认名字都是站名。不做 web app manifest。
 - 脚本要知道断点时（例如宽度 ≤720px 时等高行不接手），不在 JS 里写 `720`，而是读 CSS 变量。例如 `tokens.css` 在 `@media (max-width: 720px)` 里设 `--rows-js: 0`，脚本读这个值。断点只写在 CSS 里。
-- 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `:lang(en)` 切换。
+- 字体自托管（组长 2026-12-09 定，不用 Google Fonts），放 `public/fonts/`，在 `Base.astro` 里预加载。英文页如果要用另一套西文字体，也由 `tokens.css` 按 `html[lang="en"]` 切换（理由同上）。
 
 ---
 
@@ -1188,7 +1206,7 @@ const { view, chrome } = Astro.props;
 **8. 主页、博客上线后，目录和页脚里出现它们的入口**
 - 改：只改 `afterglow.json` 的 `links`，例如 `[{ "label": { "zh": "主页", "en": "Home" }, "url": "/" }, { "label": { "zh": "博客", "en": "Blog" }, "url": "/blog/" }]`。
 - 加：无。
-- 不动：全部代码。`verify-dist` 允许的跨站链接也从 `links` 读。
+- 不动：全部代码。`verify-dist` 允许的跨站链接也从 `links`（和 `about.contacts`）读。
 - 这符合 INTEGRATION 第 4 节「还没上线的站先不显示入口」。
 
 | 场景 | 只改配置 | 只改一个文件 | 加文件 + 改几处登记 |
@@ -1286,19 +1304,26 @@ const { view, chrome } = Astro.props;
 | 组装 | `planCatalog` | 纯函数用例：多系列、主系列、轮播补齐、没用上的照片、改名、空精选、缺英文的清单 | 工程 |
 | 同步 | 端到端 | 临时目录（M0 的做法）：增删改名换图、中途失败后仓库仍完整、第二次同步 0 张重新处理 | 工程 |
 | 视图 | 每种页面的数据 | `createSite(示例数据, 占位图片)` 做夹具，两种语言各测：目录列前 X 个、分页、翻页链接带锚点、每页都有首图、年份分段、返回的去处、语言按钮的去处、前几张不懒加载、只在精选里的照片（没有「来自」、上一张下一张在精选里、图片描述「精选 第 N 张」） | 工程 |
-| 架构 | 依赖方向、单一来源 | `architecture.test.mjs`（第 0.3 节）：依赖方向；`data-` 属性名两边一致；保留名单齐全；要内联的文件能剥掉 `export` | 工程 |
+| 架构 | 依赖方向、单一来源 | `architecture.test.mjs`（第 0.3 节）：依赖方向；`data-` 属性名两边一致；保留名单齐全；`public/` 顶层只有图标；要内联的文件能剥掉 `export` | 工程 |
 | 构建结果 | `verify-dist` 扩展 | 见下 | 工程写，CI 每次跑 |
 | 浏览器 | 交互、还原度、手机、Safari、性能、无障碍 | 质检在临时目录里用 Lighthouse、axe-core 等免费工具（组长 2026-12-09 定的质检做法） | 质检 |
+| 浏览器控制台 | 切换语言、普通链接、404 换块时控制台没有错误；不向 `/photos/` 以外要东西 | `npm run check:browser`（构建以后）：本机 Chrome 无界面，正常显示、不画帧各跑一遍（6.5） | 工程 |
 
 **`verify-dist` 加的检查**：
 - **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
-- **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`。
+- **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`、一个等于 `--bg` 的 `theme-color`、写在 HTML 里的 `<link rel="expect">`，网站图标的三条 `<link>`（顺序、属性照 `SITE_ICONS`）和一个写站名的 `apple-mobile-web-app-title`（404 也有）；图标文件在 `dist/` 里。
+- **跨页过渡的开关**：每页 `<head>` 里正好一段内联的 `@view-transition`，在所有外部样式之前；`dist/_astro/` 的样式文件里没有（6.5）。
+- **结构和读屏**（M1 质检问题 4–6）：
+  - 看得见的文字都在某个地标里（`header`、`main`、`footer`、`nav`，或者 `role="dialog"` 之类）；
+  - 同一种地标有好几个时，名字各不相同；
+  - `<a>` 里没有 `<script>`；
+  - 关于页有账号的联系方式，链接的 `aria-label` 是「名称 账号」（视图的 `name`），不被 `<wbr>` 拆开。
 - **语言**：
-  - 每页的 `hreflang` 两边互相指向、目标存在；
-  - 语言按钮去的是对应的那一页；
+  - 只看 `dist/` 里的网页本身，不拿视图和自己比：每页的 `hreflang` 两边互相指向、目标存在；`/en/` 下的页和去掉 `/en` 的中文页一一对应；
+  - 语言按钮去的是对应的那一页（404 除外，第 6.4 节）；
   - 两种语言的同一页，`data-key` 的顺序一样（关于页的段落除外，6.5）；
   - 英文页上不出现中文界面文字。退回显示的中文内容都带 `lang="zh-CN"`，可以和界面文字区分开。
-- **链接**：站内链接都能打开；跨站链接只允许 `links` 里的。
+- **链接**：站内链接都能打开；跨站链接只允许 `links` 和 `about.contacts` 里的。
 - **前缀和隐私**：沿用 M0 的前缀检查、图片元数据检查。
 - **不用相对路径**：所有页面（尤其是 404）的 `href`、`src`、`srcset` 都以 `/photos/` 开头，或者是允许的跨站链接、`#`、`mailto:`、`data:`；出现 `../`、`./` 或不带斜杠开头的路径就失败。
 - **等高行脚本**：用到等高行的页面正好有一段，每个 `[data-rows]` 后面紧跟一行调用（第 8.3 节）。
@@ -1445,14 +1470,14 @@ const { view, chrome } = Astro.props;
 
   "about": {
     "text": ["第一段介绍。", "第二段介绍。"],
-    "contacts": [{ "label": { "zh": "邮箱", "en": "Email" }, "url": "mailto:you@example.com" }]
+    "contacts": [{ "label": { "zh": "邮箱", "en": "Email" }, "handle": "you@example.com", "url": "mailto:you@example.com" }]
   },
 
   "links": []
 }
 ```
 
-17 张样张的完整版本见 `docs/architecture/afterglow.example.json`。里面的英文是工程起草的，请你审改；以后新加照片的英文由你自己写。
+17 张样张的完整版本见网站仓库里的 `schema/afterglow.example.json`。里面的英文是工程起草的，请你审改；以后新加照片的英文由你自己写。
 
 ### 每一块是什么
 

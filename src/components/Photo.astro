@@ -1,0 +1,43 @@
+---
+/**
+ * 一张图片（ARCHITECTURE.md 7.2，DESIGN 3.15）：视图给的 PictureView + 用途（image-presets 的一档）。
+ * 输出一个照片框 .ph：框里先铺 M0 生成的 16px 模糊占位图（下面垫 --ph-base），图片加载完再淡入（fade.js）。
+ * 只接收 props：图片对象、替代文字、懒不懒加载都由视图定好。框的样式由用它的组件给（class，作用范围跟着传进来）。
+ * 淡入脚本 fade.js 不在这里引入：Astro 把组件的 <script> 放在第一次用到组件的地方，那是目录第一个链接 <a> 里面
+ *（质检 M1 问题 4）。由 Document.astro 在 <body> 里引入，每页都有照片（至少目录里的小图）。
+ */
+import { Picture } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { FALLBACK_FORMAT, IMAGE_PRESETS } from '../model/image-presets.js';
+import type { PictureView } from '../views/cells.js';
+
+interface Props {
+  picture: PictureView;
+  preset: keyof typeof IMAGE_PRESETS;
+  /** 覆盖这一档默认的 sizes（例如大图用 100vw） */
+  sizes?: string;
+  /** 照片框的 class */
+  class?: string;
+  [attr: string]: unknown;
+}
+const { picture, preset, sizes, class: className, ...rest } = Astro.props;
+const p = IMAGE_PRESETS[preset];
+const image = picture.image as ImageMetadata;
+// 不放大：只出比母版图小的档位，再加上母版图本身的宽度
+const widths = [...p.widths.filter((w) => w < image.width), ...(p.widths.some((w) => w >= image.width) ? [image.width] : [])];
+---
+<span class:list={['ph', className]} style={`--ph-img:url("${picture.placeholder}")`} {...rest}>
+  <Picture
+    src={image}
+    alt={picture.alt.text}
+    lang={picture.alt.lang}
+    widths={widths}
+    sizes={sizes ?? p.sizes}
+    formats={p.formats}
+    fallbackFormat={FALLBACK_FORMAT}
+    loading={picture.loading}
+    decoding="async"
+    fetchpriority={picture.priority ? 'high' : undefined}
+    data-fade
+  />
+</span>

@@ -1,0 +1,36 @@
+---
+/**
+ * 语言按钮「中 / EN」（ARCHITECTURE.md 6.4、6.5，DESIGN 2.1、3.16）：一个普通链接，去另一种语言的同一页。
+ * 颜色（2026-12-10 设计改）：当前语言 ink，下面一条 1px 的线；另一个 --sub-on，悬停变 ink。玻璃、透明顶栏都一样。
+ * 不用 --sub：亮照片在顶栏下面时它只有 2.3–2.6:1。两种都是浅色，只靠颜色分不出当前语言，所以加线。
+ * 「中」「EN」各带自己的 lang，斜线读屏不读，后面一段视觉隐藏的说明用这一页的语言。不用 aria-label。
+ * 404 上原地换块（inPlace）：写 data-nf-swap，归 404 的内联脚本；别的页面写 data-lang-switch，归 lang-switch.js。
+ */
+import type { LangSwitchView } from '../views/meta.js';
+
+interface Props {
+  view: LangSwitchView;
+  inPlace?: boolean;
+}
+const { view, inPlace = false } = Astro.props;
+---
+<a class="lang" href={view.href} hreflang={view.hreflang} data-lang-switch={inPlace ? undefined : true} data-nf-swap={inPlace ? true : undefined}>{
+  view.items.map((item, i) => (
+    <>
+      {i > 0 && <span class="sl" aria-hidden="true">/</span>}
+      <span lang={item.lang} class:list={[{ on: item.current }]}>{item.label}</span>
+    </>
+  ))
+}<span class="vh">{view.srText}</span></a>
+<script>
+  import '../client/lang-switch.js';
+</script>
+
+<style>
+  /* 行高写死 20px：英文页正文行高 1.6，跟着它的话线会比中文页高 1px */
+  .lang { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: var(--hit); height: var(--hit); padding: 0 8px; font-size: var(--fs-small); line-height: 20px; letter-spacing: .06em; color: var(--sub-on); white-space: nowrap; }
+  .lang .on { position: relative; color: var(--ink); }
+  .lang .on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 1px; height: 1px; background: currentColor; }
+  .lang .sl { opacity: .6; }
+  .lang:hover { color: var(--ink); }
+</style>

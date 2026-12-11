@@ -1,0 +1,12 @@
+---
+/**
+ * 404（ARCHITECTURE.md 6.4）：GitHub Pages 只认一个 /photos/404.html，访问 /photos/en/不存在/ 时也显示它，
+ * 所以两种语言都在这一页上。
+ */
+import { site } from '../data/site-data.js';
+import { views } from '../views/index.js';
+import NotFoundPage from '../templates/NotFoundPage.astro';
+
+const view = views.notFound(site);
+---
+<NotFoundPage view={view} />

@@ -1,0 +1,24 @@
+---
+/**
+ * 404（ARCHITECTURE.md 6.4，DESIGN 3.14）：一个 /photos/404.html，两种语言各一块。不让搜索引擎收录。
+ * <title> 默认是第一种语言的，内联脚本按网址换。
+ */
+import Document from '../layouts/Document.astro';
+import NotFound from '../components/NotFound.astro';
+import NotFoundRuntime from '../components/NotFoundRuntime.astro';
+import type { NotFoundView } from '../views/pages.js';
+
+interface Props {
+  view: NotFoundView;
+}
+const { view } = Astro.props;
+const [first] = view.variants;
+---
+<Document lang={first.htmlLang} title={first.documentTitle} appName={first.appName}>
+  <Fragment slot="head">
+    <meta name="robots" content="noindex" />
+    <NotFoundRuntime view={view} part="head" />
+  </Fragment>
+  <NotFound view={view} />
+  <NotFoundRuntime view={view} part="end" />
+</Document>

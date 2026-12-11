@@ -1,0 +1,390 @@
+// @ts-check
+/**
+ * 视图（ARCHITECTURE.md 12「视图」）：示例数据做夹具，两种语言各测。不用构建，也不用 Astro。
+ */
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { EAGER_COUNT } from '../../src/model/image-presets.js';
+import { pickParagraphs, pickText } from '../../src/views/text.js';
+import { contextList, photoCell, photoContext } from '../../src/views/cells.js';
+import { views } from '../../src/views/index.js';
+import { allPhotosOrder, contactName, handleView } from '../../src/views/pages.js';
+import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
+
+const site = exampleSite();
+/** @type {('zh' | 'en')[]} */
+const BOTH = ['zh', 'en'];
+
+describe('text：取当前语言的文字', () => {
+  it('有就用；没有退回中文并标出实际语言；中文页不标', () => {
+    assert.deepEqual(pickText({ zh: '外滩', en: 'The Bund' }, 'en'), { text: 'The Bund' });
+    assert.deepEqual(pickText({ zh: '外滩' }, 'en'), { text: '外滩', lang: 'zh-CN' });
+    assert.deepEqual(pickText({ zh: '外滩' }, 'zh'), { text: '外滩' });
+    assert.deepEqual(pickParagraphs({ zh: ['一', '二'] }, 'en'), { paragraphs: ['一', '二'], lang: 'zh-CN' });
+  });
+});
+
+describe('chrome：顶栏、目录、页脚', () => {
+  for (const locale of BOTH) {
+    it(`${locale}：目录列前 drawerSeries 个系列，多了才有「查看全部」；正在看；缩略图替代文字为空`, () => {
+      const c = views.chrome(site, locale, { series: 'new-york-autumn' });
+      assert.deepEqual(c.drawer.series.map((s) => s.id), ['bay-area-dusk', 'new-york-autumn', 'shanghai-summer', 'blue-hour']);
+      assert.equal(c.drawer.allSeries, undefined);
+      assert.deepEqual(c.drawer.series.map((s) => s.current), [false, true, false, false]);
+      for (const s of c.drawer.series) assert.deepEqual(s.thumb.alt, { text: '' });
+      assert.equal(c.homeHref, locale === 'zh' ? '/photos/' : '/photos/en/');
+      assert.equal(c.drawer.allPhotosHref, locale === 'zh' ? '/photos/all/' : '/photos/en/all/');
+
+      const few = views.chrome(exampleSite((cfg) => (cfg.settings.drawerSeries = 2)), locale);
+      assert.equal(few.drawer.series.length, 2);
+      assert.deepEqual(few.drawer.allSeries, { href: locale === 'zh' ? '/photos/series/' : '/photos/en/series/', total: 4 });
+    });
+
+    it(`${locale}：当前系列排在前 X 个之外时，在前 X 个下面多列一行当前系列（DESIGN 3.2，M1 质检问题 8）`, () => {
+      const two = exampleSite((cfg) => (cfg.settings.drawerSeries = 2));
+      for (const id of ['shanghai-summer', 'blue-hour']) {
+        const c = views.chrome(two, locale, { series: id });
+        assert.deepEqual(c.drawer.series.map((s) => s.id), ['bay-area-dusk', 'new-york-autumn', id], '前 X 个照配置的顺序，不挪动、不替换；当前的在最后');
+        assert.deepEqual(c.drawer.series.map((s) => s.current), [false, false, true]);
+        assert.equal(c.drawer.allSeries?.total, 4, '「查看全部」照样在');
+      }
+      const inside = views.chrome(two, locale, { series: 'bay-area-dusk' });
+      assert.deepEqual(inside.drawer.series.map((s) => s.id), ['bay-area-dusk', 'new-york-autumn'], '当前的就在前 X 个里：还是 X 行');
+      assert.deepEqual(inside.drawer.series.map((s) => s.current), [true, false]);
+      assert.equal(views.chrome(two, locale, { page: 'all-series' }).drawer.series.length, 2, '不是系列页：还是 X 行');
+    });
+  }
+
+  it('文字槽：所有语言的「目录」「关闭」都在，带各自的 lang；只开中文时只有中文', () => {
+    const c = views.chrome(site, 'en');
+    assert.deepEqual(c.slots.menu, [
+      { text: '目录', lang: 'zh-CN' },
+      { text: '关闭', lang: 'zh-CN' },
+      { text: 'Contents', lang: 'en' },
+      { text: 'Close', lang: 'en' },
+    ]);
+    assert.deepEqual(c.slots.close.map((w) => w.text), ['关闭', 'Close']);
+    const zhOnly = exampleSite((cfg) => (cfg.site.languages = ['zh']));
+    assert.deepEqual(views.chrome(zhOnly, 'zh').slots.menu.map((w) => w.text), ['目录', '关闭']);
+  });
+});
+
+describe('每页都有的：标题、返回、语言按钮、hreflang', () => {
+  it('系列页：标签页标题「名字 · 站名」，返回首页，语言按钮去另一种语言的同一页', () => {
+    const zh = views.seriesPages(site, 'zh')[0];
+    assert.equal(zh.title, '湾区 · 暮色 · Afterglow');
+    assert.equal(zh.htmlLang, 'zh-CN');
+    assert.equal(zh.pageName, '湾区 · 暮色');
+    assert.deepEqual(zh.back, { href: '/photos/', label: '返回首页' });
+    assert.deepEqual(zh.langSwitch, {
+      href: '/photos/en/bay-area-dusk/',
+      hreflang: 'en',
+      items: [
+        { label: '中', lang: 'zh-CN', current: true },
+        { label: 'EN', lang: 'en', current: false },
+      ],
+      srText: '，切换到英文',
+    });
+    assert.deepEqual(zh.alternates.map((a) => a.href), ['/photos/bay-area-dusk/', '/photos/en/bay-area-dusk/']);
+    const en = views.seriesPages(site, 'en')[0];
+    assert.equal(en.title, 'Bay Area · Dusk · Afterglow');
+    assert.deepEqual(en.back, { href: '/photos/en/', label: 'Back to Home' });
+    assert.equal(en.langSwitch?.href, '/photos/bay-area-dusk/');
+    assert.equal(en.langSwitch?.srText, ', switch to Chinese');
+  });
+
+  it('主屏幕上的名字（DESIGN 3.17）：每一页、404 的每一块都是这种语言的站名，不是这一页的标题', () => {
+    for (const p of views.allPages(site)) assert.equal(p.view.appName, 'Afterglow', p.view.canonical);
+    assert.deepEqual(views.notFound(site).variants.map((v) => v.appName), ['Afterglow', 'Afterglow']);
+    const named = exampleSite((cfg) => (cfg.site.title = { zh: '余晖', en: 'Afterglow' }));
+    assert.equal(views.seriesPages(named, 'zh')[0].appName, '余晖');
+    assert.equal(views.seriesPages(named, 'en')[0].appName, 'Afterglow');
+  });
+
+  it('每一页（每种页面、每种语言）：hreflang 和语言按钮都按网址规则去另一种语言的同一页，对方也指回来', () => {
+    const pages = views.allPages(site);
+    const byHref = new Map(pages.map((p) => [p.view.canonical, p.view]));
+    const kinds = new Set();
+    const zhOf = (/** @type {string} */ href) => href.replace(/^\/photos\/en\//, '/photos/');
+    const enOf = (/** @type {string} */ href) => href.replace(/^\/photos\//, '/photos/en/');
+    for (const { view } of pages) {
+      kinds.add(view.kind);
+      const zh = zhOf(view.canonical);
+      assert.deepEqual(
+        view.alternates.map((a) => [a.hreflang, a.href]),
+        [['zh-CN', zh], ['en', enOf(zh)]],
+        view.canonical,
+      );
+      const other = view.locale === 'zh' ? enOf(zh) : zh;
+      assert.deepEqual([view.langSwitch?.href, view.langSwitch?.hreflang], [other, view.locale === 'zh' ? 'en' : 'zh-CN'], view.canonical);
+      const there = byHref.get(other);
+      assert.ok(there, `${other} 是一页`);
+      assert.equal(there?.alternates.find((a) => a.locale === view.locale)?.href, view.canonical, `${other} 指回 ${view.canonical}`);
+    }
+    assert.deepEqual([...kinds].sort(), ['about', 'all-photos', 'all-series', 'home', 'series'], '每种页面都查到了');
+  });
+
+  it('只开中文：没有语言按钮，只有一种语言的 hreflang', () => {
+    const zhOnly = exampleSite((cfg) => (cfg.site.languages = ['zh']));
+    const v = views.about(zhOnly, 'zh');
+    assert.equal(v.langSwitch, undefined);
+    assert.equal(v.alternates.length, 1);
+    assert.equal(views.allPages(zhOnly).length, views.allPages(site).length / 2);
+  });
+
+  it('首页：标签页标题只写站名，没有返回；精选第 2 页起标题带页数', () => {
+    const pages = views.homePages(exampleSite((cfg) => (cfg.settings.featuredPerPage = 6)), 'zh');
+    assert.equal(pages[0].title, 'Afterglow');
+    assert.equal(pages[0].back, undefined);
+    assert.equal(pages[0].pageName, '首页');
+    assert.equal(pages[1].title, '精选 · 第 2 页，共 2 页 · Afterglow');
+    assert.equal(pages[1].pageName, '首页', '精选第 N 页也叫「首页」');
+  });
+
+  it('第 2 页起的标签页标题（DESIGN 第 5 节总表）：精选、全部照片，两种语言；第 1 页照旧', () => {
+    const s = exampleSite((cfg) => {
+      cfg.settings.featuredPerPage = 6;
+      cfg.settings.allPhotosPerPage = 6;
+    });
+    /** @param {'zh' | 'en'} locale */
+    const titles = (locale) => ({
+      home: views.homePages(s, locale).map((p) => p.title),
+      all: views.allPhotosPages(s, locale).map((p) => p.title),
+    });
+    const zh = titles('zh');
+    const en = titles('en');
+    assert.deepEqual(zh.home, ['Afterglow', '精选 · 第 2 页，共 2 页 · Afterglow']);
+    assert.deepEqual(en.home, ['Afterglow', 'Selected · Page 2 of 2 · Afterglow']);
+    const m = zh.all.length;
+    assert.ok(m >= 3);
+    assert.deepEqual(zh.all, ['全部照片 · Afterglow', ...Array.from({ length: m - 1 }, (_, i) => `全部照片 · 第 ${i + 2} 页，共 ${m} 页 · Afterglow`)]);
+    assert.deepEqual(en.all, ['All Photos · Afterglow', ...Array.from({ length: m - 1 }, (_, i) => `All Photos · Page ${i + 2} of ${m} · Afterglow`)]);
+  });
+});
+
+describe('首页（精选的每一页）', () => {
+  const small = exampleSite((cfg) => (cfg.settings.featuredPerPage = 6));
+  for (const locale of BOTH) {
+    it(`${locale}：按 featuredPerPage 分页，翻页链接带 #featured，每页都有首图`, () => {
+      const pages = views.homePages(small, locale);
+      const prefix = locale === 'zh' ? '/photos/' : '/photos/en/';
+      assert.deepEqual(pages.map((p) => p.featured.cells.length), [6, 7], '13 张：最后一页只有 1 张，并入前一页');
+      assert.deepEqual(pages[0].featured.pager.hrefs, [`${prefix}#featured`, `${prefix}page/2/#featured`]);
+      assert.deepEqual(pages.map((p) => p.canonical), [prefix, `${prefix}page/2/`]);
+      for (const p of pages) assert.equal(p.hero.length, 6);
+    });
+  }
+
+  it('懒加载：第 1 页首图第一张优先；第 2 页精选前几张不懒加载、第一张优先，首图第一张不懒加载但不优先', () => {
+    const [p1, p2] = views.homePages(small, 'zh');
+    const priorities = (/** @type {typeof p1} */ p) => [...p.hero.map((h) => h.photo), ...p.featured.cells].filter((c) => c.priority).length;
+    assert.equal(p1.hero[0].photo.priority, true);
+    assert.equal(p1.hero[0].photo.loading, 'eager');
+    assert.ok(p1.featured.cells.every((c) => c.loading === 'lazy'));
+    assert.equal(priorities(p1), 1);
+    assert.equal(p2.hero[0].photo.loading, 'eager');
+    assert.equal(p2.hero[0].photo.priority, undefined);
+    assert.deepEqual(p2.featured.cells.map((c) => c.loading), [...Array(EAGER_COUNT).fill('eager'), 'lazy']);
+    assert.equal(p2.featured.cells[0].priority, true);
+    assert.equal(priorities(p2), 1);
+  });
+
+  it('系列卡片：首页只放 home.series，总数更多时有「查看全部」；封面替代文字为空', () => {
+    const p = views.homePages(site, 'zh')[0];
+    assert.deepEqual(p.series.cards.map((c) => c.key), ['s:bay-area-dusk', 's:new-york-autumn', 's:shanghai-summer']);
+    assert.deepEqual(p.series.allSeries, { href: '/photos/series/', total: 4 });
+    for (const c of p.series.cards) assert.deepEqual(c.cover.alt, { text: '' });
+  });
+
+  it('首图轮播：写了就按配置', () => {
+    assert.deepEqual(
+      views.homePages(site, 'en')[0].hero.map((h) => h.photo.id),
+      site.catalog.home.hero.map((h) => h.photo),
+    );
+  });
+});
+
+describe('系列页', () => {
+  it('前 EAGER_COUNT 张不懒加载，第一张优先；格子 key 是 p:<id>，没有「来自」', () => {
+    const v = views.seriesPages(site, 'zh').find((s) => s.id === 'shanghai-summer');
+    assert.ok(v);
+    assert.deepEqual(v.cells.map((c) => c.loading), [...Array(EAGER_COUNT).fill('eager'), 'lazy']);
+    assert.deepEqual(v.cells.map((c) => Boolean(c.priority)), [true, false, false, false, false, false, false]);
+    assert.ok(v.cells.every((c) => c.key === `p:${c.id}` && c.from === undefined));
+    assert.equal(v.cells[0].href, '/photos/p/11-shanghai-suzhou-creek-overcast/');
+  });
+
+  it('缺英文：英文页退回中文并带 lang（夹具里 blue-hour 的介绍去掉了英文）', () => {
+    const v = views.seriesPages(site, 'en').find((s) => s.id === 'blue-hour');
+    assert.equal(v?.intro?.lang, 'zh-CN');
+    assert.equal(v?.heading.lang, undefined);
+  });
+});
+
+describe('照片的格子', () => {
+  for (const locale of BOTH) {
+    it(`${locale}：只在精选里的照片——所在列表是精选、没有「来自」、图片描述「精选 第 N 张」`, () => {
+      assert.deepEqual(photoContext(site, FEATURED_ONLY), { kind: 'featured' });
+      const n = site.catalog.home.featured.indexOf(FEATURED_ONLY) + 1;
+      const cell = photoCell(site, locale, FEATURED_ONLY, { from: true });
+      assert.equal(cell.from, undefined);
+      assert.equal(cell.alt.text, locale === 'zh' ? `精选 第 ${n} 张` : `Selected photo ${n}`);
+      assert.equal(contextList(site, locale, FEATURED_ONLY).href, `${locale === 'zh' ? '/photos/' : '/photos/en/'}#featured`);
+    });
+  }
+
+  it('图片描述：描述 → 标题 → 所在列表第 N 张；「来自」写主系列', () => {
+    const cell = photoCell(site, 'en', '06-nyc-f-train-skyline', { from: true });
+    assert.equal(cell.alt.lang, 'zh-CN', '夹具里这张的描述去掉了英文：退回中文');
+    assert.deepEqual(cell.from, { title: { text: 'New York · Late Autumn' }, href: '/photos/en/new-york-autumn/' });
+    const noText = exampleSite((cfg) => delete cfg.photos['09-nyc-seagull']);
+    assert.equal(photoCell(noText, 'zh', '09-nyc-seagull').alt.text, '纽约 · 深秋 第 4 张');
+  });
+
+  it('拍摄信息一行：年月 + 参数', () => {
+    const cell = photoCell(site, 'zh', '01-sf-golden-gate-pink-dusk');
+    assert.match(cell.meta ?? '', /^2024 年 1 月( · |$)/);
+    assert.match(photoCell(site, 'en', '01-sf-golden-gate-pink-dusk').meta ?? '', /^January 2024/);
+  });
+
+  it('精选第 2 页上的照片：所在列表的网址是第 2 页', () => {
+    const s = exampleSite((cfg) => {
+      cfg.settings.featuredPerPage = 6;
+    });
+    const last = s.catalog.home.featured.at(-1);
+    assert.equal(last, FEATURED_ONLY);
+    assert.equal(contextList(s, 'zh', FEATURED_ONLY).href, '/photos/page/2/#featured');
+  });
+});
+
+describe('全部照片', () => {
+  it('按拍摄时间从新到旧；同一时间按系列顺序；没有时间的在最后', () => {
+    const order = allPhotosOrder(site);
+    const dates = order.map((id) => site.photo(id).date);
+    const dated = dates.filter(Boolean);
+    assert.deepEqual(dated, [...dated].sort().reverse());
+    assert.equal(order.at(-1), FEATURED_ONLY, '没有时间的放最后');
+    assert.equal(order.length, site.catalog.photos.length);
+  });
+
+  for (const locale of BOTH) {
+    it(`${locale}：按年份分段、分页，翻页链接带 #by-date；年份 key 两种语言一样`, () => {
+      const s = exampleSite((cfg) => (cfg.settings.allPhotosPerPage = 6));
+      const pages = views.allPhotosPages(s, locale);
+      assert.ok(pages.length >= 2);
+      assert.equal(pages.reduce((n, p) => n + p.years.reduce((m, y) => m + y.cells.length, 0), 0), 18);
+      assert.ok(pages[0].pager.hrefs.every((h) => h.endsWith('#by-date')));
+      const last = pages.at(-1)?.years.at(-1);
+      assert.equal(last?.key, 'y:unknown');
+      assert.equal(last?.label, locale === 'zh' ? '时间未知' : 'Date unknown');
+      for (const p of pages.slice(1)) {
+        const first = p.years[0];
+        const prev = pages[p.page - 2].years.at(-1);
+        assert.equal(first.continued, prev?.key === first.key, '接上一页：只在同一年被分到两页时');
+      }
+      assert.deepEqual(
+        pages.map((p) => p.years.map((y) => y.key)),
+        views.allPhotosPages(s, locale === 'zh' ? 'en' : 'zh').map((p) => p.years.map((y) => y.key)),
+      );
+    });
+  }
+});
+
+describe('全部系列、关于、404', () => {
+  it('全部系列：所有系列，第一张封面优先', () => {
+    const v = views.allSeries(site, 'en');
+    assert.equal(v.cards.length, 4);
+    assert.equal(v.cards[0].cover.priority, true);
+    assert.equal(v.description, 'Every series, in one place.');
+  });
+
+  it('关于：正文、联系方式原样输出网址（mailto、外站）', () => {
+    const v = views.about(site, 'en');
+    assert.deepEqual(v.contacts.map((c) => c.href), ['mailto:you@example.com', 'https://example.com/your-instagram']);
+    assert.deepEqual(v.contacts.map((c) => c.label), [{ text: 'Email' }, { text: 'Instagram' }]);
+    assert.deepEqual(v.contacts.map((c) => c.key), ['contact:1', 'contact:2']);
+    assert.deepEqual(v.text?.keys, ['about:1', 'about:2'], '每一段的 key（切换语言时认同一段，6.5）');
+  });
+
+  it('联系方式的账号（DESIGN 3.10）：不翻译，两种语言一样；「@」「.」前面分段（组件在段之间插 <wbr>）；没写就没有', () => {
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      const v = views.about(site, locale);
+      assert.deepEqual(v.contacts.map((c) => c.handle), [{ pieces: ['you', '@example', '.com'] }, { pieces: ['@your-name'] }], locale);
+    }
+    const none = exampleSite((c) => { delete c.about.contacts[1].handle; });
+    assert.equal(views.about(none, 'en').contacts[1].handle, undefined);
+    assert.ok(!('handle' in views.about(none, 'en').contacts[1]));
+  });
+
+  it('联系方式链接的读屏名字（质检 M1 问题 5）：「名称 账号」，账号完整、不被 <wbr> 拆开；没写账号的没有', () => {
+    assert.deepEqual(views.about(site, 'zh').contacts.map((c) => c.name), [{ text: '邮箱 you@example.com' }, { text: 'Instagram @your-name' }]);
+    assert.deepEqual(views.about(site, 'en').contacts.map((c) => c.name), [{ text: 'Email you@example.com' }, { text: 'Instagram @your-name' }]);
+    const none = exampleSite((c) => { delete c.about.contacts[1].handle; });
+    assert.ok(!('name' in views.about(none, 'zh').contacts[1]));
+    // 可见文字都在名字里（WCAG 2.5.3）
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      for (const c of views.about(site, locale).contacts) {
+        assert.ok(c.name?.text.includes(c.label.text) && c.name.text.includes(c.handle?.pieces.join('') ?? '?'), `${locale} ${c.key}`);
+      }
+    }
+  });
+
+  it('联系方式链接的读屏名字：名称退回中文时名字也标中文；名称和账号语言不同时不加（一个 aria-label 只能标一种语言）', () => {
+    assert.deepEqual(contactName({ text: '邮箱', lang: 'zh-CN' }, 'you@example.com', handleView('you@example.com', 'en')), { text: '邮箱 you@example.com', lang: 'zh-CN' });
+    assert.deepEqual(contactName({ text: '微信', lang: 'zh-CN' }, '光影', handleView('光影', 'en')), { text: '微信 光影', lang: 'zh-CN' });
+    assert.equal(contactName({ text: 'WeChat' }, '光影', handleView('光影', 'en')), undefined);
+    assert.deepEqual(contactName({ text: '微信' }, '光影', handleView('光影', 'zh')), { text: '微信 光影' });
+  });
+
+  it('联系方式的账号：没有汉字就是语言中立，不带 lang；中文昵称在英文页上带 lang="zh-CN"', () => {
+    assert.deepEqual(handleView('first.last@mail.example.com', 'en'), { pieces: ['first', '.last', '@mail', '.example', '.com'] });
+    assert.deepEqual(handleView('@光影', 'en'), { pieces: ['@光影'], lang: 'zh-CN' });
+    assert.deepEqual(handleView('@光影', 'zh'), { pieces: ['@光影'] });
+    assert.deepEqual(handleView('小红书号.光影', 'en'), { pieces: ['小红书号', '.光影'], lang: 'zh-CN' });
+    assert.equal(handleView('a@b.c', 'en').pieces.join(''), 'a@b.c', '拼起来就是原来的账号');
+  });
+
+  it('404：每种语言一块，id 后缀不重名，语言按钮去另一种语言的首页', () => {
+    const v = views.notFound(site);
+    assert.deepEqual(v.variants.map((x) => [x.locale, x.htmlLang, x.idSuffix]), [['zh', 'zh-CN', ''], ['en', 'en', '-en']]);
+    assert.deepEqual(v.variants.map((x) => x.langSwitch?.href), ['/photos/en/', '/photos/']);
+    assert.deepEqual(v.variants.map((x) => x.documentTitle), ['找不到这一页 · Afterglow', 'Page not found · Afterglow']);
+    assert.deepEqual(v.variants.map((x) => x.home), [
+      { href: '/photos/', label: '回到首页' },
+      { href: '/photos/en/', label: 'Go to the home page' },
+    ], 'DESIGN 第 5 节总表');
+    assert.ok(v.variants.every((x) => x.chrome.drawer.series.every((s) => !s.current)), '没有当前项');
+  });
+
+  it('404：两块的顶栏、页脚名字不同（质检 M1 问题 6：同样的地标要分得开），用这种语言自己的名字', () => {
+    assert.deepEqual(views.notFound(site).variants.map((x) => x.regionLabel), ['中文', 'English']);
+  });
+});
+
+describe('全站网址表', () => {
+  it('两种语言一一对应；网址不重复；中文首页的参数是 undefined', () => {
+    const pages = views.allPages(site);
+    const paths = pages.map((p) => p.path);
+    assert.equal(new Set(paths).size, paths.length);
+    assert.ok(paths.includes(undefined));
+    assert.ok(paths.includes('en'));
+    const zh = pages.filter((p) => p.view.locale === 'zh').map((p) => p.view.canonical);
+    const en = pages.filter((p) => p.view.locale === 'en').map((p) => p.view.canonical);
+    assert.deepEqual(en, zh.map((h) => h.replace(/^\/photos\//, '/photos/en/')));
+  });
+
+  it('正在看：系列页的目录标出这个系列，其他页没有', () => {
+    for (const p of views.allPages(site)) {
+      const current = p.chrome.drawer.series.filter((s) => s.current).map((s) => s.id);
+      assert.deepEqual(current, p.view.kind === 'series' ? [p.view.id] : []);
+    }
+  });
+
+  it('当前是全部照片、关于、全部系列时，目录里那一行是当前项（DESIGN 3.2）；首页、系列页没有', () => {
+    for (const p of views.allPages(site)) {
+      const want = { 'all-photos': 'all-photos', about: 'about', 'all-series': 'all-series' }[/** @type {string} */ (p.view.kind)];
+      assert.equal(p.chrome.drawer.currentPage, want, p.view.canonical);
+    }
+    assert.ok(views.notFound(site).variants.every((x) => x.chrome.drawer.currentPage === undefined), '404 没有当前项');
+  });
+});

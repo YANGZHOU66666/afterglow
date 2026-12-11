@@ -12,9 +12,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
-import { envWithoutSwallowedFlags, formatCommand, readOptions, shellQuote } from '../lib/cli-options.mjs';
+import { envWithoutSwallowedFlags, formatCommand, readOptions, shellQuote } from '../lib/cli-options.js';
 
-/** @type {Record<string, import('../lib/cli-options.mjs').Option>} */
+/** @type {Record<string, import('../lib/cli-options.js').Option>} */
 const RELEASE = {
   'no-push': { type: 'boolean' },
   originals: { type: 'string' },
@@ -68,7 +68,7 @@ describe('用真的 npm 验证上面的假设', () => {
   it('npm run x --no-push / --allow-delete / --originals <目录> 都能找回来', { skip }, async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'afterglow-npm-'));
     try {
-      const lib = fileURLToPath(new URL('../lib/cli-options.mjs', import.meta.url));
+      const lib = fileURLToPath(new URL('../lib/cli-options.js', import.meta.url));
       await writeFile(
         path.join(dir, 'package.json'),
         JSON.stringify({ name: 'probe', version: '1.0.0', private: true, scripts: { show: 'node show.mjs' } }),

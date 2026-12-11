@@ -1,0 +1,41 @@
+// @ts-check
+/**
+ * 「返回」（丁）该不该后退、写什么（ARCHITECTURE.md 8.4，DESIGN 3.8）。纯函数，back.js 调用。
+ *
+ * 两条都满足才后退：
+ * 1. 来源页是本站：同源，并且在这种语言的首页下面（「返回首页」链接本身的地址）。
+ *    中文首页就是网站根路径 /photos/；英文页只认 /photos/en/ 下面的。从中文页到英文页只有语言按钮一条路，
+ *    那正是下面第 3 条要排除的，所以和「在 /photos/ 下面」结果一样，又不用另外告诉脚本网站根路径。
+ * 2. 这个标签页的浏览历史多于一条（新标签页里打开的，history.back() 点了没反应）。
+ * 3. 来源页不是这一页的另一种语言版本（刚切换了语言，按从外面打开处理）；记录里是另一种语言的页面也一样。
+ * 后退时写「返回 + 上一页的名字」，没记过名字（例如 404）只写「返回」。
+ */
+
+/**
+ * @param {object} p
+ * @param {string} p.referrer document.referrer
+ * @param {string} p.here location.href
+ * @param {number} p.historyLength history.length
+ * @param {string} p.home 这种语言的首页（链接本身的地址）
+ * @param {string[]} p.alternates 这一页其他语言版本的地址
+ * @param {string} p.lang 这一页的 lang
+ * @param {(path: string) => { name: string, lang: string } | undefined} p.recall 记过的页面
+ * @returns {{ back: false } | { back: true, name?: string }}
+ */
+export function backTarget({ referrer, here, historyLength, home, alternates, lang, recall }) {
+  if (!referrer || historyLength <= 1) return { back: false };
+  let from;
+  let self;
+  try {
+    from = new URL(referrer);
+    self = new URL(here);
+  } catch {
+    return { back: false };
+  }
+  if (from.origin !== self.origin) return { back: false };
+  if (!from.pathname.startsWith(new URL(home, self).pathname)) return { back: false };
+  if (alternates.some((a) => new URL(a, self).pathname === from.pathname)) return { back: false };
+  const seen = recall(from.pathname);
+  if (seen && seen.lang !== lang) return { back: false };
+  return seen ? { back: true, name: seen.name } : { back: true };
+}

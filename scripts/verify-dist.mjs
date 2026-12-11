@@ -1,33 +1,60 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * 构建产物检查：npm run build && npm run verify
+ * 构建产物检查：npm run build && npm run verify（ARCHITECTURE.md 第 12 节「verify-dist 加的检查」）
  *
- * 1. 网址前缀：dist/ 里所有站内链接和资源都以 /photos/ 开头，并且指向真实存在的文件。
- * 2. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据。
- * 3. 统计：输出图片的格式、尺寸和体积。
+ * 1. 页面：网址表里的每一页都有，没有多出来的；每页的 lang、标题、描述、data-page-name；
+ *    hreflang 两边互相指向；语言按钮去的是对应的那一页、hreflang 对；两种语言的同一页 data-key 顺序一样；
+ *    英文页上没有不带 lang 的中文；每页最多一张 fetchpriority="high"；#ag-end 在最后、字体预加载。
+ *    404：两种语言各一块、noindex、语言按钮原地换块、站点地图里没有它。
+ * 2. 网址：所有站内链接和资源都以 /photos/ 开头、不用相对路径，并且指向真实存在的文件；跨站链接只允许配置里写的。
+ * 3. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据。
+ * 4. 预算：每页的脚本、样式、HTML，整站体积（8.6 节）。
+ * 5. 统计：输出图片的格式、尺寸和体积。
  *
  * 有问题时退出码为 1，可以放进自动部署流程，挡住有问题的版本。
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import exifr from 'exifr';
 import sharp from 'sharp';
 import { BASE_PATH, SITE_URL } from '../site.config.mjs';
-import { PHOTO_ASSET_DIR } from '../src/lib/content-model.mjs';
-import { findMetadata } from './lib/pipeline.mjs';
+import { CATALOG_FILE, MASTER_DIR, parseCatalog } from '../src/model/catalog-schema.js';
+import { DEFAULT_LOCALE, LOCALES } from '../src/i18n/locales.js';
+import { createSite, views } from '../src/views/index.js';
+import { findMetadata } from './lib/photos/pipeline.js';
+import { decodeEntities, isLandmark, scanHtml } from './lib/verify/html.js';
+import { checkLanguagePairs } from './lib/verify/languages.js';
+import { describeFailure } from './lib/crash.js';
+import { cssVar } from '../src/styles/token-value.js';
+import { SITE_LIMIT_BYTES, checkSiteSize } from './lib/verify/site-size.js';
+import { SITE_ICONS } from '../src/core/routes.js';
+import { VIEW_TRANSITION_OPT_IN } from '../src/styles/view-transition.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const BASE = `${BASE_PATH}/`; // "/photos/"
-/** 允许出现的跨站链接（见 docs/INTEGRATION.md 第 4 节）。 */
-const CROSS_SITE = new Set(['/', '/blog/']);
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
+/** 预算（8.6 节）：每页合计，压缩前 */
+const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
+/** 切换语言时不要求两边一样的 key：关于页的段落（两种语言段数可以不同，6.5） */
+const KEY_EXEMPT = /^about:/;
+const THEME_COLOR = cssVar(readFileSync(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8'), '--bg');
+const HAN = /\p{Script=Han}/u;
+
+const catalog = parseCatalog(JSON.parse(readFileSync(path.join(ROOT, CATALOG_FILE), 'utf8')));
+const site = createSite(catalog, { basePath: BASE_PATH, resolveImage: () => ({}) });
+/** 允许出现的跨站链接：配置里写的 /、/blog/ 这类（docs/INTEGRATION.md 第 4 节），不再写死 */
+const CROSS_SITE = new Set(
+  [...catalog.links, ...catalog.about.contacts].map((l) => l.url).filter((u) => u.startsWith('/') && !u.startsWith(BASE)).map((u) => u.split(/[?#]/)[0]),
+);
 
 /** @type {string[]} */
 const problems = [];
+/** 不算失败、但要提醒的 @type {string[]} */
+const warnings = [];
 
 /** @param {string} dir @returns {Promise<string[]>} */
 async function walk(dir) {
@@ -54,7 +81,8 @@ function extractUrls(text, ext) {
   }
   if (ext === '.xml') for (const m of text.matchAll(/<loc>([^<]+)<\/loc>/g)) urls.push(m[1]);
   if (ext === '.css' || ext === '.html') {
-    for (const m of text.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) urls.push(m[1]);
+    // HTML 的 style 属性里引号写成 &quot;：先还原再去掉引号
+    for (const m of text.matchAll(/url\(\s*([^)]+?)\s*\)/g)) urls.push(decodeEntities(m[1]).replace(/^['"]|['"]$/g, ''));
   }
   return urls.filter(Boolean);
 }
@@ -63,6 +91,259 @@ function extractUrls(text, ext) {
 function distFileFor(pathname) {
   const rel = decodeURIComponent(pathname.slice(BASE.length));
   return path.join(DIST, rel.endsWith('/') || rel === '' ? `${rel}index.html` : rel);
+}
+
+/** 页面的 [...path] 参数 → dist 里的文件（相对 dist） @param {string | undefined} p */
+const pageFile = (p) => (p ? `${p}/index.html` : 'index.html');
+
+/** 每页的脚本和样式：内联的加上引用的文件 @param {ReturnType<typeof scanHtml>} doc */
+function assetBytes(doc) {
+  const size = (/** @type {string} */ href) => {
+    const file = distFileFor(href.split(/[?#]/)[0]);
+    return existsSync(file) ? readFileSync(file).length : 0;
+  };
+  let script = 0;
+  let style = 0;
+  for (const r of doc.raws) {
+    if (r.tag === 'script') script += r.attrs.src ? size(r.attrs.src) : Buffer.byteLength(r.content);
+    else style += Buffer.byteLength(r.content);
+  }
+  for (const e of doc.elements) if (e.tag === 'link' && e.attrs.rel === 'stylesheet' && e.attrs.href) style += size(e.attrs.href);
+  return { script, style };
+}
+
+async function checkPages() {
+  const entries = views.allPages(site);
+  const expected = new Map(entries.map((e) => [pageFile(e.path), e]));
+  const built = (await walk(DIST)).filter((f) => f.endsWith('.html')).map((f) => path.relative(DIST, f).split(path.sep).join('/'));
+  for (const f of built) if (!expected.has(f) && f !== '404.html') problems.push(`dist/${f}：网址表里没有这一页（多出来的页面）`);
+  /** @type {Map<string, string[]>} 页面网址 → data-key 顺序 */
+  const keysByHref = new Map();
+  /** @type {import('./lib/verify/languages.js').BuiltPage[]} */
+  const builtPages = [];
+  let worst = { script: 0, style: 0, html: 0 };
+  for (const [file, { view }] of expected) {
+    const where = `dist/${file}`;
+    const full = path.join(DIST, file);
+    if (!existsSync(full)) {
+      problems.push(`${where}：网址表里有这一页（${view.canonical}），但没有生成`);
+      continue;
+    }
+    const html = await readFile(full, 'utf8');
+    const doc = scanHtml(html);
+    const first = (/** @type {string} */ tag) => doc.elements.find((e) => e.tag === tag);
+    const htmlLang = first('html')?.attrs.lang;
+    const wantLang = LOCALES[view.locale].tag;
+    const title = doc.texts.find((t) => t.parent === 'title')?.text.trim();
+    if (!title) problems.push(`${where}：没有 <title>`);
+    else if (title !== view.title) problems.push(`${where}：<title> 是「${title}」，应该是「${view.title}」`);
+    const description = doc.elements.find((e) => e.tag === 'meta' && e.attrs.name === 'description')?.attrs.content;
+    if (!description?.trim()) problems.push(`${where}：没有描述（<meta name="description">）`);
+    const pageName = first('html')?.attrs['data-page-name'];
+    if (!pageName?.trim()) problems.push(`${where}：<html> 上没有 data-page-name`);
+    else if (pageName !== view.pageName) problems.push(`${where}：data-page-name 是「${pageName}」，应该是「${view.pageName}」`);
+
+    // hreflang、语言按钮：先收集，全部读完后只按 HTML 本身和网址规则对照（lib/verify/languages.js）
+    builtPages.push({
+      where,
+      pathname: BASE + file.replace(/index\.html$/, ''),
+      htmlLang,
+      alternates: doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'alternate' && e.attrs.hreflang).map((e) => [e.attrs.hreflang, e.attrs.href ?? '']),
+      switches: doc.elements.filter((e) => 'data-lang-switch' in e.attrs).map((e) => ({ href: e.attrs.href, hreflang: e.attrs.hreflang })),
+    });
+    checkShell(doc, where, view.appName);
+
+    // 系列页：目录里一定有这个系列，带 aria-current="page"（排在前 X 个之外时多列一行，DESIGN 3.2，质检 M1 问题 8）
+    if (view.kind === 'series') {
+      const self = BASE + file.replace(/index\.html$/, '');
+      if (!doc.elements.some((e) => e.tag === 'a' && e.attrs['aria-current'] === 'page' && e.attrs.href === self)) {
+        problems.push(`${where}：目录里没有这个系列（带 aria-current="page" 的 ${self}）`);
+      }
+    }
+
+    // 关于页联系方式的读屏名字（质检 M1 问题 5）：有账号的链接写 aria-label「名称 账号」（视图的 name），没账号的不写
+    if (view.kind === 'about') {
+      for (const c of view.contacts) {
+        const a = doc.elements.find((e) => e.tag === 'a' && e.attrs.href === c.href);
+        if (!a) problems.push(`${where}：联系方式「${c.label.text}」的链接 ${c.href} 不在页面上`);
+        else if ((a.attrs['aria-label'] ?? '') !== (c.name?.text ?? '') || (c.name && (a.attrs.lang ?? '') !== (c.name.lang ?? ''))) {
+          problems.push(`${where}：联系方式「${c.label.text}」的链接 aria-label 是「${a.attrs['aria-label'] ?? '没有'}」，应该是「${c.name?.text ?? '没有'}」${c.name?.lang ? `（lang="${c.name.lang}"）` : ''}`);
+        }
+      }
+    }
+
+    // 英文页上不能有不带 lang 的中文（退回显示的中文都带 lang="zh-CN"）
+    if (wantLang.startsWith('en')) {
+      const inEnglish = (/** @type {string} */ lang) => lang.toLowerCase().startsWith('en');
+      for (const t of doc.texts) {
+        if (t.parent !== 'title' && !t.hidden && inEnglish(t.lang) && HAN.test(t.text)) problems.push(`${where}：英文里出现了中文「${t.text.trim().slice(0, 20)}」，退回显示的中文要带 lang="zh-CN"`);
+      }
+      for (const e of doc.elements) {
+        if (e.hidden || !inEnglish(e.lang)) continue;
+        for (const a of ['alt', 'aria-label', 'title']) if (e.attrs[a] && HAN.test(e.attrs[a])) problems.push(`${where}：<${e.tag} ${a}="${e.attrs[a].slice(0, 20)}"> 在英文里出现了中文`);
+      }
+    }
+
+    const priority = doc.elements.filter((e) => e.attrs.fetchpriority === 'high').length;
+    if (priority > 1) problems.push(`${where}：有 ${priority} 张 fetchpriority="high"，每页最多一张`);
+
+    keysByHref.set(BASE + file.replace(/index\.html$/, ''), doc.elements.filter((e) => 'data-key' in e.attrs).map((e) => e.attrs['data-key']).filter((k) => !KEY_EXEMPT.test(k)));
+
+    const bytes = { ...assetBytes(doc), html: Buffer.byteLength(html) };
+    for (const k of /** @type {const} */ (['script', 'style', 'html'])) {
+      worst[k] = Math.max(worst[k], bytes[k]);
+      if (bytes[k] > BUDGET[k]) problems.push(`${where}：${{ script: '脚本', style: '样式', html: 'HTML' }[k]} ${kb(bytes[k])}，超过预算 ${kb(BUDGET[k])}`);
+    }
+  }
+
+  const languages = checkLanguagePairs(builtPages, {
+    base: BASE,
+    siteUrl: SITE_URL,
+    locales: [DEFAULT_LOCALE, ...site.locales.filter((l) => l !== DEFAULT_LOCALE)].filter((l) => site.locales.includes(l)).map((code) => ({ code, ...LOCALES[code] })),
+  });
+  problems.push(...languages.problems);
+
+  // 两种语言的同一页，data-key 的顺序一样（6.5）。哪两页是同一页按网址规则定，不看视图
+  for (const [a, b] of languages.pairs) {
+    const mine = keysByHref.get(a);
+    const theirs = keysByHref.get(b);
+    if (!mine || !theirs) continue;
+    const i = mine.findIndex((k, j) => k !== theirs[j]);
+    if (i >= 0 || mine.length !== theirs.length) {
+      const at = i >= 0 ? i : Math.min(mine.length, theirs.length);
+      problems.push(`${a} 和 ${b}：data-key 的顺序不一样（第 ${at + 1} 个：${mine[at] ?? '（没有）'} / ${theirs[at] ?? '（没有）'}）`);
+    }
+  }
+  const pairs = languages.pairs.length;
+  console.log(`1. 页面：${expected.size} 页（${site.locales.join('、')}），对照了 ${pairs} 对两种语言的同一页`);
+  console.log(`   每页最大：脚本 ${kb(worst.script)}（≤ ${kb(BUDGET.script)}）、样式 ${kb(worst.style)}（≤ ${kb(BUDGET.style)}）、HTML ${kb(worst.html)}（≤ ${kb(BUDGET.html)}）`);
+}
+
+/**
+ * 每页都要有的外壳（6.5、7.4）：<body> 最后的 #ag-end（切换语言时等它读到再第一次显示）只有一个，
+ * 并且是页面里最后一个元素（后面只能有脚本）；字体预加载；theme-color；网站图标三条 link 和主屏幕上的名字（DESIGN 3.17）。
+ * @param {ReturnType<typeof scanHtml>} doc @param {string} where @param {string} appName 站名
+ */
+function checkShell(doc, where, appName) {
+  const ends = doc.elements.filter((e) => e.attrs.id === 'ag-end');
+  if (ends.length !== 1) problems.push(`${where}：#ag-end 应该正好一个，实际 ${ends.length} 个`);
+  else {
+    const after = doc.elements.slice(doc.elements.indexOf(ends[0]) + 1).filter((e) => e.tag !== 'script');
+    if (after.length) problems.push(`${where}：#ag-end 后面还有 <${after[0].tag}>，它应该在 <body> 的最后`);
+  }
+  // 切换语言时等整页读完再显示的 link：写在 HTML 里（不由脚本插入），指向 #ag-end
+  const expects = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'expect');
+  if (expects.length !== 1) problems.push(`${where}：<link rel="expect"> 应该正好一个，实际 ${expects.length} 个`);
+  else if (expects[0].attrs.href !== '#ag-end' || expects[0].attrs.blocking !== 'render') {
+    problems.push(`${where}：<link rel="expect"> 应该是 href="#ag-end" blocking="render"，实际 href="${expects[0].attrs.href ?? ''}" blocking="${expects[0].attrs.blocking ?? ''}"`);
+  }
+  // 地标（质检 M1 问题 6，axe 的 region、html-validate 的 unique-landmark）：看得见的文字都在某个地标里；
+  // 同一种地标有好几个时，名字（aria-label、aria-labelledby）要各不相同，读屏才分得开
+  const loose = doc.texts.filter((t) => !t.hidden && !t.region && t.parent !== 'title');
+  if (loose.length) problems.push(`${where}：有文字不在任何地标里（header、main、footer、nav……）：「${loose[0].text.trim().slice(0, 20)}」${loose.length > 1 ? ` 等 ${loose.length} 处` : ''}`);
+  const landmarks = new Map();
+  for (const e of doc.elements.filter((x) => isLandmark(x.tag, x.attrs))) {
+    const id = `${e.attrs.role ?? e.tag} ${e.attrs['aria-label'] ?? e.attrs['aria-labelledby'] ?? ''}`.trim();
+    landmarks.set(id, (landmarks.get(id) ?? 0) + 1);
+  }
+  for (const [id, n] of landmarks) if (n > 1) problems.push(`${where}：有 ${n} 个一样的地标「${id}」，要各加一个不同的名字（aria-label）`);
+  // 带 aria-label 的链接：看得见的文字要包含在 aria-label 里（不分大小写，连续空白算一个），
+  // 用语音控制的人说出看到的字才点得到（质检 M1 问题 9，axe 的 label-content-name-mismatch，WCAG 2.5.3）
+  const squash = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  for (const a of doc.elements.filter((e) => e.tag === 'a' && e.attrs['aria-label'] !== undefined && squash(e.text ?? ''))) {
+    if (!squash(a.attrs['aria-label']).includes(squash(a.text ?? ''))) {
+      problems.push(`${where}：链接看得见的文字「${squash(a.text ?? '')}」不在它的 aria-label「${a.attrs['aria-label']}」里（标签之间要写空白的地方漏了空格？）`);
+    }
+  }
+  // 链接里不能夹着脚本：读屏、textContent 会读到代码（质检 M1 问题 4，Astro 把组件的脚本放在第一次用到组件的地方）
+  const scriptInLink = doc.elements.filter((e) => e.tag === 'script' && e.link).length;
+  if (scriptInLink) problems.push(`${where}：有 ${scriptInLink} 段 <script> 在 <a> 里面。组件的 <script> 会落在第一次用到它的地方，要从布局引入（见 Photo.astro）`);
+  // 跨页过渡的开关（质检 M1 问题 1）：内联在 <head> 里，在任何外部样式之前；外部样式晚到时浏览器就放弃过渡
+  const styleEls = doc.elements.filter((e) => e.tag === 'style');
+  const optIns = doc.raws
+    .filter((r) => r.tag === 'style')
+    .map((r, k) => ({ content: r.content.trim(), at: doc.elements.indexOf(styleEls[k]) }))
+    .filter((r) => r.content.includes('@view-transition'));
+  const firstSheet = doc.elements.findIndex((e) => e.tag === 'link' && /(^|\s)stylesheet(\s|$)/.test(e.attrs.rel ?? ''));
+  const body = doc.elements.findIndex((e) => e.tag === 'body');
+  if (optIns.length !== 1 || optIns[0].content !== VIEW_TRANSITION_OPT_IN) {
+    problems.push(`${where}：<head> 里应该正好有一段内联样式 <style>${VIEW_TRANSITION_OPT_IN}</style>（跨页过渡的开关），实际 ${optIns.length} 段${optIns.length ? `：${optIns.map((o) => o.content.slice(0, 60)).join('、')}` : ''}`);
+  } else if ((body >= 0 && optIns[0].at > body) || (firstSheet >= 0 && optIns[0].at > firstSheet)) {
+    problems.push(`${where}：跨页过渡的开关要在 <head> 里、所有外部样式之前，不然外部样式晚到时浏览器会放弃过渡`);
+  }
+  const fonts = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'preload' && e.attrs.as === 'font');
+  if (fonts.length === 0) problems.push(`${where}：没有预加载字体`);
+  for (const f of fonts) if (!('crossorigin' in f.attrs)) problems.push(`${where}：预加载字体 ${f.attrs.href} 要带 crossorigin，不然会下载两次`);
+  // 地址栏、状态栏的颜色 = 页面底色 --bg（DESIGN 2.1）
+  const theme = doc.elements.filter((e) => e.tag === 'meta' && e.attrs.name === 'theme-color').map((e) => e.attrs.content);
+  if (theme.length !== 1 || theme[0] !== THEME_COLOR) problems.push(`${where}：<meta name="theme-color"> 应该正好一个、写 ${THEME_COLOR}（tokens.css 的 --bg），实际是 ${theme.join('、') || '没有'}`);
+  // 网站图标（DESIGN 3.17）：正好这三条、这个顺序，地址在 /photos/ 下面，文件在 dist 里；主屏幕上的名字是站名
+  const icons = doc.elements.filter((e) => e.tag === 'link' && /(^|\s)(icon|apple-touch-icon)(\s|$)/.test(e.attrs.rel ?? ''));
+  const show = (/** @type {Record<string, string | undefined>} */ a) => ['rel', 'href', 'sizes', 'type'].filter((k) => a[k] !== undefined).map((k) => `${k}="${a[k]}"`).join(' ');
+  const want = SITE_ICONS.map((i) => show({ rel: i.rel, href: BASE + i.file, sizes: i.sizes, type: i.type }));
+  const got = icons.map((e) => show(e.attrs));
+  if (got.join('\n') !== want.join('\n')) {
+    problems.push(`${where}：图标的 <link> 应该是这 ${want.length} 条、这个顺序：${want.map((w) => `<link ${w}>`).join(' ')}；实际是 ${got.map((g) => `<link ${g}>`).join(' ') || '没有'}`);
+  }
+  const appTitle = doc.elements.filter((e) => e.tag === 'meta' && e.attrs.name === 'apple-mobile-web-app-title').map((e) => e.attrs.content);
+  if (appTitle.length !== 1 || appTitle[0] !== appName) problems.push(`${where}：<meta name="apple-mobile-web-app-title"> 应该正好一个、写站名「${appName}」，实际是 ${appTitle.join('、') || '没有'}`);
+}
+
+/** 跨页过渡的开关只在每页内联的那一段里：构建出来的样式文件里不能再有一份（晚到的那份不管用，还会让人以为改那里就行） */
+function checkTransitionCss() {
+  const dir = path.join(DIST, '_astro');
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.css')) : [];
+  for (const f of files) {
+    if (readFileSync(path.join(dir, f), 'utf8').includes('@view-transition')) {
+      problems.push(`dist/_astro/${f}：样式文件里有 @view-transition。这个开关只写在 src/styles/view-transition.js，由每页 <head> 内联`);
+    }
+  }
+}
+
+/** 网站图标的文件（DESIGN 3.17）：每页都引用，dist 里要有、不能是空的 */
+function checkIconFiles() {
+  for (const i of SITE_ICONS) {
+    const f = path.join(DIST, i.file);
+    if (!existsSync(f) || statSync(f).size === 0) problems.push(`dist/${i.file}：网站图标不在（每页都引用它，public/ 里应该有）`);
+  }
+}
+
+/**
+ * 404（6.4，DESIGN 3.14）：一个 404.html，每种语言一块（各带 lang、标题），不收录，
+ * 语言按钮原地换块（没有脚本时去另一种语言的首页），站点地图里没有它。
+ */
+async function checkNotFound() {
+  const where = 'dist/404.html';
+  const file = path.join(DIST, '404.html');
+  if (!existsSync(file)) {
+    problems.push(`${where}：没有生成 404 页`);
+    return;
+  }
+  const doc = scanHtml(await readFile(file, 'utf8'));
+  const view = views.notFound(site);
+  const robots = doc.elements.find((e) => e.tag === 'meta' && e.attrs.name === 'robots')?.attrs.content;
+  if (robots !== 'noindex') problems.push(`${where}：要有 <meta name="robots" content="noindex">`);
+  const title = doc.texts.find((t) => t.parent === 'title')?.text.trim();
+  if (title !== view.variants[0].documentTitle) problems.push(`${where}：<title> 是「${title}」，应该是「${view.variants[0].documentTitle}」`);
+  for (const v of view.variants) {
+    const head = doc.elements.find((e) => 'data-nf-title' in e.attrs && e.attrs.lang === v.htmlLang);
+    if (!head) problems.push(`${where}：没有 ${v.htmlLang} 的那一块（data-nf-block、data-nf-title）`);
+    else if (head.attrs['data-nf-title'] !== v.documentTitle) problems.push(`${where}：${v.htmlLang} 那一块的标题是「${head.attrs['data-nf-title']}」，应该是「${v.documentTitle}」`);
+    if (v.langSwitch) {
+      const sw = doc.elements.find((e) => 'data-nf-swap' in e.attrs && e.lang === v.htmlLang);
+      if (!sw) problems.push(`${where}：${v.htmlLang} 那一块没有语言按钮（data-nf-swap）`);
+      else if (sw.attrs.href !== v.langSwitch.href || sw.attrs.hreflang !== v.langSwitch.hreflang) {
+        problems.push(`${where}：${v.htmlLang} 那一块的语言按钮应该去 ${v.langSwitch.href}（hreflang="${v.langSwitch.hreflang}"）`);
+      }
+    }
+    const ids = doc.elements.filter((e) => e.attrs.id === `menu${v.idSuffix}`);
+    if (ids.length !== 1) problems.push(`${where}：#menu${v.idSuffix} 应该正好一个，实际 ${ids.length} 个`);
+  }
+  if (doc.elements.some((e) => 'data-lang-switch' in e.attrs)) problems.push(`${where}：404 的语言按钮不跳转，不能带 data-lang-switch`);
+  checkShell(doc, where, view.variants[0].appName);
+  const sitemaps = (await walk(DIST)).filter((f) => /sitemap.*\.xml$/.test(f));
+  for (const f of sitemaps) if ((await readFile(f, 'utf8')).includes('404')) problems.push(`${path.relative(ROOT, f)}：站点地图里不能有 404 页`);
+  console.log(`   404：${view.variants.map((v) => v.htmlLang).join('、')} 各一块`);
 }
 
 async function checkUrls() {
@@ -96,7 +377,7 @@ async function checkUrls() {
       if (!existsSync(distFileFor(pathname))) problems.push(`${where}：${url} 指向的文件不存在`);
     }
   }
-  console.log(`1. 网址前缀：检查了 ${files.length} 个文件里的 ${checked} 个站内网址`);
+  console.log(`2. 网址：检查了 ${files.length} 个文件里的 ${checked} 个站内网址；允许的跨站链接：${[...CROSS_SITE].join('、') || '（没有）'}`);
 }
 
 /** @param {Buffer} buffer */
@@ -128,6 +409,8 @@ async function checkImageMetadata(buffer, label) {
 async function checkImages() {
   /** @type {Map<string, { count: number, bytes: number, widths: number[] }>} */
   const stats = new Map();
+  /** 按宽度合计（整站太大时说明哪几档最占地方） @type {Map<number, number>} */
+  const bytesByWidth = new Map();
   let clean = 0;
   let total = 0;
 
@@ -145,6 +428,7 @@ async function checkImages() {
     s.bytes += buffer.length;
     s.widths.push(width);
     stats.set(format, s);
+    bytesByWidth.set(width, (bytesByWidth.get(width) ?? 0) + buffer.length);
   }
 
   // HTML 里内嵌的占位图
@@ -159,7 +443,7 @@ async function checkImages() {
   }
 
   // 母版图会进公开仓库，也必须干净
-  const masters = (await walk(path.join(ROOT, PHOTO_ASSET_DIR))).filter((f) =>
+  const masters = (await walk(path.join(ROOT, MASTER_DIR))).filter((f) =>
     IMAGE_EXT.has(path.extname(f).toLowerCase()),
   );
   let masterBytes = 0;
@@ -171,10 +455,17 @@ async function checkImages() {
   }
 
   console.log(
-    `2. 元数据：检查了 ${total} 张图（dist ${distImages.length} 张 + 内嵌占位图 ${inline} 张 + 母版图 ${masters.length} 张），${clean} 张没有任何元数据`,
+    `3. 元数据：检查了 ${total} 张图（dist ${distImages.length} 张 + 内嵌占位图 ${inline} 张 + 母版图 ${masters.length} 张），${clean} 张没有任何元数据`,
   );
 
-  console.log('3. 输出图片统计（dist）：');
+  let distBytes = 0;
+  for (const f of await walk(DIST)) distBytes += (await stat(f)).size;
+  const size = checkSiteSize(distBytes, bytesByWidth);
+  if (size.level === 'error') problems.push(size.message);
+  if (size.level === 'warning') warnings.push(size.message);
+  console.log(`4. 整站：dist/ 共 ${mb(distBytes)}（≤ ${mb(BUDGET.site)}）；母版图 ${masters.length} 张共 ${mb(masterBytes)}（进仓库）`);
+
+  console.log('5. 输出图片统计（dist）：');
   console.log('   格式   数量   总体积      平均     宽度');
   let allBytes = 0;
   let allCount = 0;
@@ -187,9 +478,7 @@ async function checkImages() {
     );
   }
   console.log(`   合计   ${String(allCount).padStart(4)}   ${mb(allBytes).padStart(9)}`);
-  let distBytes = 0;
-  for (const f of await walk(DIST)) distBytes += (await stat(f)).size;
-  console.log(`   整个 dist/：${mb(distBytes)}；母版图 ${masters.length} 张共 ${mb(masterBytes)}（进仓库）`);
+
 }
 
 async function main() {
@@ -197,8 +486,13 @@ async function main() {
     console.error('没有 dist/，先运行 npm run build');
     process.exit(1);
   }
+  await checkPages();
+  await checkNotFound();
+  checkIconFiles();
+  checkTransitionCss();
   await checkUrls();
   await checkImages();
+  if (warnings.length) console.log(`\n${warnings.map((w) => `! ${w}`).join('\n')}`);
   if (problems.length) {
     console.error(`\n✗ 发现 ${problems.length} 个问题：\n${problems.map((p) => `  - ${p}`).join('\n')}`);
     process.exitCode = 1;
@@ -208,6 +502,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error(`\n${describeFailure(error)}`);
   process.exitCode = 1;
 });

@@ -1,0 +1,41 @@
+---
+/**
+ * 页脚（ARCHITECTURE.md 7.2，DESIGN 3.13）：「© 年份 站名」· 我的其他网站（只列已上线的，没有就不显示）· 回到顶部。
+ * 上边距是 --gap；页面最底下有「返回」时（near）换成小一点的距离。
+ */
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  chrome: ChromeView;
+  /** 上面紧挨着页尾的「返回」 */
+  near?: boolean;
+  /** 地标的名字：404 上两块各一个页脚时用（「中文」「English」），别的页面不写 */
+  label?: string;
+}
+const { chrome, near = false, label } = Astro.props;
+const { ui, footer, siteTitle } = chrome;
+---
+<footer class:list={['foot', { near }]} data-key="foot" aria-label={label}>
+  <span>© {footer.year} <span lang={siteTitle.lang}>{siteTitle.text}</span></span>
+  {footer.links.length > 0 && (
+    <nav class="others" aria-label={ui.otherSites}>
+      <span>{ui.otherSites}</span>
+      {footer.links.map((l) => <a href={l.href} lang={l.label.lang}>{l.label.text}</a>)}
+    </nav>
+  )}
+  <a class="up" href="#top">{ui.backToTop}</a>
+</footer>
+
+<style>
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-top: var(--gap); padding: 24px var(--pad) 40px; border-top: 1px solid var(--rule); font-size: var(--fs-small); color: var(--sub); }
+  .foot.near { margin-top: clamp(28px, 4vw, 48px); }
+  .foot a:hover { color: var(--ink); }
+  .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+  .others a { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); }
+  .others a::after { content: ""; width: 6px; height: 6px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); opacity: .7; }
+  .up { display: inline-flex; align-items: center; min-height: var(--hit); }
+  @media (max-width: 720px) {
+    /* 手机：其他网站排第一行，版权和「回到顶部」排第二行 */
+    .others { order: -1; flex-basis: 100%; }
+  }
+</style>
