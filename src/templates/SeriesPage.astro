@@ -7,6 +7,7 @@ import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
 import JustifiedRows from '../components/JustifiedRows.astro';
 import RowsRuntime from '../components/RowsRuntime.astro';
+import Lightbox from '../components/Lightbox.astro';
 import type { SeriesView } from '../views/pages.js';
 import type { ChromeView } from '../views/chrome.js';
 
@@ -19,9 +20,10 @@ const { view, chrome } = Astro.props;
 <Base meta={view} chrome={chrome}>
   <RowsRuntime slot="head" />
   <PageHead title={view.heading} intro={view.intro} count={chrome.ui.photoCount(view.cells.length)} back={view.back} ui={chrome.ui} />
-  <section class="srows" aria-label={chrome.ui.photosRegion}>
+  <section class="srows" aria-label={chrome.ui.photosRegion} data-lightbox={view.heading.text} data-lightbox-lang={view.heading.lang}>
     <JustifiedRows cells={view.cells} />
   </section>
+  <Lightbox slot="dialog" chrome={chrome} />
 </Base>
 
 <style>

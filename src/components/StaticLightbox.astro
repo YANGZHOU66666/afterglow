@@ -1,0 +1,68 @@
+---
+/**
+ * 单张大图页的内容（决定 1，ARCHITECTURE.md 6.2、7.2，DESIGN 3.11）：和页面上打开的大图同一个样子（styles/lightbox.css），
+ * 但它就是这一页（<main>），内容构建时写好，没有脚本也完整：
+ * - 顶部左边：所在列表的名字（链接，去系列页；只在精选里的照片去它在精选里的那一页）和「3 / 17」；右边语言按钮、「关闭」。
+ * - 「关闭」去所在列表；上一张、下一张是去前后一张的普通链接，到头的那一个变灰、不能点（不带 href，role="link" aria-disabled="true"）。
+ * - 标题行：标题（这一页的 h1）和拍摄年月（不在 h1 里）；没有标题时 h1 只给读屏，写「上海 · 夏夜 第 4 张」。
+ *   说明里不写「来自」：左上角已经是它的系列。
+ * 有脚本时 photo-page.js 加上键盘、滑动、点任意处关闭，和大图一样；「关闭」从本站来的后退（data-photo-home 给它判断用）。
+ */
+import '../styles/lightbox.css';
+import Photo from './Photo.astro';
+import LangSwitch from './LangSwitch.astro';
+import type { PhotoView } from '../views/photo.js';
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  view: PhotoView;
+  chrome: ChromeView;
+}
+const { view, chrome } = Astro.props;
+const { ui, slots } = chrome;
+const { title, date, caption, shot } = view.text;
+const r = +view.picture.ratio.toFixed(4);
+// 照片区多宽（lightbox.css 的 .lb-fig）：电脑上两边 --side 最多 7vw，下面留顶栏、说明、提示；手机两边 12px
+const sizes = `(max-width: 720px) min(calc(100vw - 24px), calc((100vh - 300px) * ${r})), min(86vw, calc((100vh - 232px) * ${r}))`;
+const steps = [
+  { dir: -1, cls: 'lb-prev', href: view.prev, label: ui.previousPhoto },
+  { dir: 1, cls: 'lb-next', href: view.next, label: ui.nextPhoto },
+];
+---
+<main class="lb page" data-photo-page data-photo-home={view.home}>
+  <div class="lb-top">
+    <span class="lb-n"><a class="lb-scope" href={view.scope.href} lang={view.scope.title.lang}>{view.scope.title.text}</a><span class="lb-i">{view.position}</span></span>
+    <span class="lb-hint"><span class="k">{ui.browseHintKeys}</span><span class="sw">{ui.browseHintSwipe}</span></span>
+    {view.langSwitch && <LangSwitch view={view.langSwitch} />}
+    <a class="lb-close" href={view.scope.href} data-photo-close><span class="x" aria-hidden="true"></span><span class="lbl"><span class="t">{ui.close}</span>{slots.close.map((w) => <span class="sz" lang={w.lang} aria-hidden="true">{w.text}</span>)}</span></a>
+  </div>
+  <div class="lb-main">
+    <figure class:list={['lb-fig', { pano: r > 2 }]} style={`--r:${r}`}>
+      <Photo picture={view.picture} preset="grid" sizes={sizes} class="lb-ph" />
+      <p class="lb-rot"><i aria-hidden="true"></i>{ui.rotateForLarger}</p>
+      <figcaption class="lb-cap" data-photo-cap>
+        {!title && <h1 class="vh">{view.pageName}</h1>}
+        {(title || date) && (
+          <div class="lb-head">
+            {title && <h1 class="lb-t" lang={title.lang}>{title.text}</h1>}
+            {date && <span class="lb-x">{date}</span>}
+          </div>
+        )}
+        {caption && <span class="lb-c" lang={caption.lang}>{caption.paragraphs.map((p) => <span>{p}</span>)}</span>}
+        {shot && (
+          <span class="lb-ex">
+            {shot.exposure && <span class="lb-ex1">{shot.exposure.map((x) => <span>{x}</span>)}</span>}
+            {shot.gear && <span class="lb-ex2">{shot.gear.map((x) => <span>{x}</span>)}</span>}
+          </span>
+        )}
+      </figcaption>
+    </figure>
+  </div>
+  {steps.map((s) => (s.href
+    ? <a class={s.cls} href={s.href} aria-label={s.label} data-photo-step={s.dir}></a>
+    : <a class={s.cls} role="link" aria-disabled="true" aria-label={s.label} data-photo-step={s.dir}></a>))}
+</main>
+
+<script>
+  import '../client/photo-page.js';
+</script>

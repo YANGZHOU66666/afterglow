@@ -15,6 +15,7 @@ import { chrome } from './chrome.js';
 import { keyOf } from './keys.js';
 import { langSwitchView, pageMeta, siteDescription, siteName } from './meta.js';
 import { ANCHORS, pagerView } from './pager.js';
+import { photoPages } from './photo.js';
 import { pickParagraphs, pickText } from './text.js';
 
 /** @typedef {import('./site.js').Site} Site */
@@ -73,7 +74,8 @@ import { pickParagraphs, pickText } from './text.js';
  * @typedef {{ label: TextView, handle?: HandleView, name?: TextView, href: string, key: string }} ContactView
  */
 /** @typedef {PageMeta & { kind: 'about', text?: ParagraphsView & { keys: string[] }, contacts: ContactView[] }} AboutView */
-/** @typedef {HomeView | SeriesView | AllPhotosView | AllSeriesView | AboutView} PageView */
+/** @typedef {import('./photo.js').PhotoView} PhotoView */
+/** @typedef {HomeView | SeriesView | PhotoView | AllPhotosView | AllSeriesView | AboutView} PageView */
 /** @typedef {{ path: string | undefined, view: PageView, chrome: ChromeView }} PageEntry */
 /**
  * @typedef {object} NotFoundVariant 404 上一种语言的一块
@@ -386,7 +388,6 @@ export function notFound(site, options = {}) {
 
 /**
  * 全站网址表：所有语言 × 所有页面。src/pages/[...path].astro 用它生成页面，verify-dist 用它核对。
- * 单张大图页（M3）做好后加进来。
  * @param {Site} site
  * @param {{ year?: number }} [options]
  * @returns {PageEntry[]}
@@ -399,6 +400,7 @@ export function allPages(site, options = {}) {
     const plainChrome = chrome(site, locale, {}, options);
     for (const v of homePages(site, locale)) add(v, plainChrome);
     for (const v of seriesPages(site, locale)) add(v, chrome(site, locale, { series: v.id }, options));
+    for (const v of photoPages(site, locale)) add(v, plainChrome);
     add(allSeries(site, locale), chrome(site, locale, { page: 'all-series' }, options));
     const allPhotosChrome = chrome(site, locale, { page: 'all-photos' }, options);
     for (const v of allPhotosPages(site, locale)) add(v, allPhotosChrome);

@@ -1,0 +1,114 @@
+/*
+ * 单张大图（DESIGN 3.11；原型 v8.css 的 .lb）：页面上的大图（Lightbox.astro）和单张大图页（StaticLightbox.astro）共用。
+ * 两个组件的结构一样，类名都以 lb- 开头，所以写成一份全局样式，由两个组件各自引入。
+ */
+/* 盖满整屏；后面的页面直接模糊（DESIGN 3.11、2.1）。整层淡入淡出 */
+.lb {
+  --side: clamp(24px, 7vw, 104px); --capH: 112px; --padB: 48px;
+  position: fixed; inset: 0; z-index: var(--z-lb); display: flex; flex-direction: column; cursor: zoom-out;
+  background: var(--lb-bg); -webkit-backdrop-filter: var(--lb-blur); backdrop-filter: var(--lb-blur);
+  opacity: 0; transition: opacity var(--t-lb) ease;
+}
+.lb.is-open { opacity: 1; }
+.lb:focus { outline: none; }
+
+.lb-top { flex: none; display: flex; align-items: center; gap: 16px; height: var(--bar); padding: 0 var(--pad); font-size: 14px; color: var(--sub-on); }
+.lb-n { display: inline-flex; align-items: center; gap: 12px; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 放不下时只有范围名缩短、加省略号；「3 / 17」、语言按钮、「关闭」都不缩、不折行（3.11） */
+.lb-scope { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lb-i { flex: none; }
+.lb-hint { flex: 1; text-align: center; font-size: 13px; color: var(--sub-on); }
+.lb-hint .sw { display: none; }
+/* 「关闭 ✕」：和抽屉的「关闭」一样，字在文字槽里，✕ 在最右边（3.1、3.2） */
+.lb-close { flex: none; display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 10px; height: var(--hit); margin: 0 -10px 0 auto; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--sub-on); cursor: pointer; }
+.lb-close:hover { color: var(--ink); }
+
+/* 照片区：整张照片和说明一起放进一屏，不裁（3.11「尺寸变量」） */
+.lb-main { flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px var(--side) var(--padB); }
+.lb-fig { margin: 0; width: min(100%, calc((100svh - var(--bar) - 8px - var(--padB) - var(--capH)) * var(--r))); transform: scale(.985); transition: transform var(--t-lb-photo) ease; }
+.lb.is-open .lb-fig { transform: none; }
+.lb-ph { aspect-ratio: var(--r); }
+.lb-ph picture { display: contents; }
+.lb-ph img { width: 100%; height: 100%; object-fit: contain; }
+/* 大图里的照片是脚本复制来的，自己淡入（单张大图页上的照片照常由 fade.js 淡入） */
+[data-lb] .lb-ph img { opacity: 0; transition: opacity var(--t-lb-photo) ease; }
+[data-lb] .lb-ph img.on { opacity: 1; }
+
+/* 说明：最窄 300px（不超过屏幕减去两边 --side），比照片宽时以照片为中心 */
+.lb-cap { --capW: max(100%, min(100vw - 2 * var(--side), 300px)); display: block; width: var(--capW); margin-left: calc((100% - var(--capW)) / 2); padding-top: 14px; font-size: 13px; line-height: 1.65; color: var(--sub-on); }
+html[lang="en"] .lb-cap { line-height: 1.55; }
+/* 标题行：标题和拍摄年月按基线排在一行，放不下时年月整个换到下一行；没有标题时只有年月（3.11，用户 2026-12-11 选了位置 1） */
+.lb-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.lb-t { display: block; font-size: 16px; color: var(--ink); }
+.lb-x { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 说明：跟在标题行后面时上边距 2px；没有标题行时不留 */
+.lb-c { display: block; font-size: 14px; color: var(--sub-on); }
+.lb-head:not([hidden]) + .lb-c { margin-top: 2px; }
+.lb-c > span { display: block; }
+html[lang="en"] .lb-c { text-wrap: pretty; }
+
+/* 拍摄参数两行（3.11「拍摄参数」）：一行放不下时整项换到下一行；一项比一行还长时在空格处折成差不多长的几行，没有空格就任意处折。
+   「·」挂在每一项左边的空隙里，排在行首的那一项的「·」在行外，被 overflow: hidden 裁掉；第二个 content 让读屏不念 */
+.lb-ex { display: block; margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lb-ex1, .lb-ex2 { display: flex; flex-wrap: wrap; column-gap: .9em; overflow: hidden; }
+.lb-ex1 { color: var(--sub-on); }
+.lb-ex2 { color: var(--sub); }
+.lb-ex1 > span, .lb-ex2 > span { position: relative; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.lb-ex1 > span::before, .lb-ex2 > span::before { content: "·"; content: "·" / ""; position: absolute; left: -.9em; width: .9em; text-align: center; }
+
+/* 「来自 系列名 ›」单独一行；没有时整行不出现（hidden），也不留上边距 */
+.lb-meta { display: flex; margin-top: 6px; }
+.lb-s { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--sub-on); }
+.lb-s::after { content: ""; width: 6px; height: 6px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); }
+.lb-s:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+/* 全景照片，竖着拿手机：先看全图，下面提示横过来 */
+.lb-rot { display: none; align-items: center; gap: 10px; margin: 12px 0 0; font-size: 13px; color: var(--sub-on); }
+.lb-rot i { width: 14px; height: 20px; border: 1px solid currentColor; border-radius: 3px; transform: rotate(-30deg); }
+
+.lb-prev, .lb-next { position: absolute; top: 50%; width: 48px; height: 48px; margin-top: -24px; padding: 0; border-radius: 50%; border: 1px solid var(--ring); background: var(--lb-btn); display: grid; place-items: center; color: var(--ink); cursor: pointer; transition: border-color .2s, opacity .2s; }
+.lb-prev { left: max(12px, calc(var(--side) / 2 - 24px)); }
+.lb-next { right: max(12px, calc(var(--side) / 2 - 24px)); }
+.lb-prev:hover, .lb-next:hover { border-color: var(--ring-hover); }
+.lb-prev::before, .lb-next::before { content: ""; width: 9px; height: 9px; border-top: 1px solid currentColor; border-left: 1px solid currentColor; transform: translateX(2px) rotate(-45deg); }
+.lb-next::before { transform: translateX(-2px) rotate(135deg); }
+.lb-prev[aria-disabled="true"], .lb-next[aria-disabled="true"] { opacity: .25; cursor: default; }
+
+@media (max-width: 720px) {
+  .lb { --side: 12px; --capH: 140px; --padB: 96px; }
+  .lb-hint .k { display: none; }
+  .lb-hint .sw { display: inline; }
+  .lb-hint { position: absolute; left: var(--pad); right: var(--pad); bottom: 54px; }   /* 手机顶栏放不下，提示挪到下面 */
+  .lb-prev, .lb-next { display: none; }   /* 手机上用手指左右滑，不放按钮 */
+  .lb-cap { padding-left: 4px; padding-right: 4px; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .lb-fig.pano .lb-rot { display: flex; }
+}
+
+/* 降级：不支持模糊时差不多不透明；系统要求减少透明时完全不透明 */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .lb { background: var(--lb-bg-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lb { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ───── 单张大图页（StaticLightbox）：同一个样子，但它就是这一页，不是盖在页面上的一层 ───── */
+.lb.page { position: relative; inset: auto; min-height: 100svh; opacity: 1; transition: none; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.lb.page .lb-fig { transform: none; transition: none; }
+.lb.page .lb-scope { line-height: var(--hit); }
+.lb.page .lb-scope:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+/* 语言按钮（LangSwitch）：不缩；手机上提示挪到了底部，靠它把语言按钮和「关闭」推到右边 */
+.lb.page .lb-top > .lang { flex: none; margin-left: auto; }
+.lb.page .lb-close { margin-left: 0; }
+.lb.page .lb-t { margin: 0; font-weight: 400; line-height: inherit; }
+/* 没有脚本时：不能按键、滑动、点任意处，不写这些提示，也不变成「关闭」的光标；手机上留着左右按钮 */
+html:not(.js) .lb.page { cursor: auto; }
+html:not(.js) .lb.page .lb-hint { visibility: hidden; }
+/* 手机上没有脚本时滑不了：上一张、下一张放在底部提示的位置，离底边 40px，左右各离边 --pad，不压在照片上 */
+@media (max-width: 720px) {
+  html:not(.js) .lb.page :is(.lb-prev, .lb-next) { display: grid; top: auto; bottom: 40px; margin-top: 0; }
+  html:not(.js) .lb.page .lb-prev { left: var(--pad); }
+  html:not(.js) .lb.page .lb-next { right: var(--pad); }
+}

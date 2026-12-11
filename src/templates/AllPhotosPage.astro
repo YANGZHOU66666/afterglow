@@ -7,6 +7,7 @@ import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
 import Pager from '../components/Pager.astro';
 import RowsRuntime from '../components/RowsRuntime.astro';
+import Lightbox from '../components/Lightbox.astro';
 import Section from '../components/Section.astro';
 import YearGroup from '../components/YearGroup.astro';
 import type { AllPhotosView } from '../views/pages.js';
@@ -22,8 +23,9 @@ const { ui } = chrome;
 <Base meta={view} chrome={chrome}>
   <RowsRuntime slot="head" />
   <PageHead title={{ text: ui.allPhotos }} intro={{ paragraphs: [ui.allPhotosLede] }} back={view.back} ui={ui} />
-  <Section title={ui.byDate} headingId={view.pager.anchor} count={view.count} paged flush data-key="by-date">
+  <Section title={ui.byDate} headingId={view.pager.anchor} count={view.count} paged flush data-key="by-date" data-lightbox={ui.allPhotos}>
     {view.years.map((group) => <YearGroup group={group} ui={ui} />)}
     <Pager pager={view.pager} label={ui.allPhotosPages} ui={ui} />
   </Section>
+  <Lightbox slot="dialog" chrome={chrome} />
 </Base>

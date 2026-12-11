@@ -1,12 +1,12 @@
 ---
 /**
  * 全站唯一的页面入口（ARCHITECTURE.md 7.1）：getStaticPaths 直接用网址表 allPages，按页面种类交给模板。
- * 单张大图页（photo）在 M3 加进网址表和登记表。
  */
 import { site } from '../data/site-data.js';
 import { views } from '../views/index.js';
 import HomePage from '../templates/HomePage.astro';
 import SeriesPage from '../templates/SeriesPage.astro';
+import PhotoPage from '../templates/PhotoPage.astro';
 import AllPhotosPage from '../templates/AllPhotosPage.astro';
 import AllSeriesPage from '../templates/AllSeriesPage.astro';
 import AboutPage from '../templates/AboutPage.astro';
@@ -15,7 +15,7 @@ export const getStaticPaths = () =>
   views.allPages(site).map(({ path, view, chrome }) => ({ params: { path }, props: { view, chrome } }));
 
 // 登记表：哪种页面用哪个模板
-const TEMPLATES = { home: HomePage, series: SeriesPage, 'all-photos': AllPhotosPage, 'all-series': AllSeriesPage, about: AboutPage };
+const TEMPLATES = { home: HomePage, series: SeriesPage, photo: PhotoPage, 'all-photos': AllPhotosPage, 'all-series': AllSeriesPage, about: AboutPage };
 const { view, chrome } = Astro.props;
 const Template = TEMPLATES[view.kind];
 ---

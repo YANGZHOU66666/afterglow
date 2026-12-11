@@ -2,7 +2,9 @@
 /**
  * 等高行的一格（DESIGN 3.4）：a.cell，样式里写宽高比 --r；里面一张图（Photo，格子那一档，sizes 按宽高比估）和悬停说明 .cap。
  * 链接、替代文字、说明的内容都由视图定好（views/cells.js）。切换语言时认「同一块」：data-key="p:<照片 id>"。
- * 还没有大图浏览（M3）：不加 aria-haspopup，也不加放大镜光标。
+ * 单张大图（M3，DESIGN 3.11）：链接本身去单张大图页；有脚本时 lightbox.js 拦下来在这一页上打开大图，
+ * 大图里的文字从这里的 data- 属性读（8.2）：标题、说明（几段，JSON 数组）、拍摄参数两行（每行几项，JSON 数组）、拍摄年月、「来自 X」。
+ * 退回中文的文字另写 data-*-lang。aria-haspopup 和放大镜光标由 lightbox.js 加上（没有脚本时点了是去另一页，不是对话框）。
  * 读屏念的名字 = alt + 说明里所有的字（DESIGN 3.4「无障碍」）：说明不加 aria-hidden；精选、全部照片在最后补一段只给读屏的 .vh；
  * 说明里一个看得到的字都没有时，不放 .cap（悬停也没有渐变底），只放那段 .vh。
  * 触屏上说明只对眼睛隐藏（和 .vh 一样），不用 display: none：那样读屏的名字里就没有说明了（M2 质检问题 2）。
@@ -20,7 +22,23 @@ const ratio = +cell.ratio.toFixed(4);
 const { title, line, sr } = cell.cap;
 const visible = Boolean(title || line.length);
 ---
-<a class="cell" href={cell.href} data-cell data-key={cell.key} style={`--r:${ratio}`}>
+<a
+  class="cell"
+  href={cell.href}
+  data-cell
+  data-key={cell.key}
+  style={`--r:${ratio}`}
+  data-title={cell.title?.text}
+  data-title-lang={cell.title?.lang}
+  data-caption={cell.caption && JSON.stringify(cell.caption.paragraphs)}
+  data-caption-lang={cell.caption?.lang}
+  data-exposure={cell.shot?.exposure && JSON.stringify(cell.shot.exposure)}
+  data-gear={cell.shot?.gear && JSON.stringify(cell.shot.gear)}
+  data-date={cell.date}
+  data-from-title={cell.from?.title.text}
+  data-from-lang={cell.from?.title.lang}
+  data-from-href={cell.from?.href}
+>
   <Photo picture={cell} preset="grid" sizes={sizes} class="pic" />
   {visible ? (
     <span class="cap">{title && <b lang={title.lang}>{title.text}</b>}{line.map((t, i) => <>{i > 0 && ' · '}{t.lang ? <span lang={t.lang}>{t.text}</span> : t.text}</>)}{sr && <span class="vh">{sr}</span>}</span>
@@ -32,6 +50,7 @@ const visible = Boolean(title || line.length);
      脚本排好时直接写 style.flex（rows-runtime.js） */
   .cell { position: relative; display: block; flex: calc(var(--r) * 100) 1 calc(var(--r) * var(--rows-h)); container-type: inline-size; overflow: hidden; }
   .cell:focus-visible { outline-offset: 2px; }
+  .cell[aria-haspopup] { cursor: zoom-in; }   /* 点了打开大图（lightbox.js 加上 aria-haspopup） */
   /* 照片按自己的比例显示；一行被放大超过 --cap 时上下裁掉一点（--cap 由 JustifiedRows 给，脚本排好的行不裁） */
   .pic :global(img) { height: min(calc(100cqi / var(--r)), var(--cap)); object-fit: cover; }
   .cell::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; transition: box-shadow var(--t-hover); }

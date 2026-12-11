@@ -4,11 +4,12 @@
  * 构建产物检查：npm run build && npm run verify（ARCHITECTURE.md 第 12 节「verify-dist 加的检查」）
  *
  * 1. 页面：网址表里的每一页都有，没有多出来的；每页的 lang、标题、描述、data-page-name；
+ *    有照片格子的页面正好一个单张大图的外壳，格子都去单张大图页；单张大图页正好一个 <main>、一个 h1（M3）；
  *    hreflang 两边互相指向；语言按钮去的是对应的那一页、hreflang 对；两种语言的同一页 data-key 顺序一样；
  *    英文页上没有不带 lang 的中文；每页最多一张 fetchpriority="high"；#ag-end 在最后、字体预加载。
  *    404：两种语言各一块、noindex、语言按钮原地换块、站点地图里没有它。
  * 2. 网址：所有站内链接和资源都以 /afterglow/ 开头、不用相对路径，并且指向真实存在的文件；跨站链接只允许配置里写的。
- * 3. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据。
+ * 3. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据；母版图本身不在 dist/ 里（5.3，M3 起）。
  * 4. 预算：每页的脚本、样式、HTML，整站体积（8.6 节）。
  * 5. 统计：输出图片的格式、尺寸和体积。
  *
@@ -38,14 +39,16 @@ const DIST = path.join(ROOT, 'dist');
 const BASE = `${BASE_PATH}/`; // "/afterglow/"
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
 /** 预算（8.6 节）：每页合计，压缩前 */
-const BUDGET = { script: 20 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
+// 脚本每页 28KB（压缩前；内联的、页面引用的文件和它们 import 的公共文件都算）：M3 的大图脚本跟首页一起加载，
+// 首页实测 26.7KB（组长 2026-12-11 定，ARCHITECTURE 8.6）
+const BUDGET = { script: 28 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
 /** 切换语言时不要求两边一样的 key：关于页的段落（两种语言段数可以不同，6.5） */
 const KEY_EXEMPT = /^about:/;
 const THEME_COLOR = cssVar(readFileSync(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8'), '--bg');
 const HAN = /\p{Script=Han}/u;
 
 const catalog = parseCatalog(JSON.parse(readFileSync(path.join(ROOT, CATALOG_FILE), 'utf8')));
-const site = createSite(catalog, { basePath: BASE_PATH, resolveImage: () => ({}), resolveImageUrl: () => '' });
+const site = createSite(catalog, { basePath: BASE_PATH, resolveImage: () => ({}) });
 /** 允许出现的跨站链接：配置里写的 /、/blog/ 这类（docs/INTEGRATION.md 第 4 节），不再写死 */
 const CROSS_SITE = new Set(
   [...catalog.links, ...catalog.about.contacts].map((l) => l.url).filter((u) => u.startsWith('/') && !u.startsWith(BASE)).map((u) => u.split(/[?#]/)[0]),
@@ -96,16 +99,32 @@ function distFileFor(pathname) {
 /** 页面的 [...path] 参数 → dist 里的文件（相对 dist） @param {string | undefined} p */
 const pageFile = (p) => (p ? `${p}/index.html` : 'index.html');
 
-/** 每页的脚本和样式：内联的加上引用的文件 @param {ReturnType<typeof scanHtml>} doc */
+/**
+ * 每页的脚本和样式：内联的加上引用的文件。
+ * 脚本文件再 import 的公共文件（构建拆出来的 page-memory、modal、swipe……）也要下载，一起算，每个文件只算一次
+ * （M3 以前只算了页面上直接写的那几个，首页少算了约 3.5KB）。
+ * @param {ReturnType<typeof scanHtml>} doc
+ */
 function assetBytes(doc) {
   const size = (/** @type {string} */ href) => {
     const file = distFileFor(href.split(/[?#]/)[0]);
     return existsSync(file) ? readFileSync(file).length : 0;
   };
+  /** @type {Set<string>} 这一页已经算过的脚本文件（dist 里的路径） */
+  const seen = new Set();
+  /** 脚本文件和它 import 的文件（相对路径，构建出来的都是 "./xxx.js"）合计多大 @param {string} file */
+  const moduleBytes = (file) => {
+    if (seen.has(file) || !existsSync(file)) return 0;
+    seen.add(file);
+    const code = readFileSync(file, 'utf8');
+    let n = Buffer.byteLength(code);
+    for (const m of code.matchAll(/(?:\bfrom|\bimport)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) n += moduleBytes(path.resolve(path.dirname(file), m[1]));
+    return n;
+  };
   let script = 0;
   let style = 0;
   for (const r of doc.raws) {
-    if (r.tag === 'script') script += r.attrs.src ? size(r.attrs.src) : Buffer.byteLength(r.content);
+    if (r.tag === 'script') script += r.attrs.src ? moduleBytes(distFileFor(r.attrs.src.split(/[?#]/)[0])) : Buffer.byteLength(r.content);
     else style += Buffer.byteLength(r.content);
   }
   for (const e of doc.elements) if (e.tag === 'link' && e.attrs.rel === 'stylesheet' && e.attrs.href) style += size(e.attrs.href);
@@ -153,6 +172,7 @@ async function checkPages() {
     });
     checkShell(doc, where, view.appName);
     checkRows(doc, where);
+    checkLightbox(doc, where, view.kind);
 
     // 系列页：目录里一定有这个系列，带 aria-current="page"（排在前 X 个之外时多列一行，DESIGN 3.2，质检 M1 问题 8）
     if (view.kind === 'series') {
@@ -315,6 +335,34 @@ function checkRows(doc, where) {
   });
 }
 
+/**
+ * 单张大图（M3，8.2、6.2）：
+ * - 有照片格子的页面（首页、系列页、全部照片），格子都在某个 [data-lightbox] 范围里，页面上正好一个外壳 [data-lb]；没有格子的页面没有外壳。
+ * - 格子都链接到单张大图页 /…/p/<照片 id>/（没有脚本时点了去那里；链接本身在不在由第 2 项查）。
+ * - 单张大图页：正好一个 [data-photo-page]，它就是 <main>；正好一个 h1。
+ * @param {ReturnType<typeof scanHtml>} doc @param {string} where @param {string} kind 页面种类
+ */
+function checkLightbox(doc, where, kind) {
+  const inScope = (/** @type {number} */ i) => {
+    for (let p = doc.elements[i]?.parent; p !== undefined && p >= 0; p = doc.elements[p]?.parent) if ('data-lightbox' in doc.elements[p].attrs) return true;
+    return false;
+  };
+  const cells = doc.elements.flatMap((e, i) => (e.tag === 'a' && 'data-cell' in e.attrs ? [i] : []));
+  const shells = doc.elements.filter((e) => 'data-lb' in e.attrs).length;
+  if (cells.length && shells !== 1) problems.push(`${where}：有照片格子，单张大图的外壳 [data-lb] 应该正好一个，实际 ${shells} 个`);
+  if (!cells.length && shells) problems.push(`${where}：没有照片格子，却放了单张大图的外壳`);
+  const outside = cells.filter((i) => !inScope(i)).length;
+  if (outside) problems.push(`${where}：有 ${outside} 格不在任何 [data-lightbox] 范围里，点了打不开大图`);
+  const notPhoto = cells.filter((i) => !/\/p\/[^/]+\/$/.test(doc.elements[i].attrs.href ?? '')).length;
+  if (notPhoto) problems.push(`${where}：有 ${notPhoto} 格不是链接到单张大图页（…/p/<照片 id>/）`);
+  if (kind === 'photo') {
+    const pages = doc.elements.filter((e) => 'data-photo-page' in e.attrs);
+    if (pages.length !== 1 || pages[0].tag !== 'main') problems.push(`${where}：单张大图页应该正好一个 <main data-photo-page>`);
+    const h1 = doc.elements.filter((e) => e.tag === 'h1').length;
+    if (h1 !== 1) problems.push(`${where}：单张大图页应该正好一个 h1，实际 ${h1} 个`);
+  }
+}
+
 /** 跨页过渡的开关只在每页内联的那一段里：构建出来的样式文件里不能再有一份（晚到的那份不管用，还会让人以为改那里就行） */
 function checkTransitionCss() {
   const dir = path.join(DIST, '_astro');
@@ -472,6 +520,14 @@ async function checkImages() {
   const masters = (await walk(path.join(ROOT, MASTER_DIR))).filter((f) =>
     IMAGE_EXT.has(path.extname(f).toLowerCase()),
   );
+  // 母版图本身不进 dist/（M3 起格子去单张大图页，没有地方再用它的网址，5.3）：Astro 会把它输出成「同名.hash.同扩展名」
+  const distNames = distImages.map((f) => path.basename(f));
+  for (const file of masters) {
+    const ext = path.extname(file);
+    const stem = path.basename(file, ext);
+    const copy = distNames.find((n) => n.startsWith(`${stem}.`) && n.endsWith(ext) && n.split('.').length === stem.split('.').length + 2);
+    if (copy) problems.push(`dist/_astro/${copy}：母版图 ${path.basename(file)} 本身进了 dist/（不该再用它的网址，5.3）`);
+  }
   let masterBytes = 0;
   for (const file of masters) {
     const buffer = await readFile(file);

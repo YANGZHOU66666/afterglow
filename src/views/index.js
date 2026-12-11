@@ -4,8 +4,9 @@
  */
 import { chrome } from './chrome.js';
 import { about, allPages, allPhotosPages, allSeries, homePages, notFound, seriesPages } from './pages.js';
+import { photoPages } from './photo.js';
 
 export { createSite } from './site.js';
 export { keyOf } from './keys.js';
 
-export const views = Object.freeze({ chrome, homePages, seriesPages, allPhotosPages, allSeries, about, notFound, allPages });
+export const views = Object.freeze({ chrome, homePages, seriesPages, photoPages, allPhotosPages, allSeries, about, notFound, allPages });
