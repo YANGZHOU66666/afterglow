@@ -35,3 +35,10 @@ describe('等高行的基准行高只出自 tokens.css（DESIGN 4.1）', () => {
     assert.match(gridSizes(4), /min\(100vw, 98\.8vw, 1664px\)$/);
   });
 });
+
+describe('目录小图的 sizes（质检 M1 问题 3）', () => {
+  it('thumb.sizes 等于 tokens.css 的 --thumb-w（小图实际显示的宽度），不多下载一档', async () => {
+    const { IMAGE_PRESETS } = await import('../../src/model/image-presets.js');
+    assert.equal(IMAGE_PRESETS.thumb.sizes, cssVar(TOKENS, '--thumb-w'));
+  });
+});

@@ -90,6 +90,8 @@ const idOfMaster = (file) => path.posix.basename(file).split('.')[0];
  * @property {{ series: number, photos: number }} totals
  * @property {import('./catalog/plan-catalog.js').MissingEnglish[]} missingEnglish
  * @property {import('./confirm-delete.js').BlockedDelete} [blockedDelete] 删除保险拦下时：拦下的是哪一种，要删哪些
+ * @property {string} [previousUnreadable] 上次的发布数据读不出来（用户确认了照样继续）：为什么读不出来。
+ *   这时没法和上次比，每张都会算成「新增」，结尾不报新增多少张（M1 质检问题 7）
  */
 
 /**
@@ -160,6 +162,7 @@ async function syncOnce(o, heicTmpDir, stageDir) {
     });
     return report;
   }
+  if (last.unreadable) report.previousUnreadable = last.unreadable;
   const previous = last.catalog;
   const plan = planCatalog(config.value, scan.files, previous);
   report.problems.push(...plan.problems);

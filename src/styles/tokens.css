@@ -51,6 +51,7 @@
   --bar: 64px;
   --hit: 44px;                             /* 最小点击区域 */
   --row: 48px;                             /* 目录里每一行的最小高度 */
+  --thumb-w: 48px;                         /* 目录里系列小图的宽度（3:2）；image-presets 的 thumb.sizes 和它一样，测试对照 */
   --cols-gap: clamp(16px, 2.4vw, 40px);    /* 页头、关于页 12 列网格的列距 */
   --back-lift: calc(-12px - clamp(16px, 2.7vw, 40px));   /* 页头上的「返回」往上提（3.8） */
   --drawer-w: min(420px, 88vw);

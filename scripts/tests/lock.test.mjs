@@ -9,7 +9,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
-import { LOCK_FILE, acquireLock, describeBusy } from '../lib/lock.js';
+import { BUSY_EXIT, LOCK_FILE, acquireLock, describeBusy } from '../lib/lock.js';
+import { DELETE_DECLINED_EXIT } from '../lib/confirm-delete.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'afterglow-lock-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -37,7 +38,7 @@ describe('acquireLock', () => {
     if ('busy' in lock) {
       assert.equal(
         describeBusy(lock.busy),
-        `已经在更新了，请等上一个窗口跑完（npm run release 从 14:03 开始运行，进程号 ${process.pid}）。如果确定没有别的窗口在跑，删掉 .cache/update.lock 再试`,
+        `已经在更新了，请等上一个窗口跑完（npm run release 从 14:03 开始运行，进程号 ${process.pid}）。如果确定没有别的窗口在跑，删掉 .cache/update.lock 再试。`,
       );
     }
     rmSync(file);
@@ -64,5 +65,11 @@ describe('acquireLock', () => {
       assert.equal(JSON.parse(readFileSync(file, 'utf8')).pid, process.pid);
       lock.release();
     }
+  });
+
+  it('被锁拦下的退出码：「更新网站.command」认的是同一个数，和「选了不删」、普通出错都不一样（M1 质检问题 7）', () => {
+    const command = readFileSync(new URL('../../更新网站.command', import.meta.url), 'utf8');
+    assert.match(command, new RegExp(`elif \\[ "\\$status" -eq ${BUSY_EXIT} \\]; then\\n  echo "等上一个窗口跑完，再双击一次这个文件。"`));
+    assert.ok(![0, 1, DELETE_DECLINED_EXIT].includes(BUSY_EXIT));
   });
 });

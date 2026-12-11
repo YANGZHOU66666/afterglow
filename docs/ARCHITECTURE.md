@@ -178,7 +178,7 @@ flowchart LR
 | 处理图片 | 同上。新母版图只写进暂存区 `.cache/stage/` |
 | 发布 | 分三步：① 写新母版图，文件名带内容指纹，不覆盖旧的；② 一次性替换 `catalog.json`，先写临时文件再改名；③ 删掉不再用的旧母版图。①、② 之间中断时，`catalog.json` 还是旧的，旧母版图也都在，仓库里永远是一个完整的版本 |
 | `release` | 同步、构建、检查任何一步失败就停，不提交、不推送（M0 已经这样） |
-| 同时跑了两个 | `sync`、`release` 开始时在 `.cache/update.lock` 记下进程号；第二个进来说「已经在更新了，请等上一个窗口跑完」，什么都不动。记的进程已经不在（上次被强制关掉）或者锁超过 12 小时，就清掉重拿。`release` 启动的 `sync` 用 `release` 的锁 |
+| 同时跑了两个 | `sync`、`release` 开始时在 `.cache/update.lock` 记下进程号；第二个进来说「已经在更新了，请等上一个窗口跑完」，什么都不动，退出码 4（`BUSY_EXIT`）：「更新网站.command」看到它只说「等上一个窗口跑完，再双击一次这个文件」，不说「照着改好」（M1 质检问题 7）。记的进程已经不在（上次被强制关掉）或者锁超过 12 小时，就清掉重拿。`release` 启动的 `sync` 用 `release` 的锁 |
 | 意外的错误（程序的问题） | 各命令最外层接住：先用中文说「出了意外的错误」，请用户把下面的「技术信息」整段发给帮他维护网站的人（比如贴给 Claude），技术细节放在后面。退出码 1 |
 | 构建前（CI） | 先跑 `npm test`：界面文字两种语言齐不齐、架构规则、各层单元测试。不过就停，不构建、不部署 |
 | 构建（CI） | `site-data` 用 `catalog-schema` 检查发布数据。不对就抛出中文错误，构建失败，部署那一步不会运行，线上还是上一个版本 |
@@ -354,7 +354,7 @@ flowchart LR
 | **改名** | 旧 id 不见了，又多了一个**内容指纹一样**的新文件 | 配置里还写着旧名字，所以报 error，提示精确到行：「照片 `01-a` 不见了，但多了一张内容完全一样的 `01-b.jpg`，像是改了名。请把配置里的 `01-a` 改成 `01-b`（第 12、40、88 行）」 |
 | **删掉一张照片** | 配置里还引用着它时报 error，指出每一处引用；没被引用的照片本来就没发布，什么都不用做 | — |
 | **删掉很多**（发布的照片少了 5 张以上，并且少了原来的一半以上） | 和上次的 `catalog.json` 比 | 沿用 M0 的删除保险：命令行要加 `--allow-delete`；双击「更新网站」时在窗口里列出要删哪几张，问「确定吗？」，输入 y 回车才继续；否则什么都不改，只说一句「✗ 没有删除，这次什么都没改，也没有发布。」（不算出错，但退出码是 3，`release` 和 `.command` 认出它就不再接别的话） |
-| **上次的 `catalog.json` 读不出来**（git 冲突标记、只写了一半、格式版本不对） | 读上次的 `catalog.json` 时 | 算不出会删掉哪些，整次停下，一张都不删，说明可以用 git 恢复它，或者确认后加 `--allow-delete`（双击时同样在窗口里问）。`config:check` 只提醒 |
+| **上次的 `catalog.json` 读不出来**（git 冲突标记、只写了一半、格式版本不对） | 读上次的 `catalog.json` 时 | 算不出会删掉哪些，整次停下，一张都不删，说明可以用 git 恢复它，或者确认后加 `--allow-delete`（双击时同样在窗口里问）。确认继续时没法和上次比（每张都会算成「新增」），结尾不报新增多少张，说「上次的发布记录读不出来，没法和上次比，这次按配置重新写了一份」（M1 质检问题 7）。`config:check` 只提醒 |
 
 改名会让这张照片的网址变掉，旧链接会 404。v1 先接受。以后需要时，可以在配置里加一个 `redirects` 表，再在构建时生成跳转页（做法同第 9 节场景 4），现在不做。
 
@@ -542,7 +542,7 @@ flowchart LR
 | `$schema` 找不到（警告） | `第 2 行：「$schema」写的 ../photos/schema/afterglow.schema.json 找不到，编辑器里不会有提示。照现在的文件夹，应该写 …` |
 
 **sync、release、构建各怎么表现**：
-- **sync**：三关全部跑完，把所有问题一次列出来，不是遇到第一个就停。有 error 时退出码 1，仓库不动；只有 warning 时照常发布，结尾再列一次 warning。缺英文只在结尾汇总成一行加前几处，不刷屏。
+- **sync**：三关全部跑完，把所有问题一次列出来，不是遇到第一个就停。有 error 时退出码 1，仓库不动；只有 warning 时照常发布，结尾再列一次 warning。缺英文只在结尾汇总成一行加前几处，不刷屏；联系方式、其他网站直接写出是哪一个（「其他网站「博客」的名称」）。
 - **release**：同步没通过就停，不提交、不推送。
 - **构建**：只检查 `catalog.json` 的格式。它是生成的，不对说明有人手改了或者版本不匹配，提示「重新运行 npm run sync」。
 - **`npm run config:check`**（新命令）：只跑三关、不处理图片，几秒出结果，适合手改配置后先检查一遍。加 `--missing-en` 列出全部缺英文的地方。
@@ -609,7 +609,7 @@ originals/
 | 等高行的格子（也给大图用） | 400、800、1200、1600、2400 | 按行高估算：每张照片按自己的宽高比算（`gridSizes(ratio)`）。电脑上宽度约为「行高 × 宽高比」，行高最高到 1.3 H 也够清楚；手机上横图整行宽、竖图半行宽（M2） | 每页最先看到的那一块：前 `EAGER_COUNT` 张不懒加载，第 1 张加 `fetchpriority="high"`；其余懒加载（8.6） |
 | 首图轮播 | 960、1600、2400 | `100vw` | 第一张不懒加载，首页第 1 页它还加 `fetchpriority="high"`；其余懒加载 |
 | 系列卡片 | 400、800 | 卡片宽度 | 懒加载；全部系列页上前几张同格子的规则 |
-| 目录里的小图 | 120、240 | 固定 | 懒加载 |
+| 目录里的小图 | 120、240 | `48px`：显示的宽度（`tokens.css` 的 `--thumb-w`，测试对照）。1 倍屏、2 倍屏下载 120，3 倍屏 240（M1 质检问题 3） | 懒加载 |
 | 分享卡片 | 1200 JPEG | — | — |
 
 - **格式**：AVIF + WebP。回退图用 WebP，不再另出 JPEG：Chrome 和 Safari 都支持 WebP，这样每张照片能省约 200KB。
@@ -779,8 +779,9 @@ originals/
 - 乙、丙、丁能做到「真的不换页」，但用户看到的差别和甲很小，代价是多十几 KB 脚本、改动所有交互，或者每个组件都要写两份，得不偿失。
 
 **甲的做法**（对照第 8 版原型 `design/m1/v8/shared/v8.js` 第 12 段、`v8.css`，和 DESIGN 2.6、3.16）：
-- **样式**（`src/styles/global.css`）：
-  - `@view-transition { navigation: auto; }`，新旧两页整页交叉淡入，.25s ease；
+- **样式**：
+  - 开关 `@view-transition { navigation: auto; }`：新旧两页整页交叉淡入。它不在 `global.css` 里，而是由 `CarryRuntime` 内联进每页 `<head>`，放在任何外部样式之前（写在 `src/styles/view-transition.js`，只此一处）。原因：新页面认这个开关时，外部样式可能还没到，浏览器就放弃过渡，报「ViewTransition opt-in disabled」（M1 质检问题 1：平时约 1%；不用缓存、80ms 延迟、CPU 慢 6 倍时 80 次里 80 次。内联以后两种情况都是 0 次）；
+  - 过渡本身的样子在 `src/styles/global.css`：.25s ease；
   - 系统要求减少动态效果时不淡入（过渡动画设成 none），照样停在原处；
   - `html.carried` 时关掉所有 CSS 过渡，免得顶栏变色、照片淡入、轮播换张在淡入的同时自己又动一下。
 - **只有语言按钮带过渡**（决定 15）：
@@ -829,6 +830,7 @@ originals/
 - iPhone 上的 Safari：有没有淡入、停没停在原来那张。caniuse 上 iOS 的 Safari 还不支持 `rel="expect"`，第一次显示的时机由浏览器自己决定：如果整页没读完就先显示了，会在淡入以后再跳一下。要实测多不多；
 - ~~Chrome 认不认脚本插入的 `rel="expect"`~~（M1 已改）：组长在应用内浏览器（Chrome 156）里切换语言后，新页面控制台报 `Uncaught (in promise) InvalidStateError: … Page already revealed`。这是新页面的跨页过渡被浏览器放弃时拒绝的 `ready`：新页面在过渡开始前就显示出来了，页面拿不到这个过渡。改成每页都写在 HTML 里，不算数时脚本马上删掉（普通打开不用等整页读完），再加上面的 `unhandledrejection` 兜底。本机 Chrome 158 上新旧两种写法都停在原处、都不报错，应用内浏览器里也只偶尔出现过一次，所以没能稳定复现原来的报错；Lighthouse 要复测；
 - 控制台不能有错误：`npm run check:browser`（构建以后）在无界面 Chrome 里来回点语言按钮（鼠标、键盘）、点普通链接、404 原地换块，正常显示、不画帧各跑一遍，有错误就失败；
+- 慢网也有淡入：`npm run check:browser` 在不用缓存、80ms 延迟、CPU 慢 4 倍时切换语言 4 次，每次新页面的 `pagereveal` 里都要有过渡；`verify-dist` 核对每页 `<head>` 里正好有一段开关、在所有外部样式之前，构建出来的样式文件里没有第二份；
 - 不支持跨页过渡的浏览器（Firefox）：没有淡入，但停在原位；
 - 减少动态效果：不淡入，停在原位；
 - 没有脚本时：普通跳转，回到顶上。
@@ -908,14 +910,14 @@ const { view, chrome } = Astro.props;
 | 组件 | 接收什么（都来自视图） | 用到的浏览器行为 |
 |---|---|---|
 | `Base.astro`（布局） | `PageMeta`、`ChromeView`；`head` 插槽（模板往里放 `RowsRuntime`）；每页都放 `CarryRuntime` 的两段（`<head>` 里一段，`<body>` 最后一段加 `#ag-end`） | 切换语言到达时的内联脚本（6.5） |
-| `TopBar.astro` | 站名、首页网址、语言按钮、界面文字、「目录」按钮的文字槽（`ChromeView.slots.menu`） | `drawer`（按钮） |
+| `TopBar.astro` | 站名、首页网址、语言按钮、界面文字、「目录」按钮的文字槽（`ChromeView.slots.menu`）；404 上加地标的名字 `label` | `drawer`（按钮） |
 | `LangSwitch.astro` | `LangSwitchView`（「中 / EN」，当前语言亮）；在 404 上写 `data-nf-swap`，别的页面写 `data-lang-switch` | `lang-switch`（只是记住位置，链接照常跳转，6.5）；404 上归 404 的内联脚本 |
-| `Drawer.astro` | `ChromeView.drawer`（缩略图是 `PictureView`）、「关闭」的文字槽（`ChromeView.slots.close`）；id 后缀（404 的英文块是 `menu-en`） | `drawer` |
-| `Footer.astro` | `ChromeView.footer` | — |
+| `Drawer.astro` | `ChromeView.drawer`（缩略图是 `PictureView`）、「关闭」的文字槽（`ChromeView.slots.close`）；id 后缀（404 的英文块是 `menu-en`）。外层是 `<div role="dialog">`（不用 `<aside>`：`aside` 不该带 dialog 的 role，M1 质检问题 6） | `drawer` |
+| `Footer.astro` | `ChromeView.footer`；404 上加地标的名字 `label` | — |
 | `BackLink.astro` | `PageMeta.back` | `back` |
 | `PageHead.astro` | 标题、介绍、张数，上下两个「返回」 | — |
 | `Text.astro` | `TextView` / `ParagraphsView`：输出文字，需要时带 `lang` | — |
-| `Photo.astro` | 一张图片 `PictureView` + 用途（对应 `image-presets` 的一档）；按视图给的 `loading`、`priority` 输出 | `fade` |
+| `Photo.astro` | 一张图片 `PictureView` + 用途（对应 `image-presets` 的一档）；按视图给的 `loading`、`priority` 输出 | `fade`（由 `Document.astro` 引入，见 7.3） |
 | `RowsRuntime.astro` | 无。把等高行脚本内联进 `<head>`，每页一次（8.3） | — |
 | `JustifiedRows.astro` | `PhotoCellView[]`、大图范围的名字（M3 加）；容器后面放一行调用 | 等高行内联脚本、`lightbox` |
 | `PhotoCell.astro` | 一个 `PhotoCellView`：链接、`--r`、`data-key`；图片用 `Photo`（`grid` 档、`gridSizes`）；悬停时的标题和位置 | `fade` |
@@ -924,7 +926,7 @@ const { view, chrome } = Astro.props;
 | `HeroCarousel.astro` | `HomeView.hero`（精选每一页都有） | `carousel` |
 | `SeriesDeck.astro`、`SeriesCard.astro` | `SeriesCardView[]` | `deck` |
 | `Lightbox.astro` | 大图的外壳（每页一份，内容由脚本填），也用于单张大图页的静态版本；按钮的文字和读屏说明按页面语言写好 | `lightbox` |
-| `NotFound.astro` | `NotFoundView`：每种语言一块，各带顶栏、目录、页脚 | 内联的一小段（6.4 节） |
+| `NotFound.astro` | `NotFoundView`：每种语言一块，各带顶栏、目录、页脚。两块的顶栏、页脚是同样的地标，各带名字「中文」「English」（`regionLabel`，来自 `LOCALES` 的 `name`），读屏分得开（M1 质检问题 6） | 内联的一小段（6.4 节） |
 
 规则：
 - 组件**只接收 props**，不引用 `src/data`、`src/views`、`src/i18n`（自动检查）。
@@ -935,6 +937,8 @@ const { view, chrome } = Astro.props;
 ### 7.3 浏览器脚本怎么进页面
 
 每个组件在自己的 `<script>` 里引入自己的行为，例如 `Drawer.astro` 里写 `import '../client/drawer.js'`。Astro 会打包、去重，只有用到这个组件的页面才带这段脚本（实验第 12 项也确认了）。等高行是例外：它不打包，整段内联（第 8.3 节）。
+
+另一个例外是照片淡入 `fade.js`：Astro 把组件的 `<script>` 放在第一次用到这个组件的地方，`Photo` 第一次出现在目录第一个链接里，脚本就落进了 `<a>`，用 `textContent` 读这个链接会读到一段代码（M1 质检问题 4）。所以它由 `Document.astro` 在 `<body>` 里引入（每页都有照片，至少目录里的小图）。会被放进链接、按钮里的组件，都不在自己里面写 `<script>`；`verify-dist` 检查 `<a>` 里没有 `<script>`。
 
 ### 7.4 设计变量
 
@@ -1324,6 +1328,12 @@ const { view, chrome } = Astro.props;
 **`verify-dist` 加的检查**：
 - **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
 - **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`、一个等于 `--bg` 的 `theme-color`、写在 HTML 里的 `<link rel="expect">`，网站图标的三条 `<link>`（顺序、属性照 `SITE_ICONS`）和一个写站名的 `apple-mobile-web-app-title`（404 也有）；图标文件在 `dist/` 里。
+- **跨页过渡的开关**：每页 `<head>` 里正好一段内联的 `@view-transition`，在所有外部样式之前；`dist/_astro/` 的样式文件里没有（6.5）。
+- **结构和读屏**（M1 质检问题 4–6）：
+  - 看得见的文字都在某个地标里（`header`、`main`、`footer`、`nav`，或者 `role="dialog"` 之类）；
+  - 同一种地标有好几个时，名字各不相同；
+  - `<a>` 里没有 `<script>`；
+  - 关于页有账号的联系方式，链接的 `aria-label` 是「名称 账号」（视图的 `name`），不被 `<wbr>` 拆开。
 - **语言**：
   - 只看 `dist/` 里的网页本身，不拿视图和自己比：每页的 `hreflang` 两边互相指向、目标存在；`/en/` 下的页和去掉 `/en` 的中文页一一对应；
   - 语言按钮去的是对应的那一页（404 除外，第 6.4 节）；

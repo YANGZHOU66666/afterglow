@@ -35,8 +35,8 @@ export const IMAGE_PRESETS = Object.freeze({
   hero: { widths: [960, 1600, 2400], formats: ['avif', 'webp'], sizes: '100vw' },
   /** 系列卡片 */
   card: { widths: [400, 800], formats: ['avif', 'webp'], sizes: '(max-width: 720px) 80vw, 360px' },
-  /** 目录里的小图 */
-  thumb: { widths: [120, 240], formats: ['avif', 'webp'], sizes: '120px' },
+  /** 目录里的小图：显示 48px 宽（tokens.css 的 --thumb-w，测试对照）。1 倍屏、2 倍屏下载 120 那一档，3 倍屏 240（质检 M1 问题 3） */
+  thumb: { widths: [120, 240], formats: ['avif', 'webp'], sizes: '48px' },
 });
 
 /** @typedef {keyof typeof IMAGE_PRESETS} ImagePresetName */

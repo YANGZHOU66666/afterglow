@@ -5,10 +5,12 @@
  * 可以用环境变量 AFTERGLOW_CHROME 指定。
  *
  * 一、控制台不能有错误（组长 2026-12-10：切换语言后报 Uncaught (in promise) InvalidStateError）：
+ * - 照片淡入的脚本在运行：加载完的照片都有 .on（质检 M1 问题 4）；
  * - 语言按钮来回切换：全部系列、关于、首页、系列页；鼠标点和键盘按都有；
  * - 普通链接：目录 → 全部照片、页尾的「返回」；
  * - 404：打开不存在的网址，语言按钮原地换块，来回两次；
- * - 「浏览器放弃的过渡」那种拒绝不进控制台，别的拒绝照常报（守卫只认过渡的）。
+ * - 「浏览器放弃的过渡」那种拒绝不进控制台，别的拒绝照常报（守卫只认过渡的）；
+ * - 慢网、不用缓存、CPU 慢 4 倍时切换语言，每次都要有淡入（质检 M1 问题 1：开关在外部样式里时，这样每次都没有淡入）。
  * 跑两遍：正常显示；不给画帧（像应用内浏览器面板藏起来时，pagereveal 不触发）。
  * 收集每一页的未处理异常、console.error、浏览器报的错误；只放过故意打开的 404 网址的「404」。
  * 浏览器要了 /photos/ 以外的地址（例如根目录的 /favicon.ico，那是根站的）也算错（DESIGN 3.17）。
@@ -119,6 +121,11 @@ async function runConsole(chrome, base, { noFrames }) {
   const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'));
   try {
     await open(`${BASE_PATH}/en/series/`);
+    // 照片淡入的脚本从布局引入（质检 M1 问题 4）：加载完的图片都淡入了（有 .on）
+    state.step = '全部系列：照片淡入';
+    const fade = await ev(`(() => { const done = [...document.querySelectorAll('img[data-fade]')].filter((i) => i.complete && i.naturalWidth); return [done.length, done.filter((i) => !i.classList.contains('on')).length]; })()`);
+    if (!fade[0]) errors.push(`${state.step}：页面上没有加载完的照片，没法查`);
+    else if (fade[1]) errors.push(`${state.step}：${fade[1]} 张加载完的照片没有淡入（淡入脚本没运行？）`);
     for (let i = 1; i <= 3; i++) await switchLang(`全部系列：切换语言第 ${i} 次`);
     await ev('scrollTo(0, 400)');
     await switchLang('全部系列：滚到中间再切换');
@@ -157,6 +164,23 @@ async function runConsole(chrome, base, { noFrames }) {
     const caught = errors.splice(before);
     if (caught.some((e) => e.includes('Transition was aborted'))) errors.push('守卫自查：过渡被放弃的拒绝进了控制台');
     if (!caught.some((e) => e.includes(PLANTED))) errors.push('守卫自查：普通的拒绝没报出来（守卫拦得太宽）');
+
+    // 慢网切换语言也要有淡入：每个新页面打开前装一个 pagereveal 监听，看新页面拿没拿到过渡（不画帧时本来就没有过渡）
+    if (!noFrames) {
+      await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `addEventListener('pagereveal', (e) => { window.__agVT = !!e.viewTransition; }, { once: true });` });
+      await b.send('Network.enable');
+      await b.send('Network.setCacheDisabled', { cacheDisabled: true });
+      await b.send('Network.emulateNetworkConditions', { offline: false, latency: 80, downloadThroughput: -1, uploadThroughput: -1 });
+      await b.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      await open(`${BASE_PATH}/all/`);
+      for (let i = 1; i <= 4; i++) {
+        await switchLang(`慢网：切换语言第 ${i} 次`);
+        if ((await ev('window.__agVT')) !== true) errors.push(`慢网：切换语言第 ${i} 次没有淡入（新页面的 pagereveal 里没有过渡）`);
+      }
+      await b.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await b.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await b.send('Network.setCacheDisabled', { cacheDisabled: false });
+    }
   } finally {
     b.close();
   }

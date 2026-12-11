@@ -11,6 +11,8 @@ import path from 'node:path';
 export const LOCK_FILE = '.cache/update.lock';
 /** 锁的主人放在这个环境变量里传给它启动的子进程 */
 export const LOCK_OWNER_ENV = 'AFTERGLOW_LOCK_OWNER';
+/** 被锁拦下时的退出码：「更新网站.command」看到它就只说「等上一个窗口跑完」，不说「照着改好」（M1 质检问题 7） */
+export const BUSY_EXIT = 4;
 /** 超过这么久的锁当作是旧的（进程号可能已经被别的程序用了） */
 const STALE_MS = 12 * 60 * 60 * 1000;
 
@@ -78,7 +80,7 @@ export function describeBusy(info) {
   const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   return (
     `已经在更新了，请等上一个窗口跑完（npm run ${info.command} 从 ${time} 开始运行，进程号 ${info.pid}）。` +
-    `如果确定没有别的窗口在跑，删掉 ${LOCK_FILE} 再试`
+    `如果确定没有别的窗口在跑，删掉 ${LOCK_FILE} 再试。`
   );
 }
 

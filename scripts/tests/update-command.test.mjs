@@ -26,7 +26,7 @@ describe('更新网站.command', { skip }, () => {
   // 假的 npm：记下在哪个文件夹、用什么参数运行，按 FAKE_STATUS 退出
   const bin = path.join(tmp, 'bin');
   mkdirSync(bin);
-  writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\necho "假 npm：$* @ $(pwd)"\necho "询问删除：${AFTERGLOW_ASK_DELETE:-没有}"\nexit "${FAKE_STATUS:-0}"\n');
+  writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\necho "假 npm：$* @ $(pwd)"\necho "询问删除：${AFTERGLOW_ASK_DELETE:-没有}"\necho "npm 更新提示：${npm_config_update_notifier:-没关}"\nexit "${FAKE_STATUS:-0}"\n');
   chmodSync(path.join(bin, 'npm'), 0o755);
 
   /** @param {string} file @param {Record<string, string>} [env] */
@@ -50,6 +50,7 @@ describe('更新网站.command', { skip }, () => {
     assert.equal(r.status, 0, r.output);
     assert.ok(r.output.includes(`假 npm：run release @ ${repo}`), r.output);
     assert.match(r.output, /询问删除：1/, '删除保险拦下时在窗口里问（双击的人没法加 --allow-delete）');
+    assert.match(r.output, /npm 更新提示：false/, 'npm 自己的英文更新提示关掉了（M1 质检问题 7）');
     assert.match(r.output, /── 更新网站 ──/);
     assert.match(r.output, /✓ 做完了。/);
     assert.match(r.output, /按任意键关闭这个窗口……/);
@@ -86,6 +87,13 @@ describe('更新网站.command', { skip }, () => {
     assert.equal(r.status, 3);
     assert.doesNotMatch(r.output, /没有做完|请看上面带 ✗ 的提示|做完了。/);
     assert.match(r.output, /按任意键关闭这个窗口……/);
+  });
+
+  it('另一个窗口正在更新（退出码 4）：只说等上一个窗口跑完再双击，不说「照着改好」（M1 质检问题 7）', () => {
+    const r = run(path.join(repo, NAME), { FAKE_STATUS: '4' });
+    assert.equal(r.status, 4);
+    assert.match(r.output, /等上一个窗口跑完，再双击一次这个文件。\n\n按任意键关闭这个窗口……/);
+    assert.doesNotMatch(r.output, /没有做完|照着改好|做完了。/);
   });
 
   it('放错了地方：说清楚要放在哪，不运行发布', () => {

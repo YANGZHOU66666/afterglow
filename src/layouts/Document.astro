@@ -43,6 +43,8 @@ const themeColor = cssVar(tokensCss, '--bg');
     <slot />
     <script>
       import '../client/back.js';
+      // 照片淡入：不放在 Photo.astro 里，免得脚本落进第一个链接里面（质检 M1 问题 4）
+      import '../client/fade.js';
     </script>
     <CarryRuntime part="end" />
   </body>

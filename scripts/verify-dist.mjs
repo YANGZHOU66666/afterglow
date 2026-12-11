@@ -14,7 +14,7 @@
  *
  * 有问题时退出码为 1，可以放进自动部署流程，挡住有问题的版本。
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,12 +25,13 @@ import { CATALOG_FILE, MASTER_DIR, parseCatalog } from '../src/model/catalog-sch
 import { DEFAULT_LOCALE, LOCALES } from '../src/i18n/locales.js';
 import { createSite, views } from '../src/views/index.js';
 import { findMetadata } from './lib/photos/pipeline.js';
-import { decodeEntities, nextSibling, scanHtml } from './lib/verify/html.js';
+import { decodeEntities, isLandmark, nextSibling, scanHtml } from './lib/verify/html.js';
 import { checkLanguagePairs } from './lib/verify/languages.js';
 import { describeFailure } from './lib/crash.js';
 import { cssVar } from '../src/styles/token-value.js';
 import { SITE_LIMIT_BYTES, checkSiteSize } from './lib/verify/site-size.js';
 import { SITE_ICONS } from '../src/core/routes.js';
+import { VIEW_TRANSITION_OPT_IN } from '../src/styles/view-transition.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -153,6 +154,25 @@ async function checkPages() {
     checkShell(doc, where, view.appName);
     checkRows(doc, where);
 
+    // 系列页：目录里一定有这个系列，带 aria-current="page"（排在前 X 个之外时多列一行，DESIGN 3.2，质检 M1 问题 8）
+    if (view.kind === 'series') {
+      const self = BASE + file.replace(/index\.html$/, '');
+      if (!doc.elements.some((e) => e.tag === 'a' && e.attrs['aria-current'] === 'page' && e.attrs.href === self)) {
+        problems.push(`${where}：目录里没有这个系列（带 aria-current="page" 的 ${self}）`);
+      }
+    }
+
+    // 关于页联系方式的读屏名字（质检 M1 问题 5）：有账号的链接写 aria-label「名称 账号」（视图的 name），没账号的不写
+    if (view.kind === 'about') {
+      for (const c of view.contacts) {
+        const a = doc.elements.find((e) => e.tag === 'a' && e.attrs.href === c.href);
+        if (!a) problems.push(`${where}：联系方式「${c.label.text}」的链接 ${c.href} 不在页面上`);
+        else if ((a.attrs['aria-label'] ?? '') !== (c.name?.text ?? '') || (c.name && (a.attrs.lang ?? '') !== (c.name.lang ?? ''))) {
+          problems.push(`${where}：联系方式「${c.label.text}」的链接 aria-label 是「${a.attrs['aria-label'] ?? '没有'}」，应该是「${c.name?.text ?? '没有'}」${c.name?.lang ? `（lang="${c.name.lang}"）` : ''}`);
+        }
+      }
+    }
+
     // 英文页上不能有不带 lang 的中文（退回显示的中文都带 lang="zh-CN"）
     if (wantLang.startsWith('en')) {
       const inEnglish = (/** @type {string} */ lang) => lang.toLowerCase().startsWith('en');
@@ -218,6 +238,40 @@ function checkShell(doc, where, appName) {
   else if (expects[0].attrs.href !== '#ag-end' || expects[0].attrs.blocking !== 'render') {
     problems.push(`${where}：<link rel="expect"> 应该是 href="#ag-end" blocking="render"，实际 href="${expects[0].attrs.href ?? ''}" blocking="${expects[0].attrs.blocking ?? ''}"`);
   }
+  // 地标（质检 M1 问题 6，axe 的 region、html-validate 的 unique-landmark）：看得见的文字都在某个地标里；
+  // 同一种地标有好几个时，名字（aria-label、aria-labelledby）要各不相同，读屏才分得开
+  const loose = doc.texts.filter((t) => !t.hidden && !t.region && t.parent !== 'title');
+  if (loose.length) problems.push(`${where}：有文字不在任何地标里（header、main、footer、nav……）：「${loose[0].text.trim().slice(0, 20)}」${loose.length > 1 ? ` 等 ${loose.length} 处` : ''}`);
+  const landmarks = new Map();
+  for (const e of doc.elements.filter((x) => isLandmark(x.tag, x.attrs))) {
+    const id = `${e.attrs.role ?? e.tag} ${e.attrs['aria-label'] ?? e.attrs['aria-labelledby'] ?? ''}`.trim();
+    landmarks.set(id, (landmarks.get(id) ?? 0) + 1);
+  }
+  for (const [id, n] of landmarks) if (n > 1) problems.push(`${where}：有 ${n} 个一样的地标「${id}」，要各加一个不同的名字（aria-label）`);
+  // 带 aria-label 的链接：看得见的文字要包含在 aria-label 里（不分大小写，连续空白算一个），
+  // 用语音控制的人说出看到的字才点得到（质检 M1 问题 9，axe 的 label-content-name-mismatch，WCAG 2.5.3）
+  const squash = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  for (const a of doc.elements.filter((e) => e.tag === 'a' && e.attrs['aria-label'] !== undefined && squash(e.text ?? ''))) {
+    if (!squash(a.attrs['aria-label']).includes(squash(a.text ?? ''))) {
+      problems.push(`${where}：链接看得见的文字「${squash(a.text ?? '')}」不在它的 aria-label「${a.attrs['aria-label']}」里（标签之间要写空白的地方漏了空格？）`);
+    }
+  }
+  // 链接里不能夹着脚本：读屏、textContent 会读到代码（质检 M1 问题 4，Astro 把组件的脚本放在第一次用到组件的地方）
+  const scriptInLink = doc.elements.filter((e) => e.tag === 'script' && e.link).length;
+  if (scriptInLink) problems.push(`${where}：有 ${scriptInLink} 段 <script> 在 <a> 里面。组件的 <script> 会落在第一次用到它的地方，要从布局引入（见 Photo.astro）`);
+  // 跨页过渡的开关（质检 M1 问题 1）：内联在 <head> 里，在任何外部样式之前；外部样式晚到时浏览器就放弃过渡
+  const styleEls = doc.elements.filter((e) => e.tag === 'style');
+  const optIns = doc.raws
+    .filter((r) => r.tag === 'style')
+    .map((r, k) => ({ content: r.content.trim(), at: doc.elements.indexOf(styleEls[k]) }))
+    .filter((r) => r.content.includes('@view-transition'));
+  const firstSheet = doc.elements.findIndex((e) => e.tag === 'link' && /(^|\s)stylesheet(\s|$)/.test(e.attrs.rel ?? ''));
+  const body = doc.elements.findIndex((e) => e.tag === 'body');
+  if (optIns.length !== 1 || optIns[0].content !== VIEW_TRANSITION_OPT_IN) {
+    problems.push(`${where}：<head> 里应该正好有一段内联样式 <style>${VIEW_TRANSITION_OPT_IN}</style>（跨页过渡的开关），实际 ${optIns.length} 段${optIns.length ? `：${optIns.map((o) => o.content.slice(0, 60)).join('、')}` : ''}`);
+  } else if ((body >= 0 && optIns[0].at > body) || (firstSheet >= 0 && optIns[0].at > firstSheet)) {
+    problems.push(`${where}：跨页过渡的开关要在 <head> 里、所有外部样式之前，不然外部样式晚到时浏览器会放弃过渡`);
+  }
   const fonts = doc.elements.filter((e) => e.tag === 'link' && e.attrs.rel === 'preload' && e.attrs.as === 'font');
   if (fonts.length === 0) problems.push(`${where}：没有预加载字体`);
   for (const f of fonts) if (!('crossorigin' in f.attrs)) problems.push(`${where}：预加载字体 ${f.attrs.href} 要带 crossorigin，不然会下载两次`);
@@ -259,6 +313,17 @@ function checkRows(doc, where) {
     const bad = cells.filter((e) => !('data-cell' in e.attrs) || !/--r:\s*[\d.]+/.test(e.attrs.style ?? ''));
     if (bad.length) problems.push(`${where}：第 ${n + 1} 个等高行里有 ${bad.length} 格没有 data-cell 或宽高比 --r`);
   });
+}
+
+/** 跨页过渡的开关只在每页内联的那一段里：构建出来的样式文件里不能再有一份（晚到的那份不管用，还会让人以为改那里就行） */
+function checkTransitionCss() {
+  const dir = path.join(DIST, '_astro');
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.css')) : [];
+  for (const f of files) {
+    if (readFileSync(path.join(dir, f), 'utf8').includes('@view-transition')) {
+      problems.push(`dist/_astro/${f}：样式文件里有 @view-transition。这个开关只写在 src/styles/view-transition.js，由每页 <head> 内联`);
+    }
+  }
 }
 
 /** 网站图标的文件（DESIGN 3.17）：每页都引用，dist 里要有、不能是空的 */
@@ -450,6 +515,7 @@ async function main() {
   await checkPages();
   await checkNotFound();
   checkIconFiles();
+  checkTransitionCss();
   await checkUrls();
   await checkImages();
   if (warnings.length) console.log(`\n${warnings.map((w) => `! ${w}`).join('\n')}`);

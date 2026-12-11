@@ -18,7 +18,7 @@ const { ui, slots, drawer } = chrome;
 const id = (name: string) => `${name}${idSuffix}`;
 const current = (page: 'all-photos' | 'about') => (drawer.currentPage === page ? 'page' : undefined);
 ---
-<aside class="drawer" id={id('menu')} role="dialog" aria-modal="true" aria-labelledby={id('menu-h')} data-drawer>
+<div class="drawer" id={id('menu')} role="dialog" aria-modal="true" aria-labelledby={id('menu-h')} data-drawer>
   <div class="dh">
     <h2 id={id('menu-h')}>{ui.contents}</h2>
     <a class="close" href="#_" data-drawer-close><span class="x" aria-hidden="true"></span><span class="lbl"><span class="t">{ui.close}</span>{slots.close.map((w) => <span class="sz" lang={w.lang} aria-hidden="true">{w.text}</span>)}</span></a>
@@ -48,7 +48,7 @@ const current = (page: 'all-photos' | 'about') => (drawer.currentPage === page ?
       <nav class="others" aria-labelledby={id('others-h')}>{drawer.links.map((l) => <a href={l.href} lang={l.label.lang}>{l.label.text}</a>)}</nav>
     </div>
   )}
-</aside>
+</div>
 <div class="scrim" aria-hidden="true" data-drawer-scrim></div>
 
 <style>
@@ -78,10 +78,10 @@ const current = (page: 'all-photos' | 'about') => (drawer.currentPage === page ?
   .df .m-lab { margin: 12px 0 0; }
   .m-sec + .m-sec { margin-top: 6px; padding-top: 2px; border-top: 1px solid var(--rule); }
 
-  /* 系列：缩略图 3:2（48px 宽）· 名字 · 张数 */
+  /* 系列：缩略图 3:2（--thumb-w 宽）· 名字 · 张数 */
   .mlist { list-style: none; margin: 0; padding: 0; }
   .mlist li + li { border-top: 1px solid var(--rule); }
-  .mlist a { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: var(--row); padding: 6px 0; }
+  .mlist a { display: grid; grid-template-columns: var(--thumb-w) minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: var(--row); padding: 6px 0; }
   .th { aspect-ratio: 3 / 2; }
   .th :global(img) { height: 100%; object-fit: cover; }
   .nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-body); line-height: 1.4; }

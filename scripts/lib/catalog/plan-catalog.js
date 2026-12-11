@@ -240,8 +240,10 @@ export function planCatalog(loaded, files, previous) {
       }
     }
     check(config.about?.text, ['about', 'text'], '「关于」的正文');
-    config.about?.contacts.forEach((c, i) => check(c.label, ['about', 'contacts', i, 'label'], '一个联系方式的名称'));
-    config.links.forEach((l, i) => check(l.label, ['links', i, 'label'], '一个其他网站的名称'));
+    // 直接写出是哪一个（「博客」），不说「一个其他网站的名称」（M1 质检问题 7）
+    const nameOf = (/** @type {any} */ label) => toLocalizedLine(label).zh;
+    config.about?.contacts.forEach((c, i) => check(c.label, ['about', 'contacts', i, 'label'], `联系方式「${nameOf(c.label)}」的名称`));
+    config.links.forEach((l, i) => check(l.label, ['links', i, 'label'], `其他网站「${nameOf(l.label)}」的名称`));
     missingEnglish.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
     if (missingEnglish.length) {
       const first = missingEnglish.slice(0, 3).map((m) => `${m.line ? `第 ${m.line} 行 ` : ''}${m.what}`).join('；');

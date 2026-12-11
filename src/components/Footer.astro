@@ -9,11 +9,13 @@ interface Props {
   chrome: ChromeView;
   /** 上面紧挨着页尾的「返回」 */
   near?: boolean;
+  /** 地标的名字：404 上两块各一个页脚时用（「中文」「English」），别的页面不写 */
+  label?: string;
 }
-const { chrome, near = false } = Astro.props;
+const { chrome, near = false, label } = Astro.props;
 const { ui, footer, siteTitle } = chrome;
 ---
-<footer class:list={['foot', { near }]} data-key="foot">
+<footer class:list={['foot', { near }]} data-key="foot" aria-label={label}>
   <span>© {footer.year} <span lang={siteTitle.lang}>{siteTitle.text}</span></span>
   {footer.links.length > 0 && (
     <nav class="others" aria-label={ui.otherSites}>
