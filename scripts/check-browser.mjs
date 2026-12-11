@@ -1,10 +1,11 @@
 // @ts-check
 /**
- * 在真浏览器里点一遍，控制台不能有错误（组长 2026-12-10：切换语言后报 Uncaught (in promise) InvalidStateError）。
- * npm run build 之后运行：npm run check:browser
+ * 在真浏览器里点一遍、量一遍。npm run build 之后运行：npm run check:browser
+ * 用这台电脑上的 Chrome（无界面），自己起一个只读的本地服务器放 dist/（网址前缀和线上一样）。找不到 Chrome 时跳过（退出码 0），
+ * 可以用环境变量 AFTERGLOW_CHROME 指定。
  *
- * 用这台电脑上的 Chrome（无界面），自己起一个只读的本地服务器放 dist/（网址前缀和线上一样），然后：
- * - 照片淡入的脚本在运行：加载完的照片都有 .on；
+ * 一、控制台不能有错误（组长 2026-12-10：切换语言后报 Uncaught (in promise) InvalidStateError）：
+ * - 照片淡入的脚本在运行：加载完的照片都有 .on（质检 M1 问题 4）；
  * - 语言按钮来回切换：全部系列、关于、首页、系列页；鼠标点和键盘按都有；
  * - 普通链接：目录 → 全部照片、页尾的「返回」；
  * - 404：打开不存在的网址，语言按钮原地换块，来回两次；
@@ -13,157 +14,97 @@
  * 跑两遍：正常显示；不给画帧（像应用内浏览器面板藏起来时，pagereveal 不触发）。
  * 收集每一页的未处理异常、console.error、浏览器报的错误；只放过故意打开的 404 网址的「404」。
  * 浏览器要了 /photos/ 以外的地址（例如根目录的 /favicon.ico，那是根站的）也算错（DESIGN 3.17）。
- * 找不到 Chrome 时跳过（退出码 0），可以用环境变量 AFTERGLOW_CHROME 指定。
+ *
+ * 二、等高行（ARCHITECTURE 8.3「M2 必测」，DESIGN 第 4 节；判断在 lib/verify/rows-layout.js）：
+ * - 320、390、1280、2560 宽：每个系列页（中文）、最长的系列页（英文），再在页面里复制出一个 60 张的长等高行：
+ *   每行铺满（包括最后一行）、同一行等高；电脑上每行张数和算法一样，行高在 0.7–1.45 H（怎么分都超出的只记下来）；
+ *   手机上脚本不接手；
+ * - 窗口从 1280 变到 900、600 再变回来：跟着重排；
+ * - 排好以前不闪：每一帧画之前看一眼，没排好的容器不能是显示着的（打开、慢网、刷新、后退回来都看）；
+ * - 出错的路径：排版函数抛错、删掉容器后面的调用（本地服务器故意改坏网页），照片照样显示；
+ * - 在照片中间切换语言：同一张离顶端的距离差不超过 1px（1280、390 宽）；
+ * - 这一段也查控制台：除了故意让排版出错的那一次，不能有错误。
+ *
+ * 三、淡入（DESIGN 3.15，M2 质检问题 3）：
+ * - 一张照片 6 秒才下载完：到之前是透明的（4 秒的保险不起作用），到了照样淡入；
+ * - 淡入脚本下载失败：照片 4 秒后照样出现（保险是 4 秒后用 .6 秒淡入，第 5 秒查不透明）。
+ *
+ * 四、照片格子的读屏名字（DESIGN 3.4「无障碍」，M2 质检问题 2）：用 Chrome 的无障碍树读出每格算好的名字，
+ * 和视图按 DESIGN 3.4 的规则拼出来的（lib/verify/cell-name.js）逐格对照。每个系列页、中英文，电脑和模拟触屏；
+ * 再把格子里的 alt 都去掉测一遍（?cells=noalt），覆盖「只有标题」「两样都没有」。触屏上说明看不见。
+ *
+ * 五、图片够不够清楚（M2 质检问题 1）：320×2、390×3、720×1、1024、1440、2560 宽，每个系列页每一格：
+ * 下载的那一档的宽度不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外）。
+ *
+ * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  */
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
-import os from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_PATH } from '../site.config.mjs';
 import { describeFailure } from './lib/crash.js';
+import { closeAllBrowsers, findChrome, openBrowser, serveDist, sleep } from './lib/browser/chrome.js';
+import { cellName } from './lib/verify/cell-name.js';
+import { checkRowsLayout } from './lib/verify/rows-layout.js';
+import { CATALOG_FILE, parseCatalog } from '../src/model/catalog-schema.js';
+import { createSite, views } from '../src/views/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const MISSING = `${BASE_PATH}/en/no-such-page/`;
-const TYPES = /** @type {Record<string, string>} */ ({
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.xml': 'application/xml',
-  '.woff2': 'font/woff2', '.avif': 'image/avif', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain',
-});
+/** 故意让排版出错时抛的错误里有这个，不算控制台错误 */
+const PLANTED = 'afterglow-check';
 
-/** 这台电脑上的 Chrome */
-function findChrome() {
-  const candidates = [
-    process.env.AFTERGLOW_CHROME,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    '/usr/bin/google-chrome',
-    '/usr/bin/google-chrome-stable',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ];
-  return candidates.find((c) => c && existsSync(c));
-}
+/** 每一步、整个检查最多多久（M2 质检问题 5：曾经卡住 39 分钟，说不出卡在哪）。超时就报出卡在哪一步，退出码 1 */
+const STEP_LIMIT_MS = 90_000;
+const TOTAL_LIMIT_MS = 15 * 60_000;
+/** 现在在哪一步：page() 的 state.step 一改就记下来，看门的计时器读它 */
+const progress = { step: '启动', at: Date.now() };
 
 /**
- * 只读的本地服务器：网址前缀和线上一样，找不到的返回 404.html。记下浏览器要过的 /photos/ 以外的地址
- * @returns {Promise<{ url: string, outside: Set<string>, close: () => void }>}
+ * 接上一个标签页：收集控制台错误，给出打开、点击、执行脚本这些小工具
+ * @param {import('./lib/browser/chrome.js').Browser} b @param {string} base @param {{ noFrames: boolean }} o
  */
-function serveDist() {
-  /** @type {Set<string>} */
-  const outside = new Set();
-  const server = createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
-    if (!pathname.startsWith(`${BASE_PATH}/`)) outside.add(pathname);
-    let file = pathname.startsWith(`${BASE_PATH}/`) ? path.join(DIST, pathname.slice(BASE_PATH.length)) : '';
-    if (file && !file.startsWith(DIST)) file = '';
-    if (file && existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
-    if (file && existsSync(file)) {
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
-      res.end(readFileSync(file));
-      return;
-    }
-    res.writeHead(404, { 'content-type': TYPES['.html'] });
-    res.end(readFileSync(path.join(DIST, '404.html')));
-  });
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const address = /** @type {import('node:net').AddressInfo} */ (server.address());
-      resolve({ url: `http://127.0.0.1:${address.port}`, outside, close: () => server.close() });
-    });
-  });
-}
-
-const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * 起一个无界面 Chrome，接上一个新标签页
- * @param {string} chrome
- * @param {{ noFrames: boolean }} o
- */
-async function openBrowser(chrome, { noFrames }) {
-  const profile = mkdtempSync(path.join(os.tmpdir(), 'afterglow-chrome-'));
-  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions'];
-  if (noFrames) args.push('--enable-begin-frame-control');
-  const proc = spawn(chrome, [...args, 'about:blank'], { stdio: 'ignore' });
-  const portFile = path.join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
-  if (!existsSync(portFile)) throw new Error('Chrome 没有打开调试端口');
-  const [port, wsPath] = readFileSync(portFile, 'utf8').trim().split('\n');
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
-  await new Promise((resolve, reject) => {
-    ws.addEventListener('open', resolve, { once: true });
-    ws.addEventListener('error', reject, { once: true });
-  });
-  let id = 0;
-  const pending = new Map();
-  /** @type {((m: any) => void)[]} */
-  const listeners = [];
-  ws.addEventListener('message', (m) => {
-    const d = JSON.parse(String(m.data));
-    if (d.id && pending.has(d.id)) {
-      pending.get(d.id)(d);
-      pending.delete(d.id);
-    }
-    for (const l of listeners) l(d);
-  });
-  /** @param {string | null} sessionId @param {string} method @param {object} [params] @returns {Promise<any>} */
-  const sendTo = (sessionId, method, params = {}) =>
-    new Promise((resolve) => {
-      const n = ++id;
-      pending.set(n, resolve);
-      ws.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  const created = await sendTo(null, 'Target.createTarget', { url: 'about:blank', ...(noFrames ? { enableBeginFrameControl: true } : {}) });
-  const attached = await sendTo(null, 'Target.attachToTarget', { targetId: created.result.targetId, flatten: true });
-  const sessionId = attached.result.sessionId;
-  return {
-    /** @param {string} method @param {object} [params] */
-    send: (method, params) => sendTo(sessionId, method, params),
-    /** @param {(m: any) => void} l */
-    on: (l) => listeners.push(l),
-    close: () => {
-      ws.close();
-      proc.kill();
-      // Chrome 退出后再删临时资料夹
-      setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500);
-    },
-  };
-}
-
-/**
- * 跑一遍，返回发现的错误
- * @param {string} chrome
- * @param {string} base
- * @param {{ noFrames: boolean }} o
- * @returns {Promise<string[]>}
- */
-async function run(chrome, base, { noFrames }) {
-  const b = await openBrowser(chrome, { noFrames });
+async function page(b, base, { noFrames }) {
   /** @type {string[]} */
   const errors = [];
-  let step = '';
+  const state = {
+    get step() {
+      return progress.step;
+    },
+    set step(label) {
+      progress.step = label;
+      progress.at = Date.now();
+    },
+  };
   const allowed = (/** @type {string} */ url) => url.endsWith(MISSING);
   b.on((d) => {
+    const at = state.step;
     if (d.method === 'Runtime.exceptionThrown') {
       const x = d.params.exceptionDetails;
-      errors.push(`${step}：${x.exception?.description?.split('\n')[0] ?? x.text}${x.url ? `（${x.url}:${x.lineNumber + 1}）` : ''}`);
+      errors.push(`${at}：${x.exception?.description?.split('\n')[0] ?? x.text}${x.url ? `（${x.url}:${x.lineNumber + 1}）` : ''}`);
     }
     if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') {
-      errors.push(`${step}：console.error ${d.params.args.map((/** @type {any} */ a) => a.value ?? a.description).join(' ')}`);
+      errors.push(`${at}：console.error ${d.params.args.map((/** @type {any} */ a) => a.value ?? a.description).join(' ')}`);
     }
     if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !allowed(d.params.entry.url ?? '')) {
-      errors.push(`${step}：${d.params.entry.text}${d.params.entry.url ? `（${d.params.entry.url}）` : ''}`);
+      errors.push(`${at}：${d.params.entry.text}${d.params.entry.url ? `（${d.params.entry.url}）` : ''}`);
     }
   });
   await b.send('Runtime.enable');
   await b.send('Log.enable');
   await b.send('Page.enable');
-  await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  /** @param {number} width @param {number} [height] */
+  const viewport = (width, height = width <= 720 ? 844 : Math.round(width * 0.625)) =>
+    b.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 720 });
+  await viewport(1280, 800);
 
   /** @param {string} expression */
-  const ev = async (expression) => (await b.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
+  const ev = async (expression) => {
+    const r = await b.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (r.result?.exceptionDetails) throw new Error(`页面里执行出错：${r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text}`);
+    return r.result?.result?.value;
+  };
   const where = () => ev('location.pathname');
   /** 等网址变成别的（跳转完成），再等过渡、字体、图片 @param {string} from */
   const settle = async (from) => {
@@ -174,40 +115,46 @@ async function run(chrome, base, { noFrames }) {
   const click = async (selector) => {
     const sel = JSON.stringify(selector);
     if (!(await ev(`[...document.querySelectorAll(${sel})].some((e) => e.getClientRects().length)`))) {
-      errors.push(`${step}：页面上找不到 ${selector}`);
+      errors.push(`${state.step}：页面上找不到 ${selector}`);
       return;
     }
     if (noFrames) {
       await ev(`[...document.querySelectorAll(${sel})].find((e) => e.getClientRects().length).click()`);
       return;
     }
-    const [x, y] = await ev(`(() => { const e = [...document.querySelectorAll(${sel})].find((e) => e.getClientRects().length); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const [x, y] = await ev(`(() => { const e = [...document.querySelectorAll(${sel})].find((e) => e.getClientRects().length); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };
   /** @param {string} label @param {() => Promise<void>} fn */
   const doStep = async (label, fn) => {
-    step = label;
+    state.step = label;
     const from = await where();
     await fn();
     await settle(from);
   };
-  /** 打开一个网址：等 load，再等字体、图片 @param {string} p */
-  const open = async (p) => {
-    step = `打开 ${p}`;
+  /** 打开一个网址：等 load，再等字体、图片 @param {string} p @param {number} [wait] */
+  const open = async (p, wait = 800) => {
+    state.step = `打开 ${p}`;
     const loaded = new Promise((resolve) => b.on((d) => d.method === 'Page.loadEventFired' && resolve(undefined)));
     await b.send('Page.navigate', { url: base + p });
     await Promise.race([loaded, sleep(5000)]);
-    await sleep(800);
+    await sleep(wait);
   };
-  const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'));
+  return { errors, state, ev, click, doStep, open, viewport };
+}
 
+/** 一、控制台：跑一遍，返回发现的错误 @param {string} chrome @param {string} base @param {{ noFrames: boolean }} o */
+async function runConsole(chrome, base, { noFrames }) {
+  const b = await openBrowser(chrome, { noFrames });
+  const { errors, state, ev, click, doStep, open } = await page(b, base, { noFrames });
+  const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'));
   try {
     await open(`${BASE_PATH}/en/series/`);
     // 照片淡入的脚本从布局引入（质检 M1 问题 4）：加载完的图片都淡入了（有 .on）
-    step = '全部系列：照片淡入';
+    state.step = '全部系列：照片淡入';
     const fade = await ev(`(() => { const done = [...document.querySelectorAll('img[data-fade]')].filter((i) => i.complete && i.naturalWidth); return [done.length, done.filter((i) => !i.classList.contains('on')).length]; })()`);
-    if (!fade[0]) errors.push(`${step}：页面上没有加载完的照片，没法查`);
-    else if (fade[1]) errors.push(`${step}：${fade[1]} 张加载完的照片没有淡入（淡入脚本没运行？）`);
+    if (!fade[0]) errors.push(`${state.step}：页面上没有加载完的照片，没法查`);
+    else if (fade[1]) errors.push(`${state.step}：${fade[1]} 张加载完的照片没有淡入（淡入脚本没运行？）`);
     for (let i = 1; i <= 3; i++) await switchLang(`全部系列：切换语言第 ${i} 次`);
     await ev('scrollTo(0, 400)');
     await switchLang('全部系列：滚到中间再切换');
@@ -232,20 +179,20 @@ async function run(chrome, base, { noFrames }) {
     // 404：语言按钮原地换块
     await open(MISSING);
     for (let i = 1; i <= 2; i++) {
-      step = `404：原地换块第 ${i} 次`;
+      state.step = `404：原地换块第 ${i} 次`;
       await click('a[data-nf-swap]');
       await sleep(1200);
     }
     // 守卫只认浏览器放弃的过渡：这种拒绝不进控制台，普通的拒绝照常报
-    step = '守卫自查';
+    state.step = '守卫自查';
     await open(`${BASE_PATH}/`);
     const before = errors.length;
     await ev(`Promise.reject(new DOMException('Transition was aborted because of invalid state. Page already revealed', 'InvalidStateError')); 1`);
-    await ev(`Promise.reject(new Error('afterglow-check: 普通的拒绝')); 1`);
+    await ev(`Promise.reject(new Error('${PLANTED}: 普通的拒绝')); 1`);
     await sleep(500);
     const caught = errors.splice(before);
     if (caught.some((e) => e.includes('Transition was aborted'))) errors.push('守卫自查：过渡被放弃的拒绝进了控制台');
-    if (!caught.some((e) => e.includes('afterglow-check'))) errors.push('守卫自查：普通的拒绝没报出来（守卫拦得太宽）');
+    if (!caught.some((e) => e.includes(PLANTED))) errors.push('守卫自查：普通的拒绝没报出来（守卫拦得太宽）');
 
     // 慢网切换语言也要有淡入：每个新页面打开前装一个 pagereveal 监听，看新页面拿没拿到过渡（不画帧时本来就没有过渡）
     if (!noFrames) {
@@ -269,8 +216,343 @@ async function run(chrome, base, { noFrames }) {
   return errors;
 }
 
+/** 每一帧画之前看一眼：没排好的等高行容器不能是显示着的。打开新页面前装好（addScriptToEvaluateOnNewDocument） */
+const FLASH_WATCH = `(() => {
+  const seen = window.__agFlash = [];
+  const t0 = performance.now();
+  const tick = () => {
+    for (const el of document.querySelectorAll('[data-rows]')) {
+      if (!el.hasAttribute('data-laid') && getComputedStyle(el).visibility !== 'hidden') seen.push(Math.round(performance.now() - t0) + 'ms');
+    }
+    if (performance.now() - t0 < 12000) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();`;
+
+/** 量等高行容器：位置、间距、基准行高、每一格 @param {string} selector */
+const MEASURE = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => {
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const probe = el.querySelector(':scope > .probe');
+  return {
+    left: r.left, width: r.width, gap: parseFloat(cs.columnGap) || 0,
+    targetHeight: probe ? probe.getBoundingClientRect().height : null,
+    scripted: cs.getPropertyValue('--rows-js').trim() !== '0',
+    laid: el.hasAttribute('data-laid'), justified: el.classList.contains('jr'), visible: cs.visibility !== 'hidden',
+    cells: [...el.querySelectorAll('[data-cell]')].map((c) => {
+      const b = c.getBoundingClientRect();
+      return { ratio: parseFloat(c.style.getPropertyValue('--r')), left: b.left, top: b.top + scrollY, width: b.width, height: b.height };
+    }),
+  };
+})`;
+
+/** 在页面里复制出一个 n 张的长等高行，排一遍（真实的系列最多 7 张，长系列只能这样测） @param {number} n */
+const LONG_ROWS = (n) => `(() => {
+  const src = document.querySelector('[data-rows]');
+  const box = src.cloneNode(false);
+  box.removeAttribute('data-laid');
+  box.classList.remove('jr');
+  box.id = 'ag-long';
+  const cells = [...src.querySelectorAll('[data-cell]')];
+  for (let i = 0; i < ${n}; i++) {
+    const c = cells[i % cells.length].cloneNode(true);
+    c.style.flex = '';
+    box.appendChild(c);
+  }
+  src.closest('section').appendChild(box);
+  __agRows(box);
+  return box.querySelectorAll('[data-cell]').length;
+})()`;
+
+/**
+ * 二、等高行：量一遍，返回问题和备注
+ * @param {string} chrome @param {string} base @param {{ id: string, count: number }[]} series 中文系列页，长的在前
+ * @returns {Promise<{ problems: string[], notes: string[], checked: number }>}
+ */
+async function runRows(chrome, base, series) {
+  const b = await openBrowser(chrome, { noFrames: false });
+  const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false });
+  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FLASH_WATCH });
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {string[]} */
+  const notes = [];
+  let checked = 0;
+  /** 量当前页面上的等高行（或者一个指定的容器），交给 checkRowsLayout @param {string} label @param {string} [selector] */
+  const measure = async (label, selector = '[data-rows]') => {
+    const all = await ev(MEASURE(selector));
+    if (!all.length) problems.push(`${label}：页面上没有等高行`);
+    for (const m of all) {
+      const r = checkRowsLayout({ ...m, label });
+      problems.push(...r.problems);
+      notes.push(...r.notes);
+      checked += 1;
+    }
+  };
+  const flashed = async (/** @type {string} */ label) => {
+    const seen = await ev('window.__agFlash || []');
+    if (seen.length) problems.push(`${label}：等高行没排好就显示出来了（${seen.slice(0, 3).join('、')}）`);
+  };
+  const longest = series[0].id;
+  try {
+    for (const width of [320, 390, 1280, 2560]) {
+      await viewport(width);
+      for (const s of series) {
+        const p = `${BASE_PATH}/${s.id}/`;
+        await open(p, 300);
+        await measure(`${width} 宽 ${p}`);
+        await flashed(`${width} 宽 ${p}`);
+      }
+      const en = `${BASE_PATH}/en/${longest}/`;
+      await open(en, 300);
+      await measure(`${width} 宽 ${en}`);
+      state.step = `${width} 宽 60 张的长等高行`;
+      await ev(LONG_ROWS(60));
+      await measure(`${width} 宽 60 张的长等高行`, '#ag-long');
+    }
+
+    // 窗口变宽变窄：跟着重排（ResizeObserver），跨过 720px 时脚本让出、再接回来
+    await viewport(1280);
+    await open(`${BASE_PATH}/${longest}/`, 300);
+    for (const width of [900, 600, 1280]) {
+      await viewport(width);
+      await sleep(400);
+      await measure(`窗口变到 ${width} 宽`);
+    }
+
+    // 慢网：网页一点一点到，浏览器边读边画。容器后面的调用要是晚到（这里删掉调用，等页面读完才补排），
+    // 中间画出来的那几帧也只能是隐藏着的
+    await b.send('Network.enable');
+    await b.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 24 * 1024, uploadThroughput: 24 * 1024 });
+    for (const p of [`${BASE_PATH}/${longest}/`, `${BASE_PATH}/${longest}/?break=nocall`]) {
+      await open(p, 500);
+      // 删掉调用的那一页要等页面读完（模块脚本也下载完）才补排，慢网下要好几秒
+      for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('[data-rows][data-laid]')`)); i++) await sleep(200);
+      await measure(`慢网 ${p}`);
+      await flashed(`慢网 ${p}`);
+    }
+    await b.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
+    // 刷新、后退回来：也不能闪
+    state.step = '刷新';
+    await b.send('Page.reload');
+    await sleep(1500);
+    await flashed('刷新以后');
+    await open(`${BASE_PATH}/about/`, 300);
+    state.step = '后退回到系列页';
+    await b.send('Runtime.evaluate', { expression: 'history.back()' });
+    await sleep(1500);
+    await measure('后退回到系列页');
+    await flashed('后退回到系列页');
+
+    // 出错的路径：照片照样显示（排版出错时退回 CSS 的排法，不铺满最后一行也行，所以只查显示出来了）
+    await open(`${BASE_PATH}/${longest}/?break=throw`, 500);
+    const thrown = await ev(MEASURE('[data-rows]'));
+    const t = thrown[0];
+    if (!t?.laid || !t.visible || t.justified || !t.cells.every((/** @type {any} */ c) => c.width > 10 && c.height > 10)) {
+      problems.push(`排版函数抛错时照片没有照样显示（laid=${t?.laid}，visible=${t?.visible}，jr=${t?.justified}）`);
+    }
+    const planted = errors.filter((e) => e.includes(PLANTED));
+    if (!planted.length) problems.push('排版函数抛错的那一次，控制台里应该看得到那个错误（看不到说明没有真的出错）');
+    errors.splice(0, errors.length, ...errors.filter((e) => !e.includes(PLANTED)));
+    await open(`${BASE_PATH}/${longest}/?break=nocall`, 500);
+    await measure('删掉容器后面的调用（页面读完时补排）');
+
+    // 在照片中间切换语言：同一张离顶端的距离不变
+    for (const width of [1280, 390]) {
+      await viewport(width);
+      await open(`${BASE_PATH}/${longest}/`, 500);
+      const before = await ev(`(() => {
+        const bar = document.querySelector('header.top').getBoundingClientRect().bottom;
+        const cells = [...document.querySelectorAll('[data-rows] [data-cell]')];
+        const c = cells[Math.floor(cells.length / 2)];
+        scrollTo(0, c.getBoundingClientRect().top + scrollY - bar - 40);
+        return new Promise((ok) => setTimeout(() => {
+          const top = [...document.querySelectorAll('[data-key]')].find((e) => e.getBoundingClientRect().top >= bar - 1);
+          ok({ key: top.getAttribute('data-key'), top: top.getBoundingClientRect().top });
+        }, 300));
+      })()`);
+      await doStep(`${width} 宽：在照片中间切换语言`, () => click('a.lang'));
+      const after = await ev(`(() => { const e = document.querySelector('[data-key="${before.key}"]'); return e ? e.getBoundingClientRect().top : null; })()`);
+      if (!String(before.key).startsWith('p:')) problems.push(`${width} 宽：切换前顶栏下面第一块不是照片（${before.key}），没测到照片`);
+      if (after === null || Math.abs(after - before.top) > 1) problems.push(`${width} 宽：切换语言后 ${before.key} 离顶端 ${after?.toFixed(1)}px，切换前是 ${before.top.toFixed(1)}px`);
+    }
+  } finally {
+    b.close();
+  }
+  problems.push(...errors.map((e) => `控制台 · ${e}`));
+  return { problems, notes, checked };
+}
+
+/**
+ * 三、淡入：慢图照样淡入；淡入脚本没运行时 4 秒后照样出现
+ * @param {string} chrome @param {string} base @param {{ series: string, photo: string }} target 一个系列页和它的第一张照片
+ * @returns {Promise<string[]>}
+ */
+async function runFade(chrome, base, target) {
+  /** @type {string[]} */
+  const problems = [];
+  const b = await openBrowser(chrome, { noFrames: false });
+  // 这一段故意让下载失败，控制台的错误不算
+  const { state, ev } = await page(b, base, { noFrames: false });
+  /** @type {(p: any) => void} */
+  let paused = () => {};
+  b.on((d) => d.method === 'Fetch.requestPaused' && paused(d.params));
+  const url = `${base}${BASE_PATH}/${target.series}/`;
+  const FIRST = `document.querySelector('a.cell img')`;
+  try {
+    await b.send('Network.enable');
+    await b.send('Network.setCacheDisabled', { cacheDisabled: true });
+
+    state.step = '淡入：第一张照片 6 秒才下载完';
+    /** @type {string[]} */
+    const held = [];
+    paused = (p) => held.push(p.requestId);
+    await b.send('Fetch.enable', { patterns: [{ urlPattern: `*/_astro/${target.photo}.*`, resourceType: 'Image' }] });
+    await b.send('Page.navigate', { url });
+    await sleep(5000);
+    const before = await ev(`(() => { const img = ${FIRST}; return { on: document.documentElement.classList.contains('fade-on'), complete: img.complete, opacity: getComputedStyle(img).opacity }; })()`);
+    if (!held.length || before.complete) problems.push('淡入：没扣住第一张照片的下载，测不了慢图');
+    else if (!before.on) problems.push('淡入：淡入脚本没运行（<html> 上没有 fade-on）');
+    else if (before.opacity !== '0') problems.push(`淡入：第 5 秒照片还没下载完，透明度却已经是 ${before.opacity}（4 秒的保险不该起作用）`);
+    await ev(`(() => { const img = ${FIRST}; window.__agFade = []; img.addEventListener('load', () => { const t0 = performance.now(); const f = () => { window.__agFade.push(+getComputedStyle(img).opacity); if (performance.now() - t0 < 400) requestAnimationFrame(f); }; requestAnimationFrame(f); }, { once: true }); return 1; })()`);
+    await sleep(1000);
+    for (const requestId of held.splice(0)) await b.send('Fetch.continueRequest', { requestId });
+    await sleep(1500);
+    await b.send('Fetch.disable');
+    /** @type {number[]} */
+    const samples = (await ev('window.__agFade')) ?? [];
+    if (!samples.length) problems.push('淡入：放行以后第一张照片没有加载完');
+    else if (!(samples[0] < 0.5 && samples[samples.length - 1] > samples[0])) {
+      problems.push(`淡入：6 秒才下载完的照片没有淡入，到了以后的透明度是 ${samples.slice(0, 4).map((x) => x.toFixed(2)).join('、')}……`);
+    }
+
+    state.step = '淡入：淡入脚本下载失败';
+    paused = (p) => b.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Failed' });
+    await b.send('Fetch.enable', { patterns: [{ urlPattern: '*/_astro/Document.astro_astro_type_script*' }] });
+    await b.send('Page.navigate', { url });
+    const OPACITY = `(() => ({ on: document.documentElement.classList.contains('fade-on'), shown: [...document.querySelectorAll('a.cell img')].filter((i) => i.complete).map((i) => getComputedStyle(i).opacity) }))()`;
+    await sleep(3000);
+    const early = await ev(OPACITY);
+    await sleep(2000);
+    const late = await ev(OPACITY);
+    await b.send('Fetch.disable');
+    if (early.on || late.on) problems.push('淡入：拦下了淡入脚本，<html> 上却有 fade-on（拦错了脚本？）');
+    else if (!early.shown.length || early.shown.some((/** @type {string} */ o) => o !== '0')) problems.push(`淡入：脚本下载失败时，第 3 秒的透明度应该还是 0（保险 4 秒后才起作用），实际 ${early.shown.join('、') || '没有加载完的照片'}`);
+    else if (!late.shown.length || late.shown.some((/** @type {string} */ o) => o !== '1')) problems.push(`淡入：脚本下载失败时，第 5 秒照片应该都出现了，实际透明度 ${late.shown.join('、')}`);
+  } finally {
+    b.close();
+  }
+  return problems;
+}
+
+/** 读屏名字里只比字：连续空白算一个；Chrome 在只给读屏的 .vh（绝对定位）前面会加一个空格，「 ，」读出来和「，」一样 */
+const squashName = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').replace(/ (?=[，,])/g, '').trim();
+
+/**
+ * 四、照片格子的读屏名字：Chrome 算出来的和视图按 DESIGN 3.4 拼出来的逐格对照
+ * @param {string} chrome @param {string} base @param {any} raw catalog.json 的内容
+ * @returns {Promise<{ problems: string[], checked: number, kinds: Record<string, number> }>}
+ */
+async function runNames(chrome, base, raw) {
+  /** @type {string[]} */
+  const problems = [];
+  const make = (/** @type {any} */ c) => createSite(parseCatalog(c), { basePath: BASE_PATH, resolveImage: () => ({}), resolveImageUrl: () => '' });
+  const variants = [
+    { label: '', query: '', site: make(raw) },
+    // 去掉替代文字：有标题的成了「只有标题」，没标题的成了「两样都没有」
+    { label: '去掉替代文字 · ', query: '?cells=noalt', site: make({ ...raw, photos: raw.photos.map((/** @type {any} */ { alt, ...p }) => p) }) },
+  ];
+  /** @type {Record<string, number>} */
+  const kinds = { 有替代文字: 0, 只有标题: 0, 两样都没有: 0 };
+  const b = await openBrowser(chrome, { noFrames: false });
+  const { errors, state, ev, open } = await page(b, base, { noFrames: false });
+  await b.send('DOM.enable');
+  await b.send('Accessibility.enable');
+  let checked = 0;
+  try {
+    for (const touch of [false, true]) {
+      await b.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      await b.send('Emulation.setDeviceMetricsOverride', touch ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      for (const v of variants) {
+        for (const locale of v.site.locales) {
+          for (const pageView of views.seriesPages(v.site, locale)) {
+            const label = `${touch ? '触屏' : '电脑'} · ${v.label}${pageView.canonical}`;
+            await open(pageView.canonical + v.query, 300);
+            state.step = `读屏名字：${label}`;
+            const want = new Map(pageView.cells.map((c) => [c.key, squashName(cellName(c))]));
+            if (!touch) for (const c of pageView.cells) kinds[c.alt.text ? '有替代文字' : c.cap.title ? '只有标题' : '两样都没有'] += 1;
+            const { result: doc } = await b.send('DOM.getDocument', { depth: -1 });
+            const { result: found } = await b.send('DOM.querySelectorAll', { nodeId: doc.root.nodeId, selector: 'a.cell' });
+            if (found.nodeIds.length !== want.size) problems.push(`${label}：页面上 ${found.nodeIds.length} 格，视图里 ${want.size} 格`);
+            for (const nodeId of found.nodeIds) {
+              const { result: at } = await b.send('DOM.getAttributes', { nodeId });
+              const key = at.attributes[at.attributes.indexOf('data-key') + 1];
+              const { result: ax } = await b.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+              const got = squashName(ax.nodes.find((/** @type {any} */ n) => n.role?.value === 'link')?.name?.value ?? '');
+              if (got !== want.get(key)) problems.push(`${label} ${key}：读屏念「${got}」，应该是「${want.get(key)}」`);
+              checked += 1;
+            }
+            // 说明：电脑上占着位置（悬停才淡入），触屏上看不见（只对眼睛隐藏）
+            const widths = await ev(`[...document.querySelectorAll('a.cell .cap')].map((c) => c.getBoundingClientRect().width)`);
+            if (touch && widths.some((/** @type {number} */ w) => w > 1)) problems.push(`${label}：触屏上说明应该看不见（宽 1px），实际有 ${Math.max(...widths)}px 宽`);
+            if (!touch && widths.some((/** @type {number} */ w) => w <= 1)) problems.push(`${label}：电脑上说明被隐藏了`);
+          }
+        }
+      }
+    }
+  } finally {
+    b.close();
+  }
+  problems.push(...errors.map((e) => `控制台 · ${e}`));
+  return { problems, checked, kinds };
+}
+
+/**
+ * 五、图片够不够清楚：下载的那一档不小于「显示宽 × 屏幕倍数」，已经是最大一档的除外
+ * @param {string} chrome @param {string} base @param {string[]} series 系列 id
+ * @returns {Promise<{ problems: string[], checked: number }>}
+ */
+async function runSharpness(chrome, base, series) {
+  /** @type {string[]} */
+  const problems = [];
+  const b = await openBrowser(chrome, { noFrames: false });
+  const { errors, state, ev, open } = await page(b, base, { noFrames: false });
+  await b.send('Network.enable');
+  await b.send('Network.setCacheDisabled', { cacheDisabled: true });
+  let checked = 0;
+  try {
+    for (const [width, dpr] of [[320, 2], [390, 3], [720, 1], [1024, 1], [1440, 1], [2560, 1]]) {
+      await b.send('Emulation.setDeviceMetricsOverride', { width, height: width <= 720 ? 844 : Math.round(width * 0.625), deviceScaleFactor: dpr, mobile: width <= 720 });
+      for (const id of series) {
+        const p = `${BASE_PATH}/${id}/`;
+        await open(p, 300);
+        state.step = `清晰度：${width}×${dpr} ${p}`;
+        // 懒加载的也马上下载（脚本已经按实际宽度改好了 sizes）
+        await ev(`document.querySelectorAll('a.cell img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; })`);
+        for (let i = 0; i < 50 && !(await ev(`[...document.querySelectorAll('a.cell img')].every((i) => i.complete)`)); i++) await sleep(200);
+        const cells = await ev(`[...document.querySelectorAll('a.cell img')].map((img) => {
+          const cands = [...img.parentElement.querySelectorAll('source, img')].flatMap((s) => (s.getAttribute('srcset') || '').split(',').map((c) => c.trim().split(/\\s+/)));
+          const pick = cands.find(([u]) => u && img.currentSrc.endsWith(u));
+          const same = cands.filter(([u]) => pick && u.split('.').pop() === pick[0].split('.').pop()).map(([, w]) => parseInt(w));
+          return { need: img.getBoundingClientRect().width * devicePixelRatio, got: pick ? parseInt(pick[1]) : 0, max: Math.max(...same, 0), sizes: img.sizes };
+        })`);
+        cells.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
+          checked += 1;
+          if (!c.got) problems.push(`${width}×${dpr} ${p} 第 ${i + 1} 格：没加载出来`);
+          else if (c.need > c.got * 1.01 && c.got < c.max) problems.push(`${width}×${dpr} ${p} 第 ${i + 1} 格：显示要 ${Math.round(c.need)}px，只下载了 ${c.got} 宽（放大 ${(c.need / c.got).toFixed(2)} 倍；sizes=${c.sizes}）`);
+        });
+      }
+    }
+  } finally {
+    b.close();
+  }
+  problems.push(...errors.map((e) => `控制台 · ${e}`));
+  return { problems, checked };
+}
+
 async function main() {
-  console.log('── 浏览器里点一遍，查控制台 ──');
+  console.log('── 浏览器里点一遍、量一遍 ──');
   if (!existsSync(path.join(DIST, 'index.html'))) {
     console.error('✗ 没有 dist/，先运行 npm run build');
     return 1;
@@ -280,19 +562,50 @@ async function main() {
     console.log('! 跳过：这台电脑上找不到 Chrome。可以用环境变量 AFTERGLOW_CHROME 写上 Chrome 的路径');
     return 0;
   }
-  const server = await serveDist();
+  const catalog = JSON.parse(readFileSync(path.join(ROOT, CATALOG_FILE), 'utf8'));
+  const series = catalog.series.map((/** @type {any} */ s) => ({ id: s.id, count: s.photos.length })).sort((/** @type {any} */ a, /** @type {any} */ b) => b.count - a.count);
+  const server = await serveDist(DIST);
   /** @type {string[]} */
   const problems = [];
+  /** @type {string[]} */
+  let notes = [];
+  // 看门：某一步太久、或者整个检查太久，就报出卡在哪一步，关掉 Chrome，退出码 1
+  const started = Date.now();
+  const watchdog = setInterval(() => {
+    const now = Date.now();
+    const why = now - started > TOTAL_LIMIT_MS ? `整个检查超过 ${TOTAL_LIMIT_MS / 60_000} 分钟` : now - progress.at > STEP_LIMIT_MS ? `这一步超过 ${STEP_LIMIT_MS / 1000} 秒没有完成` : '';
+    if (!why) return;
+    console.error(`\n✗ 超时：${why}，卡在「${progress.step}」`);
+    closeAllBrowsers();
+    server.close();
+    process.exit(1);
+  }, 1000);
   try {
     for (const [label, noFrames] of /** @type {const} */ ([['正常显示', false], ['不画帧（像浏览器面板藏起来时）', true]])) {
-      const errors = await run(chrome, server.url, { noFrames });
-      console.log(`${label}：${errors.length ? `${errors.length} 个错误` : '控制台没有错误'}`);
+      const errors = await runConsole(chrome, server.url, { noFrames });
+      console.log(`控制台 · ${label}：${errors.length ? `${errors.length} 个错误` : '没有错误'}`);
       problems.push(...errors.map((e) => `${label} · ${e}`));
     }
+    const rows = await runRows(chrome, server.url, series);
+    console.log(`等高行：量了 ${rows.checked} 个（${series.length} 个系列页、英文页、60 张的长等高行 × 4 种宽度，窗口变宽变窄，慢网、刷新、后退，出错的路径），${rows.problems.length ? `${rows.problems.length} 个问题` : '都对'}`);
+    problems.push(...rows.problems.map((p) => `等高行 · ${p}`));
+    notes = [...new Set(rows.notes)];
+    const shanghai = catalog.series.find((/** @type {any} */ s) => s.photos.length) ?? catalog.series[0];
+    const fade = await runFade(chrome, server.url, { series: shanghai.id, photo: shanghai.photos[0] });
+    console.log(`淡入：6 秒才下载完的照片、淡入脚本下载失败，${fade.length ? `${fade.length} 个问题` : '都对'}`);
+    problems.push(...fade);
+    const names = await runNames(chrome, server.url, catalog);
+    console.log(`读屏名字：对照了 ${names.checked} 格（电脑、触屏，${Object.entries(names.kinds).map(([k, n]) => `${k} ${n}`).join('、')}），${names.problems.length ? `${names.problems.length} 个问题` : '都对'}`);
+    problems.push(...names.problems.map((p) => `读屏名字 · ${p}`));
+    const sharp = await runSharpness(chrome, server.url, series.map((/** @type {any} */ s) => s.id));
+    console.log(`清晰度：量了 ${sharp.checked} 格（6 种屏幕 × ${series.length} 个系列页），${sharp.problems.length ? `${sharp.problems.length} 个问题` : '都够清楚'}`);
+    problems.push(...sharp.problems.map((p) => `清晰度 · ${p}`));
   } finally {
+    clearInterval(watchdog);
     server.close();
   }
   for (const p of server.outside) problems.push(`浏览器要了 ${BASE_PATH}/ 以外的地址 ${p}（图标、样式、脚本都要在 ${BASE_PATH}/ 下面）`);
+  if (notes.length) console.log(`\n备注（不算错）：\n${notes.map((n) => `  - ${n}`).join('\n')}`);
   if (problems.length) {
     console.error(`\n✗ 有 ${problems.length} 个错误：\n${problems.map((p) => `  - ${p}`).join('\n')}`);
     return 1;
@@ -307,6 +620,10 @@ main().then(
   },
   (error) => {
     console.error(`\n${describeFailure(error)}`);
+    // Chrome 不回应（每条命令最多等 30 秒）这类错误也要说出卡在哪一步
+    console.error(`\n出错时在做：「${progress.step}」`);
+    // 出错时还开着的 Chrome 也关掉，不然 Node 不退出
+    closeAllBrowsers();
     process.exitCode = 1;
   },
 );

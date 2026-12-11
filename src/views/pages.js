@@ -9,7 +9,7 @@ import { EAGER_COUNT } from '../model/image-presets.js';
 import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.js';
 import { hasHan } from '../model/localized.js';
 import { UI } from '../i18n/ui.js';
-import { photoCell } from './cells.js';
+import { heroAlt, photoCell } from './cells.js';
 import { seriesCard } from './cards.js';
 import { chrome } from './chrome.js';
 import { keyOf } from './keys.js';
@@ -89,7 +89,7 @@ export function homePages(site, locale) {
     home.hero.map((h, i) => ({
       seriesTitle: pickText(site.series(h.series).title, locale),
       seriesHref: routes.series(h.series),
-      photo: photoCell(site, locale, h.photo, { loading: i === 0 ? 'eager' : 'lazy', priority: i === 0 && n === 1 }),
+      photo: { ...photoCell(site, locale, h.photo, { loading: i === 0 ? 'eager' : 'lazy', priority: i === 0 && n === 1 }), alt: heroAlt(site, locale, h.photo) },
     }));
   const cards = home.series.map((id) => seriesCard(site, locale, id));
   const allSeries = series.length > home.series.length ? { href: routes.allSeries(), total: series.length } : undefined;
@@ -111,7 +111,7 @@ export function homePages(site, locale) {
       hero: heroOf(n),
       featured: {
         cells: ids.map((id, j) =>
-          photoCell(site, locale, id, { from: true, loading: n > 1 && j < EAGER_COUNT ? 'eager' : 'lazy', priority: n > 1 && j === 0 }),
+          photoCell(site, locale, id, { place: 'featured', loading: n > 1 && j < EAGER_COUNT ? 'eager' : 'lazy', priority: n > 1 && j === 0 }),
         ),
         pager: pagerView(hrefs, n, ANCHORS.featured),
       },
@@ -137,7 +137,7 @@ export function seriesPages(site, locale) {
       }),
       heading,
       ...(s.intro ? { intro: pickParagraphs(s.intro, locale) } : {}),
-      cells: s.photos.map((id, i) => photoCell(site, locale, id, { loading: i < EAGER_COUNT ? 'eager' : 'lazy', priority: i === 0 })),
+      cells: s.photos.map((id, i) => photoCell(site, locale, id, { place: { series: s.id }, loading: i < EAGER_COUNT ? 'eager' : 'lazy', priority: i === 0 })),
     };
   });
 }
@@ -192,7 +192,7 @@ export function allPhotosPages(site, locale) {
     pageIds.forEach((id, j) => {
       const year = yearOf(id);
       const last = years.at(-1);
-      const cell = photoCell(site, locale, id, { from: true, loading: j < EAGER_COUNT ? 'eager' : 'lazy', priority: j === 0 });
+      const cell = photoCell(site, locale, id, { place: 'all-photos', loading: j < EAGER_COUNT ? 'eager' : 'lazy', priority: j === 0 });
       if (last && last.key === keyOf.year(year)) last.cells.push(cell);
       else {
         // 这一年从前一页接过来的

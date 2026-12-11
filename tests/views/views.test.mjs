@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EAGER_COUNT } from '../../src/model/image-presets.js';
 import { pickParagraphs, pickText } from '../../src/views/text.js';
-import { contextList, photoCell, photoContext } from '../../src/views/cells.js';
+import { contextList, heroAlt, listPosition, photoCell, photoContext } from '../../src/views/cells.js';
+import { cellName } from '../../scripts/lib/verify/cell-name.js';
 import { views } from '../../src/views/index.js';
 import { allPhotosOrder, contactName, handleView } from '../../src/views/pages.js';
 import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
@@ -211,7 +212,25 @@ describe('系列页', () => {
     assert.deepEqual(v.cells.map((c) => c.loading), [...Array(EAGER_COUNT).fill('eager'), 'lazy']);
     assert.deepEqual(v.cells.map((c) => Boolean(c.priority)), [true, false, false, false, false, false, false]);
     assert.ok(v.cells.every((c) => c.key === `p:${c.id}` && c.from === undefined));
-    assert.equal(v.cells[0].href, '/photos/p/11-shanghai-suzhou-creek-overcast/');
+  });
+
+  it('点照片打开母版图文件（M2，组长定：甲；M3 改成单张大图页）；悬停说明第二行是「01 / 07」', () => {
+    const v = views.seriesPages(site, 'zh').find((s) => s.id === 'shanghai-summer');
+    assert.ok(v);
+    const file = site.photo(v.cells[0].id).file;
+    assert.equal(v.cells[0].href, `/photos/_astro/${file}`);
+    const line = (/** @type {typeof v} */ page) => page?.cells.map((c) => c.cap.line.map((t) => t.text).join(' · '));
+    assert.deepEqual(line(v), ['01 / 07', '02 / 07', '03 / 07', '04 / 07', '05 / 07', '06 / 07', '07 / 07']);
+    assert.ok(v.cells.every((c) => c.cap.sr === undefined), '系列页不补只给读屏的字');
+    const en = views.seriesPages(site, 'en').find((s) => s.id === 'shanghai-summer');
+    assert.deepEqual(en?.cells.map((c) => c.href), v.cells.map((c) => c.href), '两种语言一样');
+    assert.deepEqual(line(en), line(v));
+  });
+
+  it('listPosition：至少两位，超过 99 张照常写', () => {
+    assert.equal(listPosition(1, 5), '01 / 05');
+    assert.equal(listPosition(12, 120), '12 / 120');
+    assert.equal(listPosition(100, 120), '100 / 120');
   });
 
   it('缺英文：英文页退回中文并带 lang（夹具里 blue-hour 的介绍去掉了英文）', () => {
@@ -223,22 +242,103 @@ describe('系列页', () => {
 
 describe('照片的格子', () => {
   for (const locale of BOTH) {
-    it(`${locale}：只在精选里的照片——所在列表是精选、没有「来自」、图片描述「精选 第 N 张」`, () => {
+    it(`${locale}：只在精选里的照片——所在列表是精选、没有「来自」`, () => {
       assert.deepEqual(photoContext(site, FEATURED_ONLY), { kind: 'featured' });
-      const n = site.catalog.home.featured.indexOf(FEATURED_ONLY) + 1;
-      const cell = photoCell(site, locale, FEATURED_ONLY, { from: true });
+      const cell = photoCell(site, locale, FEATURED_ONLY, { place: 'featured' });
       assert.equal(cell.from, undefined);
-      assert.equal(cell.alt.text, locale === 'zh' ? `精选 第 ${n} 张` : `Selected photo ${n}`);
       assert.equal(contextList(site, locale, FEATURED_ONLY).href, `${locale === 'zh' ? '/photos/' : '/photos/en/'}#featured`);
     });
   }
 
-  it('图片描述：描述 → 标题 → 所在列表第 N 张；「来自」写主系列', () => {
-    const cell = photoCell(site, 'en', '06-nyc-f-train-skyline', { from: true });
+  it('alt 只放替代文字：没写、或者和标题一字不差时是空的（DESIGN 3.4，组长 2026-12-10）；「来自」写主系列', () => {
+    const cell = photoCell(site, 'en', '06-nyc-f-train-skyline', { place: 'featured' });
     assert.equal(cell.alt.lang, 'zh-CN', '夹具里这张的描述去掉了英文：退回中文');
     assert.deepEqual(cell.from, { title: { text: 'New York · Late Autumn' }, href: '/photos/en/new-york-autumn/' });
     const noText = exampleSite((cfg) => delete cfg.photos['09-nyc-seagull']);
-    assert.equal(photoCell(noText, 'zh', '09-nyc-seagull').alt.text, '纽约 · 深秋 第 4 张');
+    assert.deepEqual(photoCell(noText, 'zh', '09-nyc-seagull').alt, { text: '' }, '不再退回「纽约 · 深秋 第 4 张」');
+    const titleOnly = exampleSite((cfg) => delete cfg.photos['11-shanghai-suzhou-creek-overcast'].alt);
+    assert.deepEqual(photoCell(titleOnly, 'zh', '11-shanghai-suzhou-creek-overcast').alt, { text: '' }, '不再退回标题');
+    const same = exampleSite((cfg) => {
+      cfg.photos['11-shanghai-suzhou-creek-overcast'].alt = { zh: '苏州河，阴天', en: 'Creek' };
+    });
+    assert.deepEqual(photoCell(same, 'zh', '11-shanghai-suzhou-creek-overcast').alt, { text: '' }, '和标题一字不差：当没写');
+    assert.equal(photoCell(same, 'en', '11-shanghai-suzhou-creek-overcast').alt.text, 'Creek', '只比这一种语言的');
+  });
+
+  it('首图的 alt 还是原来的「描述 → 标题 → 所在列表名 第 N 张」（新规则只管格子，首图 M4 再定）', () => {
+    const noText = exampleSite((cfg) => delete cfg.photos['09-nyc-seagull']);
+    assert.equal(heroAlt(noText, 'zh', '09-nyc-seagull').text, '纽约 · 深秋 第 4 张');
+    assert.equal(heroAlt(site, 'en', FEATURED_ONLY).text, `Selected photo ${site.catalog.home.featured.indexOf(FEATURED_ONLY) + 1}`);
+    const page = views.homePages(site, 'zh')[0];
+    assert.deepEqual(page.hero[0].photo.alt, heroAlt(site, 'zh', page.hero[0].photo.id));
+  });
+
+  // DESIGN 3.4「念出来的例子」：上海 · 夏夜第 1 张（共 7 张），标题「苏州河，阴天」，2025 年 8 月。替代文字用夹具里的
+  describe('读屏念的名字：DESIGN 3.4 的两张例子表', () => {
+    const ID = '11-shanghai-suzhou-creek-overcast';
+    const ALT = { zh: '阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼', en: 'Suzhou Creek on an overcast day, an old apartment block on the left and the Oriental Pearl Tower and Lujiazui towers in the distance' };
+    /** 三种情况：有替代文字、只有标题、两样都没有 */
+    const cases = {
+      alt: site,
+      titleOnly: exampleSite((cfg) => delete cfg.photos[ID].alt),
+      neither: exampleSite((cfg) => {
+        delete cfg.photos[ID].alt;
+        delete cfg.photos[ID].title;
+      }),
+    };
+    /** @param {import('../../src/views/site.js').Site} s @param {'zh' | 'en'} l @param {any} place */
+    const name = (s, l, place, id = ID) => cellName(photoCell(s, l, id, { place }));
+    const table = {
+      zh: {
+        featured: [`${ALT.zh} 苏州河，阴天 上海 · 夏夜，系列第 1 张`, '苏州河，阴天 上海 · 夏夜，系列第 1 张', '上海 · 夏夜，系列第 1 张'],
+        series: [`${ALT.zh} 苏州河，阴天 01 / 07`, '苏州河，阴天 01 / 07', '01 / 07'],
+        all: [`${ALT.zh} 苏州河，阴天 上海 · 夏夜 · 2025 年 8 月，系列第 1 张`, '苏州河，阴天 上海 · 夏夜 · 2025 年 8 月，系列第 1 张', '上海 · 夏夜 · 2025 年 8 月，系列第 1 张'],
+      },
+      en: {
+        featured: [`${ALT.en} Suzhou Creek, Overcast Shanghai · Summer Nights, photo 1 in the series`, 'Suzhou Creek, Overcast Shanghai · Summer Nights, photo 1 in the series', 'Shanghai · Summer Nights, photo 1 in the series'],
+        series: [`${ALT.en} Suzhou Creek, Overcast 01 / 07`, 'Suzhou Creek, Overcast 01 / 07', '01 / 07'],
+        all: [`${ALT.en} Suzhou Creek, Overcast Shanghai · Summer Nights · August 2025, photo 1 in the series`, 'Suzhou Creek, Overcast Shanghai · Summer Nights · August 2025, photo 1 in the series', 'Shanghai · Summer Nights · August 2025, photo 1 in the series'],
+      },
+    };
+    for (const l of BOTH) {
+      it(`${l}：照片在系列里（精选、系列页、全部照片 × 三种情况）`, () => {
+        const sites = Object.values(cases);
+        assert.deepEqual(sites.map((s) => name(s, l, 'featured')), table[l].featured);
+        assert.deepEqual(sites.map((s) => name(s, l, { series: 'shanghai-summer' })), table[l].series);
+        assert.deepEqual(sites.map((s) => name(s, l, 'all-photos')), table[l].all);
+      });
+    }
+
+    it('照片不在任何系列里（只在精选里）：补「，精选第 N 张」，N 是整个精选里的第几张；一个看得到的字都没有时不加逗号、英文首字母大写', () => {
+      // 夹具里那张只在精选里的照片什么文字都没有：给它加上标题、替代文字、时间，三种情况都测
+      const n = site.catalog.home.featured.indexOf(FEATURED_ONLY) + 1;
+      const withText = (/** @type {boolean} */ alt, /** @type {boolean} */ title) =>
+        exampleSite((cfg) => {
+          cfg.photos[FEATURED_ONLY] = { date: '2025-08', ...(alt ? { alt: { zh: '替代', en: 'Alt' } } : {}), ...(title ? { title: { zh: '苏州河，阴天', en: 'Suzhou Creek, Overcast' } } : {}) };
+        });
+      const [a, t, none] = [withText(true, true), withText(false, true), withText(false, false)];
+      assert.deepEqual([a, t, none].map((s) => name(s, 'zh', 'featured', FEATURED_ONLY)), [`替代 苏州河，阴天，精选第 ${n} 张`, `苏州河，阴天，精选第 ${n} 张`, `精选第 ${n} 张`]);
+      assert.deepEqual([a, t, none].map((s) => name(s, 'en', 'featured', FEATURED_ONLY)), [`Alt Suzhou Creek, Overcast, photo ${n} in Selected`, `Suzhou Creek, Overcast, photo ${n} in Selected`, `Photo ${n} in Selected`]);
+      assert.deepEqual([a, t, none].map((s) => name(s, 'zh', 'all-photos', FEATURED_ONLY)), [`替代 苏州河，阴天 2025 年 8 月，精选第 ${n} 张`, `苏州河，阴天 2025 年 8 月，精选第 ${n} 张`, `2025 年 8 月，精选第 ${n} 张`]);
+      assert.deepEqual([a, t, none].map((s) => name(s, 'en', 'all-photos', FEATURED_ONLY)), [`Alt Suzhou Creek, Overcast August 2025, photo ${n} in Selected`, `Suzhou Creek, Overcast August 2025, photo ${n} in Selected`, `August 2025, photo ${n} in Selected`]);
+      const altOnly = exampleSite((cfg) => {
+        cfg.photos[FEATURED_ONLY] = { alt: { zh: '替代', en: 'Alt' } };
+      });
+      assert.equal(name(altOnly, 'zh', 'featured', FEATURED_ONLY), `替代 精选第 ${n} 张`);
+      assert.equal(name(altOnly, 'en', 'featured', FEATURED_ONLY), `Alt Photo ${n} in Selected`);
+      assert.deepEqual(photoCell(none, 'zh', FEATURED_ONLY, { place: 'featured' }).cap, { line: [], sr: `精选第 ${n} 张` }, '没有看得到的字：模板不放 .cap');
+    });
+
+    it('照片在几个系列里：说明写主系列，N 是在主系列里第几张；英文页系列名缺英文时那一段带 lang', () => {
+      const s = exampleSite((cfg) => {
+        cfg.series.find((/** @type {any} */ x) => x.id === 'blue-hour').photos.unshift(ID);
+        cfg.series.find((/** @type {any} */ x) => x.id === 'shanghai-summer').title = { zh: '上海 · 夏夜' };
+      });
+      const cell = photoCell(s, 'en', ID, { place: 'featured' });
+      assert.deepEqual(cell.cap.line, [{ text: '上海 · 夏夜', lang: 'zh-CN' }]);
+      assert.equal(cell.cap.sr, ', photo 1 in the series');
+      assert.deepEqual(photoCell(s, 'zh', ID, { place: { series: 'blue-hour' } }).cap.line, [{ text: '01 / 04' }], '系列页上按这一页的顺序');
+    });
   });
 
   it('拍摄信息一行：年月 + 参数', () => {

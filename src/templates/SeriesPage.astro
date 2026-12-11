@@ -1,9 +1,12 @@
 ---
 /**
- * 系列页。M1 的简版：顶栏、页头（返回、系列名、介绍、张数）、页尾的返回、页脚。等高行在 M2 做。
+ * 系列页（F2，DESIGN 3.4、3.7；原型 v8 的 bay-area-dusk.html、long-series.html）：
+ * 顶栏、页头（返回、系列名、介绍、张数），然后用等高行排出这个系列的全部照片，页尾的返回、页脚。
  */
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
+import JustifiedRows from '../components/JustifiedRows.astro';
+import RowsRuntime from '../components/RowsRuntime.astro';
 import type { SeriesView } from '../views/pages.js';
 import type { ChromeView } from '../views/chrome.js';
 
@@ -14,5 +17,13 @@ interface Props {
 const { view, chrome } = Astro.props;
 ---
 <Base meta={view} chrome={chrome}>
+  <RowsRuntime slot="head" />
   <PageHead title={view.heading} intro={view.intro} count={chrome.ui.photoCount(view.cells.length)} back={view.back} ui={chrome.ui} />
+  <section class="srows" aria-label={chrome.ui.photosRegion}>
+    <JustifiedRows cells={view.cells} />
+  </section>
 </Base>
+
+<style>
+  .srows { padding: 0 var(--pad); }
+</style>
