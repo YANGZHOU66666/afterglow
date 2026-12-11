@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { config, jpeg, writeConfig } from './helpers.mjs';
+import { BUSY_EXIT } from '../lib/lock.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const has = (/** @type {string} */ cmd) => spawnSync(cmd, ['--version'], { encoding: 'utf8' }).status === 0;
@@ -100,8 +101,8 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     await writeFile(lock, JSON.stringify({ pid: process.pid, command: 'release', at: Date.now() }));
     for (const args of [['release', '--', '--no-push', '--allow-delete'], ['sync', '--', '--allow-delete', '--no-build']]) {
       const r = npmRun(args);
-      assert.equal(r.status, 1, r.output);
-      assert.match(r.output, /✗ 已经在更新了，请等上一个窗口跑完（npm run release 从 \d\d:\d\d 开始运行，进程号 \d+）/);
+      assert.equal(r.status, BUSY_EXIT, `退出码 ${BUSY_EXIT}：「更新网站.command」只说「等上一个窗口跑完」\n${r.output}`);
+      assert.match(r.output, /✗ 已经在更新了，请等上一个窗口跑完（npm run release 从 \d\d:\d\d 开始运行，进程号 \d+）。如果确定没有别的窗口在跑，删掉 \.cache\/update\.lock 再试。/);
     }
     assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '1', '没有提交');
     assert.equal(git(repo, 'status', '--porcelain', '--', 'src'), '', '仓库里的内容没动');

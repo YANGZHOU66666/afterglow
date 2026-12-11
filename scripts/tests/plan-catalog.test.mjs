@@ -175,6 +175,11 @@ describe('planCatalog：提醒', () => {
     zhOnly.site.languages = ['zh'];
     assert.deepEqual(planCatalog(load(zhOnly), FILES).missingEnglish, []);
   });
+
+  it('缺英文：联系方式、其他网站直接写出名字（M1 质检问题 7）', () => {
+    const cfg = { ...structuredClone(BASE), about: { contacts: [{ label: '微信', url: 'https://example.com/w' }] }, links: [{ label: '博客', url: 'https://example.com/blog' }] };
+    assert.deepEqual(planCatalog(load(cfg), FILES).missingEnglish.map((m) => m.what), ['联系方式「微信」的名称', '其他网站「博客」的名称']);
+  });
 });
 
 describe('completeCatalog：补上图片信息、定下首图轮播', () => {

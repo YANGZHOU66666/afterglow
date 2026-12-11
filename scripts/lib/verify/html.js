@@ -6,6 +6,11 @@
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const RAW = new Set(['script', 'style']);
+/** 地标：读屏可以直接跳过去的区域（axe 的 region 规则：页面上的内容都要在某个地标里） */
+const LANDMARK_TAGS = new Set(['header', 'main', 'footer', 'nav', 'aside']);
+const LANDMARK_ROLES = new Set(['banner', 'main', 'contentinfo', 'navigation', 'complementary', 'region', 'search', 'form', 'dialog', 'alertdialog']);
+/** @param {string} tag @param {Record<string, string>} attrs */
+export const isLandmark = (tag, attrs) => (attrs.role ? LANDMARK_ROLES.has(attrs.role) : LANDMARK_TAGS.has(tag));
 const TOKEN = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/gi;
 const ATTR = /([^\s=/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
 
@@ -21,9 +26,10 @@ export const decodeEntities = (s) =>
   });
 
 /**
- * @typedef {{ tag: string, attrs: Record<string, string>, lang: string, hidden: boolean }} HtmlElement
- * lang：自己或最近的祖先写的 lang；hidden：自己或祖先有 aria-hidden="true"
- * @typedef {{ text: string, lang: string, hidden: boolean, parent: string }} HtmlText
+ * @typedef {{ tag: string, attrs: Record<string, string>, lang: string, hidden: boolean, link: boolean, region: boolean }} HtmlElement
+ * lang：自己或最近的祖先写的 lang；hidden：自己或祖先有 aria-hidden="true"；link：在某个 <a> 里面（不算自己）；
+ * region：自己或祖先是地标（header、main、footer、nav、aside，或者带地标、对话框的 role）
+ * @typedef {{ text: string, lang: string, hidden: boolean, parent: string, region: boolean }} HtmlText
  * @typedef {{ tag: 'script' | 'style', attrs: Record<string, string>, content: string }} HtmlRaw
  */
 
@@ -38,15 +44,15 @@ export function scanHtml(html) {
   const texts = [];
   /** @type {HtmlRaw[]} */
   const raws = [];
-  /** @type {{ tag: string, lang: string, hidden: boolean }[]} */
-  const stack = [{ tag: '#root', lang: '', hidden: false }];
+  /** @type {{ tag: string, lang: string, hidden: boolean, link: boolean, region: boolean }[]} */
+  const stack = [{ tag: '#root', lang: '', hidden: false, link: false, region: false }];
   TOKEN.lastIndex = 0;
   for (let m = TOKEN.exec(html); m; m = TOKEN.exec(html)) {
     const [, close, rawTag, rawAttrs, selfClose, text] = m;
     const top = stack[stack.length - 1];
     if (text !== undefined) {
       const t = decodeEntities(text);
-      if (t.trim()) texts.push({ text: t, lang: top.lang, hidden: top.hidden, parent: top.tag });
+      if (t.trim()) texts.push({ text: t, lang: top.lang, hidden: top.hidden, parent: top.tag, region: top.region });
       continue;
     }
     if (!rawTag) continue; // 注释、doctype
@@ -62,7 +68,8 @@ export function scanHtml(html) {
     for (let a = ATTR.exec(rawAttrs ?? ''); a; a = ATTR.exec(rawAttrs ?? '')) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '');
     const lang = attrs.lang ?? top.lang;
     const hidden = top.hidden || attrs['aria-hidden'] === 'true';
-    elements.push({ tag, attrs, lang, hidden });
+    const region = top.region || isLandmark(tag, attrs);
+    elements.push({ tag, attrs, lang, hidden, link: top.link, region });
     if (RAW.has(tag)) {
       const end = html.toLowerCase().indexOf(`</${tag}`, TOKEN.lastIndex);
       const stop = end < 0 ? html.length : end;
@@ -70,7 +77,7 @@ export function scanHtml(html) {
       TOKEN.lastIndex = end < 0 ? html.length : html.indexOf('>', end) + 1;
       continue;
     }
-    if (!VOID.has(tag) && !selfClose) stack.push({ tag, lang, hidden });
+    if (!VOID.has(tag) && !selfClose) stack.push({ tag, lang, hidden, link: top.link || tag === 'a', region });
   }
   return { elements, texts, raws };
 }

@@ -5,12 +5,15 @@
  */
 
 /** @typedef {'zh' | 'en'} Locale */
-/** @typedef {{ tag: string, ogLocale: string, pathPrefix: string, shortLabel: string }} LocaleInfo */
+/**
+ * name：这种语言自己的名字。404 上两种语言各一块，各自的顶栏、页脚用它做名字（aria-label），读屏分得开
+ * @typedef {{ tag: string, ogLocale: string, pathPrefix: string, shortLabel: string, name: string }} LocaleInfo
+ */
 
 /** @type {Readonly<Record<Locale, LocaleInfo>>} */
 export const LOCALES = Object.freeze({
-  zh: Object.freeze({ tag: 'zh-CN', ogLocale: 'zh_CN', pathPrefix: '', shortLabel: '中' }),
-  en: Object.freeze({ tag: 'en', ogLocale: 'en_US', pathPrefix: 'en', shortLabel: 'EN' }),
+  zh: Object.freeze({ tag: 'zh-CN', ogLocale: 'zh_CN', pathPrefix: '', shortLabel: '中', name: '中文' }),
+  en: Object.freeze({ tag: 'en', ogLocale: 'en_US', pathPrefix: 'en', shortLabel: 'EN', name: 'English' }),
 });
 
 /** @type {'zh'} */

@@ -20,7 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { PHOTO_PIPELINE } from '../site.config.mjs';
 import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.js';
 import { describeFailure } from './lib/crash.js';
-import { holdLock } from './lib/lock.js';
+import { BUSY_EXIT, holdLock } from './lib/lock.js';
+import { syncSummary } from './lib/sync-summary.js';
 import { ASK_DELETE_ENV, DELETE_DECLINED_EXIT, askYes, deletePrompt } from './lib/confirm-delete.js';
 import { explainLoadFailure, preflight } from './lib/preflight.js';
 import { displayPath, findOriginalsDir } from './lib/locate.js';
@@ -88,7 +89,7 @@ async function main() {
   const busy = holdLock(ROOT, COMMAND);
   if (busy) {
     console.error(`✗ ${busy}`);
-    return 1;
+    return BUSY_EXIT;
   }
   /** @type {typeof import('./lib/sync.js')} */
   let core;
@@ -158,18 +159,8 @@ async function main() {
   if (lines.length) console.log(`\n${lines.join('\n')}`);
   if (fmt.hasErrors(report.problems)) return 1;
 
-  const c = report.changes;
-  const parts = [
-    c.added.length && `新增 ${c.added.length} 张`,
-    c.updated.length && `更新 ${c.updated.length} 张`,
-    c.removed.length && `删除 ${c.removed.length} 张`,
-    c.textChanged && '文字或排序有改动',
-  ].filter(Boolean);
-  for (const id of c.removed) console.log(`  - ${id}`);
-  console.log(
-    `\n✓ 同步完成：${report.totals.series} 个系列，${report.totals.photos} 张照片。` +
-      `${parts.length ? `这次${parts.join('，')}。` : '和上次相比没有变化。'}`,
-  );
+  for (const id of report.changes.removed) console.log(`  - ${id}`);
+  console.log(`\n${syncSummary(report)}`);
 
   if (args['no-build']) return 0;
   if (!run('构建网站', ['npx', 'astro', 'build'], true) || !run('检查构建结果', ['node', 'scripts/verify-dist.mjs'])) {

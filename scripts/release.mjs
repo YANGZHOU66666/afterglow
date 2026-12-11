@@ -25,7 +25,7 @@ import { BASE_PATH, SITE_URL } from '../site.config.mjs';
 import { envWithoutSwallowedFlags, formatCommand, readOptions } from './lib/cli-options.js';
 import { damagedReminder } from './lib/photos/photo-errors.js';
 import { describeFailure } from './lib/crash.js';
-import { LOCK_OWNER_ENV, holdLock } from './lib/lock.js';
+import { BUSY_EXIT, LOCK_OWNER_ENV, holdLock } from './lib/lock.js';
 import { DELETE_DECLINED_EXIT } from './lib/confirm-delete.js';
 import { explainLoadFailure, preflight } from './lib/preflight.js';
 
@@ -111,7 +111,10 @@ async function main() {
   if (branch !== RELEASE_BRANCH) stop(`发布要在 ${RELEASE_BRANCH} 分支上进行，现在是「${branch || '没有分支'}」`);
   // 同时只能跑一个（双击两次「更新网站」）。下面启动的 sync 用这把锁
   const busy = holdLock(ROOT, 'release');
-  if (busy) stop(busy);
+  if (busy) {
+    console.error(`\n✗ ${busy}`);
+    process.exit(BUSY_EXIT);
+  }
 
   // 2. 同步 + 构建 + 检查。sync 把可能有损坏的照片写进 reportFile，最后再列一次
   const reportDir = mkdtempSync(path.join(os.tmpdir(), 'afterglow-release-'));

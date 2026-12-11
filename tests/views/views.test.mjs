@@ -8,7 +8,7 @@ import { EAGER_COUNT } from '../../src/model/image-presets.js';
 import { pickParagraphs, pickText } from '../../src/views/text.js';
 import { contextList, photoCell, photoContext } from '../../src/views/cells.js';
 import { views } from '../../src/views/index.js';
-import { allPhotosOrder, handleView } from '../../src/views/pages.js';
+import { allPhotosOrder, contactName, handleView } from '../../src/views/pages.js';
 import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
 
 const site = exampleSite();
@@ -302,6 +302,26 @@ describe('全部系列、关于、404', () => {
     assert.ok(!('handle' in views.about(none, 'en').contacts[1]));
   });
 
+  it('联系方式链接的读屏名字（质检 M1 问题 5）：「名称 账号」，账号完整、不被 <wbr> 拆开；没写账号的没有', () => {
+    assert.deepEqual(views.about(site, 'zh').contacts.map((c) => c.name), [{ text: '邮箱 you@example.com' }, { text: 'Instagram @your-name' }]);
+    assert.deepEqual(views.about(site, 'en').contacts.map((c) => c.name), [{ text: 'Email you@example.com' }, { text: 'Instagram @your-name' }]);
+    const none = exampleSite((c) => { delete c.about.contacts[1].handle; });
+    assert.ok(!('name' in views.about(none, 'zh').contacts[1]));
+    // 可见文字都在名字里（WCAG 2.5.3）
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      for (const c of views.about(site, locale).contacts) {
+        assert.ok(c.name?.text.includes(c.label.text) && c.name.text.includes(c.handle?.pieces.join('') ?? '?'), `${locale} ${c.key}`);
+      }
+    }
+  });
+
+  it('联系方式链接的读屏名字：名称退回中文时名字也标中文；名称和账号语言不同时不加（一个 aria-label 只能标一种语言）', () => {
+    assert.deepEqual(contactName({ text: '邮箱', lang: 'zh-CN' }, 'you@example.com', handleView('you@example.com', 'en')), { text: '邮箱 you@example.com', lang: 'zh-CN' });
+    assert.deepEqual(contactName({ text: '微信', lang: 'zh-CN' }, '光影', handleView('光影', 'en')), { text: '微信 光影', lang: 'zh-CN' });
+    assert.equal(contactName({ text: 'WeChat' }, '光影', handleView('光影', 'en')), undefined);
+    assert.deepEqual(contactName({ text: '微信' }, '光影', handleView('光影', 'zh')), { text: '微信 光影' });
+  });
+
   it('联系方式的账号：没有汉字就是语言中立，不带 lang；中文昵称在英文页上带 lang="zh-CN"', () => {
     assert.deepEqual(handleView('first.last@mail.example.com', 'en'), { pieces: ['first', '.last', '@mail', '.example', '.com'] });
     assert.deepEqual(handleView('@光影', 'en'), { pieces: ['@光影'], lang: 'zh-CN' });
@@ -320,6 +340,10 @@ describe('全部系列、关于、404', () => {
       { href: '/photos/en/', label: 'Go to the home page' },
     ], 'DESIGN 第 5 节总表');
     assert.ok(v.variants.every((x) => x.chrome.drawer.series.every((s) => !s.current)), '没有当前项');
+  });
+
+  it('404：两块的顶栏、页脚名字不同（质检 M1 问题 6：同样的地标要分得开），用这种语言自己的名字', () => {
+    assert.deepEqual(views.notFound(site).variants.map((x) => x.regionLabel), ['中文', 'English']);
   });
 });
 

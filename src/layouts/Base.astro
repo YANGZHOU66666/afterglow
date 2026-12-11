@@ -1,7 +1,7 @@
 ---
 /**
  * 普通页面的外壳（ARCHITECTURE.md 2.5、6.4、7.2）：<head> 里的描述、规范网址、hreflang、分享卡片的语言；
- * 页面上的顶栏、目录、内容（<main>）、页尾的「返回」、页脚。
+ * 页面上的顶栏、目录、内容和页尾的「返回」（都在 <main> 里）、页脚。
  * 模板只往默认插槽里放 <main> 的内容，往 head 插槽里放 <head> 里要加的东西（例如等高行的内联脚本，8.3）。
  */
 import Document from './Document.astro';
@@ -35,8 +35,11 @@ const xDefault = meta.alternates[0];
   </Fragment>
   <TopBar chrome={chrome} langSwitch={meta.langSwitch} />
   <Drawer chrome={chrome} />
-  <main><slot /></main>
-  {meta.back && <div class="page-end" data-key="back"><BackLink back={meta.back} ui={chrome.ui} /></div>}
+  <main>
+    <slot />
+    {/* 页尾的「返回」也在 main 里：内容都要在某个地标里（质检 M1 问题 6） */}
+    {meta.back && <div class="page-end" data-key="back"><BackLink back={meta.back} ui={chrome.ui} /></div>}
+  </main>
   <Footer chrome={chrome} near={Boolean(meta.back)} />
 </Document>
 

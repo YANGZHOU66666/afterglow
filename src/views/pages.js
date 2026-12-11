@@ -44,7 +44,11 @@ import { pickParagraphs, pickText } from './text.js';
  * 有汉字时（中文昵称）照退回中文的规则，在非中文页上带 lang。
  * @typedef {{ pieces: string[], lang?: string }} HandleView
  */
-/** @typedef {{ label: TextView, handle?: HandleView, href: string, key: string }} ContactView */
+/**
+ * name：链接的读屏名字（aria-label），「名称 + 空格 + 完整账号」。账号里的 <wbr> 会让读屏名字在「@」「.」处断开（质检 M1 问题 5）。
+ * 可见文字都在这个名字里（WCAG 2.5.3）。没写账号的不加；名称和账号语言不同时也不加（一个 aria-label 只能标一种语言，内容本身读起来是对的）。
+ * @typedef {{ label: TextView, handle?: HandleView, name?: TextView, href: string, key: string }} ContactView
+ */
 /** @typedef {PageMeta & { kind: 'about', text?: ParagraphsView & { keys: string[] }, contacts: ContactView[] }} AboutView */
 /** @typedef {HomeView | SeriesView | AllPhotosView | AllSeriesView | AboutView} PageView */
 /** @typedef {{ path: string | undefined, view: PageView, chrome: ChromeView }} PageEntry */
@@ -61,6 +65,8 @@ import { pickParagraphs, pickText } from './text.js';
  * @property {import('./meta.js').LangSwitchView} [langSwitch] 没有脚本时去另一种语言的首页
  * @property {ChromeView} chrome
  * @property {string} idSuffix 这一块里元素 id 的后缀：中文 ""，英文 "-en"
+ * @property {string} regionLabel 这一块的顶栏、页脚的名字（aria-label）：这种语言自己的名字「中文」「English」。
+ *   两块的顶栏、页脚是同样的地标，要有不同的名字，读屏才分得开（质检 M1 问题 6）
  */
 /** @typedef {{ kind: 'not-found', variants: NotFoundVariant[] }} NotFoundView */
 
@@ -239,13 +245,30 @@ export function about(site, locale) {
     kind: 'about',
     ...pageMeta(site, locale, { href: (r) => r.about(), pageName: ui.about, description: firstParagraph(text, locale) ?? ui.aboutContact }),
     ...(text ? { text: withKeys(pickParagraphs(text, locale)) } : {}),
-    contacts: contacts.map((c, i) => ({
-      label: pickText(c.label, locale),
-      ...(c.handle ? { handle: handleView(c.handle, locale) } : {}),
-      href: routes.external(c.url),
-      key: keyOf.block('contact', i + 1),
-    })),
+    contacts: contacts.map((c, i) => {
+      const label = pickText(c.label, locale);
+      const handle = c.handle ? handleView(c.handle, locale) : undefined;
+      const name = c.handle && handle ? contactName(label, c.handle, handle) : undefined;
+      return {
+        label,
+        ...(handle ? { handle } : {}),
+        ...(name ? { name } : {}),
+        href: routes.external(c.url),
+        key: keyOf.block('contact', i + 1),
+      };
+    }),
   };
+}
+
+/**
+ * 联系方式链接的读屏名字（见 ContactView）
+ * @param {TextView} label @param {string} handle 完整账号 @param {HandleView} view 账号的视图（带不带 lang）
+ * @returns {TextView | undefined}
+ */
+export function contactName(label, handle, view) {
+  if (view.lang && view.lang !== label.lang) return undefined;
+  const lang = label.lang ?? view.lang;
+  return { text: `${label.text} ${handle}`, ...(lang ? { lang } : {}) };
 }
 
 /**
@@ -282,6 +305,7 @@ export function notFound(site, options = {}) {
         ...(langSwitch ? { langSwitch } : {}),
         chrome: chrome(site, locale, {}, options),
         idSuffix: i === 0 ? '' : `-${locale}`,
+        regionLabel: LOCALES[locale].name,
       };
     }),
   };

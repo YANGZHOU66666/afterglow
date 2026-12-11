@@ -33,8 +33,8 @@ img { display: block; width: 100%; height: auto; }
 .js img[data-fade]:not(.on) { animation: ag-show var(--t-fade) ease 4s forwards; }
 @keyframes ag-show { to { opacity: 1; } }
 
-/* 切换语言：整页交叉淡入，只给语言按钮用（6.5；别的跳转由 CarryRuntime 跳过） */
-@view-transition { navigation: auto; }
+/* 切换语言：整页交叉淡入，只给语言按钮用（6.5；别的跳转由 CarryRuntime 跳过）。
+   开关 @view-transition 不在这里：它要比外部样式先到，见 styles/view-transition.js */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--t-lang); animation-timing-function: ease; }
 /* 切换过来的那一页：恢复位置的这一小会儿不做任何过渡，免得顶栏变色、照片淡入和整页淡入叠在一起 */
 .carried *, .carried *::before, .carried *::after { transition: none !important; animation: none !important; }

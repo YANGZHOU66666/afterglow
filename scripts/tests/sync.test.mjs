@@ -225,6 +225,7 @@ describe('npm run sync（照片 + afterglow.json）', () => {
     }
     const allowed = await sync({ allowMassDelete: true });
     assert.deepEqual(errors(allowed), []);
+    assert.match(allowed.previousUnreadable ?? '', /内容和发布数据的格式对不上/, '报告说上次的读不出来（结尾不报「新增多少张」，M1 质检问题 7）');
     assert.deepEqual(allowed.changes.removed.sort(), ['01-street', '05-gold', '10-blue', '11', '12', '13', '4-ok'], '报告列出实际删掉的照片');
     assert.equal((await masters()).length, 1);
     assert.deepEqual((await catalog()).photos.map((p) => p.id), ['2-pink']);

@@ -9,6 +9,8 @@ REPO_NAME="afterglow-photos" # package.json 里的 name，用来认出网站代�
 
 # 双击打开时，终端可能没有加载平常的设置：把 Node.js 常见的安装位置加进来
 export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
+# 不显示 npm 自己的英文更新提示（npm notice New major version…）：用户会以为是要处理的错误（M1 质检问题 7）
+export npm_config_update_notifier=false
 
 finish() {
   echo
@@ -49,11 +51,14 @@ npm run release
 status=$?
 
 # 3：删除保险问的时候选了不删。上面已经说了「没有删除……也没有发布」，不算出错，这里不再多说
+# 4：另一个窗口正在更新。没有要改的，只要等
 echo
 if [ "$status" -eq 0 ]; then
   echo "✓ 做完了。"
 elif [ "$status" -eq 3 ]; then
   :
+elif [ "$status" -eq 4 ]; then
+  echo "等上一个窗口跑完，再双击一次这个文件。"
 else
   echo "✗ 没有做完。请看上面带 ✗ 的提示，照着改好以后，再双击一次这个文件。"
 fi

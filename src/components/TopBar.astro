@@ -16,12 +16,14 @@ interface Props {
   idSuffix?: string;
   /** 404：语言按钮原地换块 */
   inPlace?: boolean;
+  /** 地标的名字：404 上两块各一个顶栏时用（「中文」「English」），别的页面不写 */
+  label?: string;
 }
-const { chrome, langSwitch, idSuffix = '', inPlace = false } = Astro.props;
+const { chrome, langSwitch, idSuffix = '', inPlace = false, label } = Astro.props;
 const { ui, slots, siteTitle } = chrome;
 const menuId = `menu${idSuffix}`;
 ---
-<header class="top">
+<header class="top" aria-label={label}>
   <a class="mark" href={chrome.homeHref} lang={siteTitle.lang}>{siteTitle.text}</a>
   <div class="acts">
     {langSwitch && <LangSwitch view={langSwitch} inPlace={inPlace} />}

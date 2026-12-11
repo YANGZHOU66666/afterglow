@@ -3,6 +3,7 @@
  * 关于（DESIGN 3.10）：页头（返回、标题），左边正文（1–7 列），右边联系方式（9–12 列）；手机上上下排。页尾的返回。
  * 文字和联系方式都来自配置。切换语言时认「同一块」：正文 about、每一段 about:n，联系方式 contact、每一项 contact:n。
  * 联系方式每一行：名称一行写完不缩；账号在右边剩下的地方靠右、放不下就折行不省略（在「@」「.」前面优先折）；箭头一直在最右边。
+ * 有账号的链接带 aria-label「名称 账号」（视图的 name），读屏名字不被 <wbr> 拆开。
  */
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
@@ -30,7 +31,7 @@ const { text, contacts } = view;
         <h2 id="h-ct" data-key="contact">{ui.contact}</h2>
         <ul class="contact">
           {contacts.map((c) => (
-            <li data-key={c.key}><a href={c.href}><span class="k" lang={c.label.lang}>{c.label.text}</span>{c.handle && (
+            <li data-key={c.key}><a href={c.href} aria-label={c.name?.text} lang={c.name?.lang}><span class="k" lang={c.label.lang}>{c.label.text}</span>{c.handle && (
               <span class="v" lang={c.handle.lang}>{c.handle.pieces.map((p, i) => <>{i > 0 && <wbr />}{p}</>)}</span>
             )}</a></li>
           ))}
