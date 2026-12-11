@@ -37,6 +37,8 @@
  * 下载的那一档的宽度不小于「显示宽 × 屏幕倍数」（已经是最大一档的除外）。
  *
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
+ * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
+ * 正常结束、出错、超时三种退出，都关掉 Chrome、删掉它的临时资料夹（系统临时目录里的 afterglow-chrome-*，问题 7）。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -58,14 +60,26 @@ const PLANTED = 'afterglow-check';
 /** 每一步、整个检查最多多久（M2 质检问题 5：曾经卡住 39 分钟，说不出卡在哪）。超时就报出卡在哪一步，退出码 1 */
 const STEP_LIMIT_MS = 90_000;
 const TOTAL_LIMIT_MS = 15 * 60_000;
-/** 现在在哪一步：page() 的 state.step 一改就记下来，看门的计时器读它 */
+/** 现在在哪一步：page() 的 state.step、begin() 一改就记下来，看门的计时器和出错时读它 */
 const progress = { step: '启动', at: Date.now() };
+/** 超时退出已经开始了：之后那一步再报出来的错误不再重复报 */
+let timedOut = false;
+
+/**
+ * 一段开始：先换上这一段的步名，再打开 Chrome、开启要用的功能。不然这时候卡住，报出来的是上一段的步名（M2 质检问题 6）
+ * @param {string} section 这一段叫什么，例如「读屏名字」 @param {string} what 准备做些什么
+ */
+function begin(section, what) {
+  progress.step = `${section}：准备（${what}）`;
+  progress.at = Date.now();
+}
 
 /**
  * 接上一个标签页：收集控制台错误，给出打开、点击、执行脚本这些小工具
- * @param {import('./lib/browser/chrome.js').Browser} b @param {string} base @param {{ noFrames: boolean }} o
+ * @param {import('./lib/browser/chrome.js').Browser} b @param {string} base
+ * @param {{ noFrames: boolean, section: string }} o section：这一段叫什么，打开网址的步名带上它
  */
-async function page(b, base, { noFrames }) {
+async function page(b, base, { noFrames, section }) {
   /** @type {string[]} */
   const errors = [];
   const state = {
@@ -134,7 +148,7 @@ async function page(b, base, { noFrames }) {
   };
   /** 打开一个网址：等 load，再等字体、图片 @param {string} p @param {number} [wait] */
   const open = async (p, wait = 800) => {
-    state.step = `打开 ${p}`;
+    state.step = `${section}：打开 ${p}`;
     const loaded = new Promise((resolve) => b.on((d) => d.method === 'Page.loadEventFired' && resolve(undefined)));
     await b.send('Page.navigate', { url: base + p });
     await Promise.race([loaded, sleep(5000)]);
@@ -145,8 +159,10 @@ async function page(b, base, { noFrames }) {
 
 /** 一、控制台：跑一遍，返回发现的错误 @param {string} chrome @param {string} base @param {{ noFrames: boolean }} o */
 async function runConsole(chrome, base, { noFrames }) {
+  const section = `控制台${noFrames ? '（不画帧）' : ''}`;
+  begin(section, '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames });
-  const { errors, state, ev, click, doStep, open } = await page(b, base, { noFrames });
+  const { errors, state, ev, click, doStep, open } = await page(b, base, { noFrames, section });
   const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'));
   try {
     await open(`${BASE_PATH}/en/series/`);
@@ -211,7 +227,7 @@ async function runConsole(chrome, base, { noFrames }) {
       await b.send('Network.setCacheDisabled', { cacheDisabled: false });
     }
   } finally {
-    b.close();
+    await b.close();
   }
   return errors;
 }
@@ -270,8 +286,9 @@ const LONG_ROWS = (n) => `(() => {
  * @returns {Promise<{ problems: string[], notes: string[], checked: number }>}
  */
 async function runRows(chrome, base, series) {
+  begin('等高行', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
-  const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false });
+  const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false, section: '等高行' });
   await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FLASH_WATCH });
   /** @type {string[]} */
   const problems = [];
@@ -322,6 +339,7 @@ async function runRows(chrome, base, series) {
 
     // 慢网：网页一点一点到，浏览器边读边画。容器后面的调用要是晚到（这里删掉调用，等页面读完才补排），
     // 中间画出来的那几帧也只能是隐藏着的
+    state.step = '等高行：开启慢网';
     await b.send('Network.enable');
     await b.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 24 * 1024, uploadThroughput: 24 * 1024 });
     for (const p of [`${BASE_PATH}/${longest}/`, `${BASE_PATH}/${longest}/?break=nocall`]) {
@@ -378,7 +396,7 @@ async function runRows(chrome, base, series) {
       if (after === null || Math.abs(after - before.top) > 1) problems.push(`${width} 宽：切换语言后 ${before.key} 离顶端 ${after?.toFixed(1)}px，切换前是 ${before.top.toFixed(1)}px`);
     }
   } finally {
-    b.close();
+    await b.close();
   }
   problems.push(...errors.map((e) => `控制台 · ${e}`));
   return { problems, notes, checked };
@@ -392,9 +410,10 @@ async function runRows(chrome, base, series) {
 async function runFade(chrome, base, target) {
   /** @type {string[]} */
   const problems = [];
+  begin('淡入', '打开 Chrome、开启网络功能');
   const b = await openBrowser(chrome, { noFrames: false });
   // 这一段故意让下载失败，控制台的错误不算
-  const { state, ev } = await page(b, base, { noFrames: false });
+  const { state, ev } = await page(b, base, { noFrames: false, section: '淡入' });
   /** @type {(p: any) => void} */
   let paused = () => {};
   b.on((d) => d.method === 'Fetch.requestPaused' && paused(d.params));
@@ -441,7 +460,7 @@ async function runFade(chrome, base, target) {
     else if (!early.shown.length || early.shown.some((/** @type {string} */ o) => o !== '0')) problems.push(`淡入：脚本下载失败时，第 3 秒的透明度应该还是 0（保险 4 秒后才起作用），实际 ${early.shown.join('、') || '没有加载完的照片'}`);
     else if (!late.shown.length || late.shown.some((/** @type {string} */ o) => o !== '1')) problems.push(`淡入：脚本下载失败时，第 5 秒照片应该都出现了，实际透明度 ${late.shown.join('、')}`);
   } finally {
-    b.close();
+    await b.close();
   }
   return problems;
 }
@@ -465,13 +484,15 @@ async function runNames(chrome, base, raw) {
   ];
   /** @type {Record<string, number>} */
   const kinds = { 有替代文字: 0, 只有标题: 0, 两样都没有: 0 };
+  begin('读屏名字', '打开 Chrome、开启无障碍功能');
   const b = await openBrowser(chrome, { noFrames: false });
-  const { errors, state, ev, open } = await page(b, base, { noFrames: false });
+  const { errors, state, ev, open } = await page(b, base, { noFrames: false, section: '读屏名字' });
   await b.send('DOM.enable');
   await b.send('Accessibility.enable');
   let checked = 0;
   try {
     for (const touch of [false, true]) {
+      state.step = `读屏名字：切换到${touch ? '模拟触屏' : '电脑'}`;
       await b.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       await b.send('Emulation.setDeviceMetricsOverride', touch ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
       for (const v of variants) {
@@ -502,7 +523,7 @@ async function runNames(chrome, base, raw) {
       }
     }
   } finally {
-    b.close();
+    await b.close();
   }
   problems.push(...errors.map((e) => `控制台 · ${e}`));
   return { problems, checked, kinds };
@@ -516,13 +537,15 @@ async function runNames(chrome, base, raw) {
 async function runSharpness(chrome, base, series) {
   /** @type {string[]} */
   const problems = [];
+  begin('清晰度', '打开 Chrome、开启网络功能');
   const b = await openBrowser(chrome, { noFrames: false });
-  const { errors, state, ev, open } = await page(b, base, { noFrames: false });
+  const { errors, state, ev, open } = await page(b, base, { noFrames: false, section: '清晰度' });
   await b.send('Network.enable');
   await b.send('Network.setCacheDisabled', { cacheDisabled: true });
   let checked = 0;
   try {
     for (const [width, dpr] of [[320, 2], [390, 3], [720, 1], [1024, 1], [1440, 1], [2560, 1]]) {
+      state.step = `清晰度：切换到 ${width}×${dpr}`;
       await b.send('Emulation.setDeviceMetricsOverride', { width, height: width <= 720 ? 844 : Math.round(width * 0.625), deviceScaleFactor: dpr, mobile: width <= 720 });
       for (const id of series) {
         const p = `${BASE_PATH}/${id}/`;
@@ -545,7 +568,7 @@ async function runSharpness(chrome, base, series) {
       }
     }
   } finally {
-    b.close();
+    await b.close();
   }
   problems.push(...errors.map((e) => `控制台 · ${e}`));
   return { problems, checked };
@@ -575,10 +598,12 @@ async function main() {
     const now = Date.now();
     const why = now - started > TOTAL_LIMIT_MS ? `整个检查超过 ${TOTAL_LIMIT_MS / 60_000} 分钟` : now - progress.at > STEP_LIMIT_MS ? `这一步超过 ${STEP_LIMIT_MS / 1000} 秒没有完成` : '';
     if (!why) return;
+    clearInterval(watchdog);
+    timedOut = true;
     console.error(`\n✗ 超时：${why}，卡在「${progress.step}」`);
-    closeAllBrowsers();
     server.close();
-    process.exit(1);
+    // 等 Chrome 都退出、临时资料夹都删掉再退出（M2 质检问题 7）
+    closeAllBrowsers().finally(() => process.exit(1));
   }, 1000);
   try {
     for (const [label, noFrames] of /** @type {const} */ ([['正常显示', false], ['不画帧（像浏览器面板藏起来时）', true]])) {
@@ -618,12 +643,14 @@ main().then(
   (code) => {
     process.exitCode = code;
   },
-  (error) => {
+  async (error) => {
+    process.exitCode = 1;
+    // 超时退出时，被关掉的 Chrome 会让卡住的那一步出错：已经报过超时了，不再报
+    if (timedOut) return;
     console.error(`\n${describeFailure(error)}`);
     // Chrome 不回应（每条命令最多等 30 秒）这类错误也要说出卡在哪一步
     console.error(`\n出错时在做：「${progress.step}」`);
-    // 出错时还开着的 Chrome 也关掉，不然 Node 不退出
-    closeAllBrowsers();
-    process.exitCode = 1;
+    // 出错时还开着的 Chrome 也关掉、删掉临时资料夹，不然 Node 不退出、资料夹留在临时目录里
+    await closeAllBrowsers();
   },
 );

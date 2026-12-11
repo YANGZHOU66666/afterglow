@@ -23,11 +23,42 @@ export const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout
 /** 发给 Chrome 的一条命令最多等多久（M2 质检问题 5：曾经卡住 39 分钟，说不出卡在哪） */
 export const SEND_TIMEOUT_MS = 30_000;
 
-/** 开着的 Chrome，超时退出时一起关掉，不留在后台 */
-const running = new Set();
+/**
+ * 开着的 Chrome 和它的临时资料夹（每个 50–130MB）。正常结束、出错、超时退出都要关掉 Chrome、删掉资料夹（M2 质检问题 7）
+ * @type {Map<import('node:child_process').ChildProcess, { profile: string, closing?: Promise<void> }>}
+ */
+const running = new Map();
+/** 关一个 Chrome 最多等多久，过了就强行结束 */
+const KILL_WAIT_MS = 3000;
+
+/**
+ * 关掉一个 Chrome，等它真的退出了再删它的临时资料夹（还没退出就删，它会接着往里写）。关过的再关不重复做
+ * @param {import('node:child_process').ChildProcess} proc
+ * @returns {Promise<void>}
+ */
+function shut(proc) {
+  const entry = running.get(proc);
+  if (!entry) return Promise.resolve();
+  entry.closing ??= new Promise((resolve) => {
+    /** @type {NodeJS.Timeout | undefined} */
+    let force;
+    const done = () => {
+      clearTimeout(force);
+      rmSync(entry.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      running.delete(proc);
+      resolve();
+    };
+    if (proc.exitCode !== null || proc.signalCode !== null) return done();
+    proc.once('exit', done);
+    force = setTimeout(() => proc.kill('SIGKILL'), KILL_WAIT_MS);
+    proc.kill();
+  });
+  return entry.closing;
+}
+
+/** 关掉所有还开着的 Chrome，删掉它们的临时资料夹。出错、超时退出前调用，等它完成再退出 */
 export function closeAllBrowsers() {
-  for (const proc of running) proc.kill();
-  running.clear();
+  return Promise.all([...running.keys()].map(shut)).then(() => undefined);
 }
 
 /** 这台电脑上的 Chrome；环境变量 AFTERGLOW_CHROME 优先 */
@@ -108,13 +139,12 @@ export async function openBrowser(chrome, { noFrames }) {
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions'];
   if (noFrames) args.push('--enable-begin-frame-control');
   const proc = spawn(chrome, [...args, 'about:blank'], { stdio: 'ignore' });
-  running.add(proc);
+  running.set(proc, { profile });
   try {
     return await connect(proc, profile, noFrames);
   } catch (error) {
-    // 起了 Chrome 却没接上：关掉它，不然它会让 Node 一直不退出
-    proc.kill();
-    running.delete(proc);
+    // 起了 Chrome 却没接上：关掉它、删掉资料夹，不然它会让 Node 一直不退出
+    await shut(proc);
     throw error;
   }
 }
@@ -133,7 +163,8 @@ async function connect(proc, profile, noFrames) {
   await new Promise((resolve, reject) => {
     ws.addEventListener('open', resolve, { once: true });
     ws.addEventListener('error', reject, { once: true });
-    setTimeout(() => reject(new Error('连不上 Chrome 的调试端口（等了 30 秒）')), SEND_TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error('连不上 Chrome 的调试端口（等了 30 秒）')), SEND_TIMEOUT_MS);
+    ws.addEventListener('open', () => clearTimeout(timer), { once: true });
   });
   let id = 0;
   const pending = new Map();
@@ -169,12 +200,10 @@ async function connect(proc, profile, noFrames) {
     send: (method, params) => sendTo(sessionId, method, params),
     /** @param {(m: any) => void} l */
     on: (l) => listeners.push(l),
+    /** 关掉 Chrome；它退出后删掉临时资料夹 */
     close: () => {
       ws.close();
-      proc.kill();
-      running.delete(proc);
-      // Chrome 退出后再删临时资料夹
-      setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500);
+      return shut(proc);
     },
   };
 }
