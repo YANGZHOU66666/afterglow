@@ -39,6 +39,7 @@
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
  * 正常结束、出错、超时三种退出，都关掉 Chrome、删掉它的临时资料夹（系统临时目录里的 afterglow-chrome-*，问题 7）。
+ * 中途按 Ctrl+C 或者被结束（SIGINT、SIGTERM）也一样收尾，退出码 130、143。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -62,8 +63,25 @@ const STEP_LIMIT_MS = 90_000;
 const TOTAL_LIMIT_MS = 15 * 60_000;
 /** 现在在哪一步：page() 的 state.step、begin() 一改就记下来，看门的计时器和出错时读它 */
 const progress = { step: '启动', at: Date.now() };
-/** 超时退出已经开始了：之后那一步再报出来的错误不再重复报 */
-let timedOut = false;
+/** 已经在退出了（超时、Ctrl+C、结束信号）：之后那一步再冒出来的错误、再来的信号都不再处理 */
+let exiting = false;
+
+/**
+ * 提前退出：等 Chrome 都退出、临时资料夹都删掉（M2 质检问题 7），再用这个退出码退出。只做一次
+ * @param {string} message @param {number} code
+ */
+function quit(message, code) {
+  if (exiting) return;
+  exiting = true;
+  console.error(message);
+  closeAllBrowsers().finally(() => process.exit(code));
+}
+
+// 中途按 Ctrl+C（SIGINT）或者被结束（SIGTERM）：和出错一样收尾，退出码按惯例是 128 + 信号编号。
+// 终端里按 Ctrl+C 时 npm 也会把信号再转一次，所以用 on 不用 once，收尾期间再来的信号不理（最多 3 秒就关完）
+for (const [signal, code, how] of /** @type {const} */ ([['SIGINT', 130, '按了 Ctrl+C'], ['SIGTERM', 143, '收到结束信号（SIGTERM）']])) {
+  process.on(signal, () => quit(`\n✗ 停下了：${how}，当时在做「${progress.step}」。关掉 Chrome、删掉临时资料夹以后退出`, code));
+}
 
 /**
  * 一段开始：先换上这一段的步名，再打开 Chrome、开启要用的功能。不然这时候卡住，报出来的是上一段的步名（M2 质检问题 6）
@@ -599,11 +617,8 @@ async function main() {
     const why = now - started > TOTAL_LIMIT_MS ? `整个检查超过 ${TOTAL_LIMIT_MS / 60_000} 分钟` : now - progress.at > STEP_LIMIT_MS ? `这一步超过 ${STEP_LIMIT_MS / 1000} 秒没有完成` : '';
     if (!why) return;
     clearInterval(watchdog);
-    timedOut = true;
-    console.error(`\n✗ 超时：${why}，卡在「${progress.step}」`);
     server.close();
-    // 等 Chrome 都退出、临时资料夹都删掉再退出（M2 质检问题 7）
-    closeAllBrowsers().finally(() => process.exit(1));
+    quit(`\n✗ 超时：${why}，卡在「${progress.step}」`, 1);
   }, 1000);
   try {
     for (const [label, noFrames] of /** @type {const} */ ([['正常显示', false], ['不画帧（像浏览器面板藏起来时）', true]])) {
@@ -645,8 +660,8 @@ main().then(
   },
   async (error) => {
     process.exitCode = 1;
-    // 超时退出时，被关掉的 Chrome 会让卡住的那一步出错：已经报过超时了，不再报
-    if (timedOut) return;
+    // 超时、Ctrl+C 退出时，被关掉的 Chrome 会让正在做的那一步出错：已经报过了，不再报
+    if (exiting) return;
     console.error(`\n${describeFailure(error)}`);
     // Chrome 不回应（每条命令最多等 30 秒）这类错误也要说出卡在哪一步
     console.error(`\n出错时在做：「${progress.step}」`);
