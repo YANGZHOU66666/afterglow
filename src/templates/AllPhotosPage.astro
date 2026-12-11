@@ -1,9 +1,14 @@
 ---
 /**
- * 全部照片（每一页）。M1 的简版：顶栏、页头（返回、标题、说明）、页尾的返回、页脚。按年份的等高行和翻页在 M2 做。
+ * 全部照片（每一页，F12，DESIGN 3.9；原型 v8 all-photos.html）：页头（返回、标题、说明），
+ * 「按拍摄时间」和张数，每年一组等高行，翻页（锚点 #by-date，8.5），页尾的返回、页脚。
  */
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
+import Pager from '../components/Pager.astro';
+import RowsRuntime from '../components/RowsRuntime.astro';
+import Section from '../components/Section.astro';
+import YearGroup from '../components/YearGroup.astro';
 import type { AllPhotosView } from '../views/pages.js';
 import type { ChromeView } from '../views/chrome.js';
 
@@ -15,5 +20,10 @@ const { view, chrome } = Astro.props;
 const { ui } = chrome;
 ---
 <Base meta={view} chrome={chrome}>
+  <RowsRuntime slot="head" />
   <PageHead title={{ text: ui.allPhotos }} intro={{ paragraphs: [ui.allPhotosLede] }} back={view.back} ui={ui} />
+  <Section title={ui.byDate} headingId={view.pager.anchor} count={view.count} paged flush data-key="by-date">
+    {view.years.map((group) => <YearGroup group={group} ui={ui} />)}
+    <Pager pager={view.pager} label={ui.allPhotosPages} ui={ui} />
+  </Section>
 </Base>

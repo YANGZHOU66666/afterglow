@@ -1,9 +1,17 @@
 ---
 /**
- * 首页（精选的每一页）。M1 的简版：顶栏、页头（站名）、页脚。首屏轮播、精选、系列卡片在 M2、M4 做。
+ * 首页（精选的每一页，DESIGN 3.3、3.5、3.6；原型 v8 index.html）：顶栏压在首图轮播上，下面是精选（等高行 + 翻页），
+ * 然后是系列卡片，页脚。第 2 页起结构一样，翻页链接带锚点，打开时停在精选开头（8.5）。精选是空的时不放这一块（sync 也这样提示）。
+ * <head> 里放两段内联脚本：等高行（RowsRuntime，精选是空的时不放）、首页的轮播和卡片（HomeRuntime）。
  */
 import Base from '../layouts/Base.astro';
-import PageHead from '../components/PageHead.astro';
+import HeroCarousel from '../components/HeroCarousel.astro';
+import HomeRuntime from '../components/HomeRuntime.astro';
+import JustifiedRows from '../components/JustifiedRows.astro';
+import Pager from '../components/Pager.astro';
+import RowsRuntime from '../components/RowsRuntime.astro';
+import Section from '../components/Section.astro';
+import SeriesDeck from '../components/SeriesDeck.astro';
 import type { HomeView } from '../views/pages.js';
 import type { ChromeView } from '../views/chrome.js';
 
@@ -12,7 +20,17 @@ interface Props {
   chrome: ChromeView;
 }
 const { view, chrome } = Astro.props;
+const { ui } = chrome;
 ---
 <Base meta={view} chrome={chrome}>
-  <PageHead title={chrome.siteTitle} ui={chrome.ui} />
+  {view.featured.cells.length > 0 && <RowsRuntime slot="head" />}
+  <HomeRuntime slot="head" />
+  <HeroCarousel hero={view.hero} ui={ui} />
+  {view.featured.cells.length > 0 && (
+    <Section title={ui.featured} headingId={view.featured.pager.anchor} count={view.featured.count} paged data-key="featured">
+      <JustifiedRows cells={view.featured.cells} />
+      <Pager pager={view.featured.pager} label={ui.featuredPages} ui={ui} />
+    </Section>
+  )}
+  <SeriesDeck series={view.series} ui={ui} />
 </Base>

@@ -23,7 +23,7 @@ const { chrome, langSwitch, idSuffix = '', inPlace = false, label } = Astro.prop
 const { ui, slots, siteTitle } = chrome;
 const menuId = `menu${idSuffix}`;
 ---
-<header class="top" aria-label={label}>
+<header class="top" aria-label={label} data-top>
   <a class="mark" href={chrome.homeHref} lang={siteTitle.lang}>{siteTitle.text}</a>
   <div class="acts">
     {langSwitch && <LangSwitch view={langSwitch} inPlace={inPlace} />}
@@ -45,7 +45,7 @@ const menuId = `menu${idSuffix}`;
     background: var(--bar-glass); -webkit-backdrop-filter: var(--bar-blur); backdrop-filter: var(--bar-blur);
     transition: background-color var(--t-bar) ease, border-color var(--t-bar) ease;
   }
-  /* 压在首屏照片上时透明（首屏在 M4，切换的脚本跟首屏一起做） */
+  /* 压在首屏照片上时透明：首页的内联脚本（client/carousel-dom.js 的 topOver）按 data-top 找到顶栏，滚过首屏去掉 over */
   :global(.js) .top.over { background: var(--bar-clear); border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
   /* 字标：小写的站名，后面一个朱红小圆点。行高 44px 撑出点击区域，字的位置不变 */

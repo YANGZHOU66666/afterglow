@@ -1,0 +1,56 @@
+---
+/**
+ * 翻页条（ARCHITECTURE.md 8.5，DESIGN 3.12）：nav.pager，只有一页时不放。
+ * 从左到右：「上一页」、页码（超过 7 页时只列第一页、最后一页、当前页和前后各一页，断开处「…」，视图算好）、
+ * 手机上代替页码的「n / M」、「下一页」。第一页的「上一页」、最后一页的「下一页」不是链接，是 aria-disabled 的 span，
+ * 位置不变。每个网址都带着这一块的锚点（视图给的），打开后停在这一块的标题处。不用脚本。
+ */
+import type { ChromeView } from '../views/chrome.js';
+import type { PagerView } from '../views/pager.js';
+
+interface Props {
+  pager: PagerView;
+  /** 导航的名字：「精选翻页」「全部照片翻页」 */
+  label: string;
+  ui: ChromeView['ui'];
+}
+const { pager, label, ui } = Astro.props;
+---
+{pager.total > 1 && (
+  <nav class="pager" aria-label={label} data-key="pager">
+    {pager.prev ? <a class="pg-btn prev" href={pager.prev}>{ui.previousPage}</a> : <span class="pg-btn prev" aria-disabled="true">{ui.previousPage}</span>}
+    <ol class="pg-nums">
+      {pager.items.map((item) =>
+        'gap' in item ? (
+          <li aria-hidden="true"><span>…</span></li>
+        ) : (
+          <li><a href={item.href} aria-label={ui.pageN(item.n)} aria-current={item.current ? 'page' : undefined}>{item.n}</a></li>
+        ),
+      )}
+    </ol>
+    <span class="pg-of">{pager.current} / {pager.total}</span>
+    {pager.next ? <a class="pg-btn next" href={pager.next}>{ui.nextPage}</a> : <span class="pg-btn next" aria-disabled="true">{ui.nextPage}</span>}
+  </nav>
+)}
+
+<style>
+  .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: clamp(32px, 4vw, 56px); padding-top: 8px; border-top: 1px solid var(--rule); font-size: var(--fs-btn); color: var(--sub-on); }
+  /* 「上一页」「下一页」：箭头 7px，朝外 */
+  .pg-btn { display: inline-flex; align-items: center; gap: 10px; min-height: var(--hit); padding: 0 4px; }
+  .pg-btn::before, .pg-btn::after { content: ""; width: 7px; height: 7px; border-top: 1px solid currentColor; }
+  .prev::before { border-left: 1px solid currentColor; transform: rotate(-45deg); }
+  .prev::after, .next::before { display: none; }
+  .next::after { border-right: 1px solid currentColor; transform: rotate(45deg); }
+  a.pg-btn:hover { color: var(--ink); }
+  .pg-btn[aria-disabled="true"] { opacity: .3; }
+  /* 页码：44px 的圆，当前页 ink 加一圈细线 */
+  .pg-nums { display: flex; align-items: center; gap: 4px; list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+  .pg-nums a, .pg-nums span { display: grid; place-items: center; min-width: var(--hit); height: var(--hit); border-radius: 22px; color: var(--sub); }
+  .pg-nums a:hover { color: var(--ink); }
+  .pg-nums a[aria-current] { color: var(--ink); box-shadow: inset 0 0 0 1px var(--ring-current); }
+  .pg-of { display: none; color: var(--sub); font-variant-numeric: tabular-nums; }
+  @media (max-width: 720px) {
+    .pg-nums { display: none; }
+    .pg-of { display: block; }
+  }
+</style>

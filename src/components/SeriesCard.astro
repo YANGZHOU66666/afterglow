@@ -1,36 +1,57 @@
 ---
 /**
  * 系列卡片（ARCHITECTURE.md 7.2，DESIGN 3.6）：封面 16:10（裁切，alt 为空，名字就写在卡片上）、名字、张数、介绍（最多两行）。
- * 全部系列页的网格和首页的横向列表（M4）共用。切换语言时认「同一块」：data-key="s:<系列 id>"。
+ * 全部系列页的网格和首页的横向列表共用。切换语言时认「同一块」：data-key="s:<系列 id>"。
+ * 首页列不下全部系列时，列表最后一张是「查看全部 N 个系列」（传 all）：封面是 2×2 拼图（缝 3px），名字后面一个箭头，
+ * 张数的位置写「还有 K 个系列没放在这里」。拼图不到 4 张时，空格子只有封面的底色。
  */
 import Photo from './Photo.astro';
 import type { ChromeView } from '../views/chrome.js';
 import type { SeriesCardView } from '../views/cards.js';
+import type { AllSeriesCardView } from '../views/pages.js';
 
-interface Props {
-  card: SeriesCardView;
-  ui: ChromeView['ui'];
-}
-const { card, ui } = Astro.props;
-const desc = card.intro?.paragraphs[0];
+type Props = { ui: ChromeView['ui'] } & ({ card: SeriesCardView; all?: undefined } | { all: AllSeriesCardView; card?: undefined });
+const { card, all, ui } = Astro.props;
+const desc = card?.intro?.paragraphs[0];
 ---
-<li class="card" data-key={card.key}>
-  <a href={card.href}>
-    <Photo picture={card.cover} preset="card" class="cov" />
-    <span class="name"><span class="nm" lang={card.title.lang}>{card.title.text}</span></span>
-    <span class="meta">{ui.photoCount(card.count)}</span>
-    {desc && <span class="desc" lang={card.intro?.lang}>{desc}</span>}
-  </a>
-</li>
+{card && (
+  <li class="card" data-key={card.key}>
+    <a href={card.href}>
+      <Photo picture={card.cover} preset="card" class="cov" />
+      <span class="name"><span class="nm" lang={card.title.lang}>{card.title.text}</span></span>
+      <span class="meta">{ui.photoCount(card.count)}</span>
+      {desc && <span class="desc" lang={card.intro?.lang}>{desc}</span>}
+    </a>
+  </li>
+)}
+{all && (
+  <li class="card all-card" data-key="all-series">
+    <a href={all.href}>
+      <span class="cov mosaic">
+        {all.covers.map((c) => <Photo picture={c} preset="card" sizes="(max-width: 720px) 40vw, 180px" class="tile" />)}
+        {Array.from({ length: all.blanks }, () => <span class="tile blank"></span>)}
+      </span>
+      <span class="name"><span class="nm">{ui.seeAllSeries(all.total)}</span></span>
+      <span class="meta">{ui.moreSeries(all.more)}</span>
+    </a>
+  </li>
+)}
 
 <style>
   .card a { display: block; height: 100%; }
-  .cov { aspect-ratio: 16 / 10; }
+  .cov { display: block; position: relative; aspect-ratio: 16 / 10; overflow: hidden; }
   .cov :global(img) { height: 100%; object-fit: cover; }
-  .cov::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--edge); transition: box-shadow var(--t-hover); }
+  .cov::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--edge); transition: box-shadow var(--t-hover); pointer-events: none; }
   .card a:hover .cov::after { box-shadow: inset 0 0 0 1px var(--edge-hover); }
   .name { display: block; margin-top: 16px; font-size: var(--fs-card); font-weight: 300; line-height: 1.25; }
   .card a:hover .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
   .meta { display: block; margin-top: 4px; font-size: var(--fs-small); color: var(--sub); }
   .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 34em; margin-top: 8px; font-size: var(--fs-desc); line-height: var(--lh-desc); color: var(--sub); }
+
+  /* 「查看全部」：2×2 拼图，名字后面一个 10px 箭头 */
+  .mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; }
+  .mosaic :global(.tile) { display: block; overflow: hidden; }
+  .blank { background: var(--ph-base); }
+  .all-card .nm { display: inline-flex; align-items: center; gap: 12px; }
+  .all-card .nm::after { content: ""; width: 10px; height: 10px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); }
 </style>

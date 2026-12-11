@@ -9,7 +9,8 @@ import { pickParagraphs, pickText } from '../../src/views/text.js';
 import { contextList, heroAlt, listPosition, photoCell, photoContext } from '../../src/views/cells.js';
 import { cellName } from '../../scripts/lib/verify/cell-name.js';
 import { views } from '../../src/views/index.js';
-import { allPhotosOrder, contactName, handleView } from '../../src/views/pages.js';
+import { MOSAIC_TILES, allPhotosOrder, contactName, handleView, mosaicSeries } from '../../src/views/pages.js';
+import { PAGER_FULL, pageNumbers, pagerView } from '../../src/views/pager.js';
 import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
 
 const site = exampleSite();
@@ -172,19 +173,19 @@ describe('首页（精选的每一页）', () => {
       assert.deepEqual(pages.map((p) => p.featured.cells.length), [6, 7], '13 张：最后一页只有 1 张，并入前一页');
       assert.deepEqual(pages[0].featured.pager.hrefs, [`${prefix}#featured`, `${prefix}page/2/#featured`]);
       assert.deepEqual(pages.map((p) => p.canonical), [prefix, `${prefix}page/2/`]);
-      for (const p of pages) assert.equal(p.hero.length, 6);
+      for (const p of pages) assert.equal(p.hero.slides.length, 6);
     });
   }
 
   it('懒加载：第 1 页首图第一张优先；第 2 页精选前几张不懒加载、第一张优先，首图第一张不懒加载但不优先', () => {
     const [p1, p2] = views.homePages(small, 'zh');
-    const priorities = (/** @type {typeof p1} */ p) => [...p.hero.map((h) => h.photo), ...p.featured.cells].filter((c) => c.priority).length;
-    assert.equal(p1.hero[0].photo.priority, true);
-    assert.equal(p1.hero[0].photo.loading, 'eager');
+    const priorities = (/** @type {typeof p1} */ p) => [...p.hero.slides.map((h) => h.photo), ...p.featured.cells].filter((c) => c.priority).length;
+    assert.equal(p1.hero.slides[0].photo.priority, true);
+    assert.equal(p1.hero.slides[0].photo.loading, 'eager');
     assert.ok(p1.featured.cells.every((c) => c.loading === 'lazy'));
     assert.equal(priorities(p1), 1);
-    assert.equal(p2.hero[0].photo.loading, 'eager');
-    assert.equal(p2.hero[0].photo.priority, undefined);
+    assert.equal(p2.hero.slides[0].photo.loading, 'eager');
+    assert.equal(p2.hero.slides[0].photo.priority, undefined);
     assert.deepEqual(p2.featured.cells.map((c) => c.loading), [...Array(EAGER_COUNT).fill('eager'), 'lazy']);
     assert.equal(p2.featured.cells[0].priority, true);
     assert.equal(priorities(p2), 1);
@@ -193,13 +194,84 @@ describe('首页（精选的每一页）', () => {
   it('系列卡片：首页只放 home.series，总数更多时有「查看全部」；封面替代文字为空', () => {
     const p = views.homePages(site, 'zh')[0];
     assert.deepEqual(p.series.cards.map((c) => c.key), ['s:bay-area-dusk', 's:new-york-autumn', 's:shanghai-summer']);
-    assert.deepEqual(p.series.allSeries, { href: '/afterglow/series/', total: 4 });
-    for (const c of p.series.cards) assert.deepEqual(c.cover.alt, { text: '' });
+    assert.equal(p.series.count, '4 个', '「N 个」是全站系列的个数');
+    const all = p.series.allSeries;
+    assert.ok(all);
+    assert.deepEqual({ href: all.href, total: all.total, more: all.more }, { href: '/afterglow/series/', total: 4, more: 1 });
+    assert.equal(all.covers.length, MOSAIC_TILES);
+    assert.equal(all.blanks, 0);
+    for (const c of [...p.series.cards.map((c) => c.cover), ...all.covers]) assert.deepEqual(c.alt, { text: '' });
+    // 首页列出了全部系列：没有这张卡片
+    const every = exampleSite((cfg) => (cfg.home.series = cfg.series.map((/** @type {any} */ x) => x.id)));
+    assert.equal(views.homePages(every, 'en')[0].series.allSeries, undefined);
+  });
+
+  it('「查看全部」的拼图（DESIGN 3.6）：先放首页没列出的系列，不够 4 格用首页列着的补齐；不重复，不到 4 个系列时有几个放几个', () => {
+    assert.deepEqual(mosaicSeries(['a', 'b', 'c', 'd'], ['a', 'b', 'c']), ['d', 'a', 'b', 'c']);
+    assert.deepEqual(mosaicSeries(['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', 'b']), ['c', 'd', 'e', 'f']);
+    assert.deepEqual(mosaicSeries(['a', 'b'], ['a']), ['b', 'a']);
+    assert.deepEqual(mosaicSeries(['a', 'b', 'c'], ['c', 'a']), ['b', 'c', 'a']);
+    assert.deepEqual(mosaicSeries([], []), []);
+    const p = views.homePages(site, 'zh')[0];
+    const cover = (/** @type {string} */ id) => site.series(id).cover;
+    assert.deepEqual(
+      p.series.allSeries?.covers.map((c) => c.image),
+      ['blue-hour', 'bay-area-dusk', 'new-york-autumn', 'shanghai-summer'].map((id) => site.image(cover(id))),
+    );
+    // 全站只有 3 个系列（首页列 2 个）：拼 3 格，第 4 格空着，只画底色（组长 2026-12-10）
+    const few = exampleSite((cfg) => {
+      cfg.series = cfg.series.filter((/** @type {any} */ s) => s.id !== 'blue-hour');
+      cfg.home.series = ['bay-area-dusk', 'new-york-autumn'];
+    });
+    const small = views.homePages(few, 'zh')[0].series.allSeries;
+    assert.ok(small);
+    assert.deepEqual({ total: small.total, more: small.more, blanks: small.blanks }, { total: 3, more: 1, blanks: 1 });
+    assert.deepEqual(
+      small.covers.map((c) => c.image),
+      ['shanghai-summer', 'bay-area-dusk', 'new-york-autumn'].map((id) => few.image(few.series(id).cover)),
+      '不重复补',
+    );
+  });
+
+  it('首图轮播：标语、副标题来自配置；没写标语时用站名；每一张的读屏文字按这一页的语言拼好', () => {
+    const [zh] = views.homePages(site, 'zh');
+    assert.deepEqual(zh.hero.heading, pickText(site.catalog.site.tagline ?? site.catalog.site.title, 'zh'));
+    assert.equal(zh.hero.sub?.text, site.catalog.site.intro?.zh[0]);
+    const m = zh.hero.slides.length;
+    const first = zh.hero.slides[0];
+    const s = first.series.text;
+    assert.equal(first.label, `第 1 张，共 ${m} 张：${s}`);
+    assert.equal(first.dot, `第 1 张，共 ${m} 张`);
+    assert.equal(first.enter, `进入系列：${s}`);
+    assert.equal(first.live, `第 1 张，共 ${m} 张：${s}，${first.title?.text}`);
+    assert.equal(first.href, '/afterglow/bay-area-dusk/');
+    const [en] = views.homePages(site, 'en');
+    assert.equal(en.hero.slides[1].label, `2 of ${m}: ${en.hero.slides[1].series.text}`);
+    assert.equal(en.hero.slides[1].enter, `Open series: ${en.hero.slides[1].series.text}`);
+    // 照片没有标题：播报不写逗号和标题；没写标语、介绍：标题用站名，没有副标题
+    const bare = exampleSite((cfg) => {
+      delete cfg.site.tagline;
+      delete cfg.site.intro;
+      delete cfg.photos[cfg.home.hero[0].photo].title;
+    });
+    const [b] = views.homePages(bare, 'en');
+    assert.equal(b.hero.heading.text, pickText(bare.catalog.site.title, 'en').text);
+    assert.equal(b.hero.sub, undefined);
+    assert.equal(b.hero.slides[0].title, undefined);
+    assert.equal(b.hero.slides[0].live, `1 of ${m}: ${b.hero.slides[0].series.text}`);
+  });
+
+  it('精选的张数：一页时只写张数；分了页时加「第 n 页，共 M 页」', () => {
+    assert.equal(views.homePages(site, 'zh')[0].featured.count, `${site.catalog.home.featured.length} 张`);
+    const small = exampleSite((cfg) => (cfg.settings.featuredPerPage = 6));
+    const total = small.catalog.home.featured.length;
+    assert.deepEqual(views.homePages(small, 'zh').map((p) => p.featured.count), [`${total} 张 · 第 1 页，共 2 页`, `${total} 张 · 第 2 页，共 2 页`]);
+    assert.equal(views.homePages(small, 'en')[1].featured.count, `${total} photos · Page 2 of 2`);
   });
 
   it('首图轮播：写了就按配置', () => {
     assert.deepEqual(
-      views.homePages(site, 'en')[0].hero.map((h) => h.photo.id),
+      views.homePages(site, 'en')[0].hero.slides.map((h) => h.photo.id),
       site.catalog.home.hero.map((h) => h.photo),
     );
   });
@@ -270,7 +342,7 @@ describe('照片的格子', () => {
     assert.equal(heroAlt(noText, 'zh', '09-nyc-seagull').text, '纽约 · 深秋 第 4 张');
     assert.equal(heroAlt(site, 'en', FEATURED_ONLY).text, `Selected photo ${site.catalog.home.featured.indexOf(FEATURED_ONLY) + 1}`);
     const page = views.homePages(site, 'zh')[0];
-    assert.deepEqual(page.hero[0].photo.alt, heroAlt(site, 'zh', page.hero[0].photo.id));
+    assert.deepEqual(page.hero.slides[0].photo.alt, heroAlt(site, 'zh', page.hero.slides[0].photo.id));
   });
 
   // DESIGN 3.4「念出来的例子」：上海 · 夏夜第 1 张（共 7 张），标题「苏州河，阴天」，2025 年 8 月。替代文字用夹具里的
@@ -358,6 +430,36 @@ describe('照片的格子', () => {
   });
 });
 
+describe('翻页条', () => {
+  it(`不超过 ${PAGER_FULL} 页时列全部页码；更多时只列第一页、最后一页、当前页和前后各一页，断开处是「…」（0）`, () => {
+    assert.deepEqual(pageNumbers(1, 1), [1]);
+    assert.deepEqual(pageNumbers(4, 7), [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(pageNumbers(1, 10), [1, 2, 0, 10]);
+    assert.deepEqual(pageNumbers(2, 10), [1, 2, 3, 0, 10]);
+    assert.deepEqual(pageNumbers(3, 10), [1, 2, 3, 4, 0, 10]);
+    assert.deepEqual(pageNumbers(5, 10), [1, 0, 4, 5, 6, 0, 10]);
+    assert.deepEqual(pageNumbers(9, 10), [1, 0, 8, 9, 10]);
+    assert.deepEqual(pageNumbers(10, 10), [1, 0, 9, 10]);
+  });
+
+  it('上一页、下一页、页码都带锚点；第一页没有上一页，最后一页没有下一页', () => {
+    const hrefs = ['/a/', '/a/page/2/', '/a/page/3/'];
+    const first = pagerView(hrefs, 1, 'featured');
+    assert.equal(first.prev, undefined);
+    assert.equal(first.next, '/a/page/2/#featured');
+    const mid = pagerView(hrefs, 2, 'featured');
+    assert.equal(mid.prev, '/a/#featured');
+    assert.equal(mid.next, '/a/page/3/#featured');
+    assert.deepEqual(mid.items, [
+      { n: 1, href: '/a/#featured', current: false },
+      { n: 2, href: '/a/page/2/#featured', current: true },
+      { n: 3, href: '/a/page/3/#featured', current: false },
+    ]);
+    assert.equal(pagerView(hrefs, 3, 'featured').next, undefined);
+    assert.deepEqual(pagerView(Array.from({ length: 9 }, (_, i) => `/p/${i + 1}/`), 5, 'by-date').items[1], { gap: true });
+  });
+});
+
 describe('全部照片', () => {
   it('按拍摄时间从新到旧；同一时间按系列顺序；没有时间的在最后', () => {
     const order = allPhotosOrder(site);
@@ -375,6 +477,7 @@ describe('全部照片', () => {
       assert.ok(pages.length >= 2);
       assert.equal(pages.reduce((n, p) => n + p.years.reduce((m, y) => m + y.cells.length, 0), 0), 18);
       assert.ok(pages[0].pager.hrefs.every((h) => h.endsWith('#by-date')));
+      assert.equal(pages[0].count, locale === 'zh' ? `${pages[0].total} 张 · 第 1 页，共 ${pages.length} 页` : `${pages[0].total} photos · Page 1 of ${pages.length}`);
       const last = pages.at(-1)?.years.at(-1);
       assert.equal(last?.key, 'y:unknown');
       assert.equal(last?.label, locale === 'zh' ? '时间未知' : 'Date unknown');

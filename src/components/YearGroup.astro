@@ -1,0 +1,26 @@
+---
+/**
+ * 全部照片里的一年（DESIGN 3.9）：标题 h3（年份，「N 张」；这一年从上一页开始时再加「· 接上一页」），
+ * 下面是这一年自己的等高行，最后一行也铺满。切换语言时认「同一块」：data-key="y:<年>"（视图算好）。
+ */
+import JustifiedRows from './JustifiedRows.astro';
+import type { ChromeView } from '../views/chrome.js';
+import type { YearGroupView } from '../views/pages.js';
+
+interface Props {
+  group: YearGroupView;
+  ui: ChromeView['ui'];
+}
+const { group, ui } = Astro.props;
+---
+<div class="grp" data-key={group.key}>
+  <h3 class="grp-h">{group.label}<span class="n">{ui.photoCount(group.total)}</span>{group.continued && <span class="cont">{ui.continued}</span>}</h3>
+  <JustifiedRows cells={group.cells} />
+</div>
+
+<style>
+  .grp + .grp { margin-top: clamp(48px, 6vw, 88px); }
+  .grp-h { display: flex; align-items: baseline; gap: 14px; margin: 0 0 16px; font-size: clamp(26px, 2.6vw, 34px); font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .n, .cont { font-size: var(--fs-small); font-weight: 400; color: var(--sub); }
+  .cont::before { content: "· "; }
+</style>
