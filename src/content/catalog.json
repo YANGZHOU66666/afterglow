@@ -461,7 +461,7 @@
     },
     {
       "id": "11-shanghai-suzhou-creek-overcast",
-      "sourceHash": "sha256:41a7e51f07f744d7c6966edaa10c47e090d823981a7af61c77740103df5797ba",
+      "sourceHash": "sha256:e319ac2040e31545a2e0cf658f1290de9c819446d45850253b36def5d99f39ba",
       "title": {
         "zh": "苏州河，阴天",
         "en": "Suzhou Creek, Overcast"
@@ -478,36 +478,52 @@
         "zh": "阴天的苏州河，左边是一栋老公寓大楼，远处是东方明珠和陆家嘴的高楼",
         "en": "Suzhou Creek on an overcast day, an old apartment block on the left and the Oriental Pearl Tower and Lujiazui towers in the distance"
       },
+      "exif": {
+        "camera": "FUJIFILM GFX100RF",
+        "focalLength": 35,
+        "aperture": 4,
+        "shutter": "1/125",
+        "iso": 320,
+        "takenAt": "2026-07-12T05:13:48"
+      },
       "date": "2026-07",
       "mainSeries": "shanghai-summer",
-      "file": "11-shanghai-suzhou-creek-overcast.94c6fc78.jpg",
-      "width": 2000,
-      "height": 1124,
-      "placeholder": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoQAAkAAoBCJZQAAv5efjoV0AD+0Yci7SDsubcBfKgZHTfM3i6VcsY3ohuZJ98QAyfhvXz3js4YJF/yJqjwelHwD0qUAAAA",
+      "file": "11-shanghai-suzhou-creek-overcast.30fcbc24.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAACwAQCdASoQAAkAAoBCJZQAAv5eIxgAAP7RhxeDwY8k7kB/bV+YVgOKwvYsny+v4QCn3xACsW0tGt3HLWIL8OaHD4ELhcF037FAAAAA",
       "color": "#6f6d78",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
     {
       "id": "12-shanghai-storefront-dusk",
-      "sourceHash": "sha256:ce179c1126b545495896722d8d88538fd67875b8ff8f918767adef70bb587e0a",
+      "sourceHash": "sha256:7f67cb15523628ef1b393f25d5330a9c6807f36a0cbe6e51568c89adabd4b2ae",
       "alt": {
         "zh": "傍晚街角的一家小店，橱窗亮着暖黄色的灯，门前是石砖路面",
         "en": "A small corner shop at dusk, its windows glowing warm yellow above a stone-paved street"
       },
+      "exif": {
+        "camera": "FUJIFILM GFX100RF",
+        "focalLength": 35,
+        "aperture": 4,
+        "shutter": "1/125",
+        "iso": 2500,
+        "takenAt": "2026-07-12T05:20:32"
+      },
       "date": "2026-07",
       "mainSeries": "shanghai-summer",
-      "file": "12-shanghai-storefront-dusk.426e6048.jpg",
-      "width": 2000,
-      "height": 738,
-      "placeholder": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAACQAQCdASoQAAYAAoBCJYwCdADsghgA/qsmOpSdnk60ALYHn7YdN1N5L8j2W5YACpT8UD0OJ1W94ddGyiN0CemjImMw1aUK+WcwAA==",
+      "file": "12-shanghai-storefront-dusk.0b0acc6e.jpg",
+      "width": 2400,
+      "height": 887,
+      "placeholder": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoQAAYAAoBCJYwCdH8AFmj39tAA/qsmSjYdoJ+exM4FeFp8k/vKX5x9hK5UNTXUn4jvwY5O03beKN0CemjG8mfL+F/iAAAA",
       "color": "#636169",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
     {
       "id": "13-shanghai-nanjing-road-crossing",
-      "sourceHash": "sha256:bd6e85c18a2634d191efb772239aa8b627b02d8e4a5475fa93857017f78e2f96",
+      "sourceHash": "sha256:039fdedfd51f818980c71d9c56b332267f43aa5c2ec1f699c0202e51e3632bae",
       "title": {
         "zh": "南京路的路口",
         "en": "Crossing Nanjing Road"
@@ -516,19 +532,27 @@
         "zh": "傍晚的南京路步行街路口，两边是老建筑，街上行人很多",
         "en": "A crossing on Nanjing Road at dusk, lined with old buildings and crowded with people"
       },
+      "exif": {
+        "camera": "FUJIFILM GFX100RF",
+        "focalLength": 35,
+        "aperture": 4,
+        "shutter": "1/125",
+        "iso": 1600,
+        "takenAt": "2026-07-12T05:24:59"
+      },
       "date": "2026-07",
       "mainSeries": "shanghai-summer",
-      "file": "13-shanghai-nanjing-road-crossing.c21d37dd.jpg",
-      "width": 1919,
-      "height": 1279,
-      "placeholder": "data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAABQAgCdASoQAAsAAoBCJZQCdAEXZ0VD1g0snRAA/Z150vAQo1R5aAHqd/DH/IZ+1ksBDT5DvNZukey04r+Riw15na7JqtWItGC/+D+y1SYIR5i0oUaYBuz2HiRBBEAe3+DoAAAA",
+      "file": "13-shanghai-nanjing-road-crossing.27466bff.jpg",
+      "width": 2400,
+      "height": 1601,
+      "placeholder": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAADQAQCdASoQAAsAAoBCJZQCdAEXOTTPIAD9nXnSdRzCp3KCo9PP4Y/5DP2slwVGh98d+15qsXXX56PoqMNWMZw9AY3j3q6KLi6MQJbhu97m2VlUbI5krcx4sYIp/R0wJQAAAA==",
       "color": "#6f6b72",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
     {
       "id": "14-shanghai-pudong-skyline-night",
-      "sourceHash": "sha256:62c6fb77854e437ae87edc137b89cf0d34cba8d1b8faa70c783b33f3eaa63300",
+      "sourceHash": "sha256:5bde86c9b2d5057022264b1835bce348d7da57dc863dd23cc427332c32ecc9ea",
       "title": {
         "zh": "陆家嘴，雨后",
         "en": "Lujiazui, After the Rain"
@@ -545,36 +569,52 @@
         "zh": "夜里的陆家嘴天际线，东方明珠和高楼都亮着灯，倒映在黄浦江上",
         "en": "The Lujiazui skyline at night, the Oriental Pearl Tower and high-rises lit up and reflected in the Huangpu River"
       },
+      "exif": {
+        "camera": "FUJIFILM GFX100RF",
+        "focalLength": 35,
+        "aperture": 4,
+        "shutter": "1/30",
+        "iso": 3200,
+        "takenAt": "2026-07-10T07:37:13"
+      },
       "date": "2026-07",
       "mainSeries": "shanghai-summer",
-      "file": "14-shanghai-pudong-skyline-night.080d495a.jpg",
-      "width": 2000,
-      "height": 1124,
-      "placeholder": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADQAQCdASoQAAkAAoBCJYgCdADw1lgJ8AD+5sHKIQJP0xXhNxvq7S5R+4djfAtcyuCpQtvuhbjfTGgoE73zP3WhcxMRCJGmjkP8c6oqUnOz9IlotiDp9JAA",
+      "file": "14-shanghai-pudong-skyline-night.45c4d6c6.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAAAwAgCdASoQAAkAAoBCJYgCdDiMwS6ua2efAAD+5sHKIQJP0zg3nbkxDQagdnUYB/GXMmIwFeIwnGmCuDAVGChUqemQCt3Knt2RoPdZfdZSHKZxMWcOWr4To9gAAA==",
       "color": "#534949",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
     {
       "id": "15-shanghai-nanjing-road-blue-hour",
-      "sourceHash": "sha256:13ecb4aea358170fe94856a710dcd786ce80469383f6ef524ba0eb6c4878ad13",
+      "sourceHash": "sha256:a344ee6d9e950f985807e0b8727b94373bf77038a81c0e2d9ae3e54e79d0bbe9",
       "alt": {
         "zh": "蓝调时刻的南京路步行街，两边商店亮着灯，行人往前走",
         "en": "Nanjing Road pedestrian street at blue hour, shops lit on both sides and people walking ahead"
       },
+      "exif": {
+        "camera": "FUJIFILM GFX100RF",
+        "focalLength": 35,
+        "aperture": 4,
+        "shutter": "1/125",
+        "iso": 2500,
+        "takenAt": "2026-07-11T05:41:45"
+      },
       "date": "2026-07",
       "mainSeries": "shanghai-summer",
-      "file": "15-shanghai-nanjing-road-blue-hour.07338f3a.jpg",
-      "width": 2000,
-      "height": 1124,
-      "placeholder": "data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAADwAQCdASoQAAkAAoBCJYgCdH8AEBFWIvgA/u0B+SsuisXhWhRqzZIdXPmmlEJq8U9BbKrnHpK52uPDiTm7tI7ZCTqGlGNX37bl/OwT6GyDeY0VrCljoikdrPLgJ87uSUvCx31eYQsgIYTO/ioYaDAA",
+      "file": "15-shanghai-nanjing-road-blue-hour.85fa59ee.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAADwAQCdASoQAAkAAoBCJQBOgMXXi6+kOJQA/u0B+Sshtp9n+J8IAuTFmZkRr4x/PQ/UK5OBnds+6dEh0+n4/D/Q8+Hdytbw98XAUx0NRZoiGMRMfZ08rKKz5wQJhQip7VX7lgiW6DBoCGE1dxBe/lTAAAA=",
       "color": "#605558",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
     {
       "id": "16-shanghai-bund-night-panorama",
-      "sourceHash": "sha256:73a40a4e890e150ba0742b82370c6ca39e3f2649a923903f61b208127efcd5bf",
+      "sourceHash": "sha256:073aff93010a531a53a14bcb5d9d4eeb95f36f9f979ffbe1ba6efd8d1f3ae49b",
       "title": {
         "zh": "外滩",
         "en": "The Bund"
@@ -587,25 +627,41 @@
           "Past ten at night, the riverfront was still crowded."
         ]
       },
+      "exif": {
+        "camera": "FUJIFILM GFX100RF",
+        "focalLength": 35,
+        "aperture": 4,
+        "shutter": "1/38",
+        "iso": 3200,
+        "takenAt": "2026-07-10T07:25:05"
+      },
       "date": "2026-07",
       "mainSeries": "shanghai-summer",
-      "file": "16-shanghai-bund-night-panorama.349faf76.jpg",
-      "width": 2000,
-      "height": 738,
-      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAYAAoBCJZACdAEU9Sb4/vQA/vb6n9X5O8wBVyF3fzjTPBrl5bCQVQ6kX4ogd6sh35weri3t8qX1Wo+w8zhOhSm+eiFAAAA=",
-      "color": "#3f362c",
+      "file": "16-shanghai-bund-night-panorama.95544132.jpg",
+      "width": 2400,
+      "height": 887,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAYAAoBCJZgCdAEU9FAyU4AA/vb0Q6s8OdqhhkJ99BBNe+GkhsViR5PpAxaw1d70CRWZntkGG2X7+acEnmcJ0KU3t7DAAAA=",
+      "color": "#3f362b",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
     {
       "id": "17-shanghai-candy-store-night",
-      "sourceHash": "sha256:5298cb7e89b44b008922bbb557e4a0c55f5ce761d9d70a1e9835a9b45d2597f6",
+      "sourceHash": "sha256:335c4838f0625b825fce1de6af9f9bc2111222ec9ab86406a3d74afcefb9e8f1",
+      "exif": {
+        "camera": "FUJIFILM GFX100RF",
+        "focalLength": 35,
+        "aperture": 4,
+        "shutter": "1/125",
+        "iso": 1600,
+        "takenAt": "2026-07-11T05:38:29"
+      },
       "date": "2026-07",
       "mainSeries": "shanghai-summer",
-      "file": "17-shanghai-candy-store-night.6e4f5743.jpg",
-      "width": 2000,
-      "height": 738,
-      "placeholder": "data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAADwAQCdASoQAAYAAoBCJYgCdH8AECo5jQAA/vX/fiYOOt4ZUL1+Mq/q6wXHYnVx9xpDtPPW0cdxwt6wWNeUCmjKPttyIMMUNaBeDpJ+W2leDehgCq9VR5pSL9f7b97+AAA=",
+      "file": "17-shanghai-candy-store-night.85978bb1.jpg",
+      "width": 2400,
+      "height": 887,
+      "placeholder": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAQAgCdASoQAAYAAoBCJYgCdH8EwAAhAYSIAP71/34mDjreGVC9RsRZqLaVwI/Q3nzYuJsTrdY2ALzMv/69V9iPGuaNCXBszQ7i+VOxbiPW4QzCq9VSE+NHdyC7+AAA",
       "color": "#5f5e64",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
