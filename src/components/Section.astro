@@ -5,6 +5,8 @@
  * paged：有翻页的块（精选、全部照片）。翻页链接的锚点就是 h2 的 id（视图的 pager.anchor，8.5），
  * 打开时停在标题处，标题和顶栏之间留 16px；h2 可以接收焦点（tabindex="-1"），浏览器跳到锚点时把焦点放在它上面，不画焦点框。
  * flush：上方不留白（全部照片紧跟在页头后面）。
+ * major：首页的「精选」「系列」（DESIGN 3.5、3.6，用户 2026-12-11）：标题和全部照片的年份一样大（26–34px，字重 300，ink），
+ * 行高沿用正文；标题行改成基线对齐，张数和标题的字底对齐。全部照片的「按拍摄时间」不用它，还是 13px 小字。
  * 其他属性（data-key 等）原样写到 section 上。
  */
 interface Props {
@@ -14,12 +16,13 @@ interface Props {
   count?: string;
   paged?: boolean;
   flush?: boolean;
+  major?: boolean;
   class?: string;
   [attr: string]: unknown;
 }
-const { title, headingId, count, paged = false, flush = false, class: className, ...rest } = Astro.props;
+const { title, headingId, count, paged = false, flush = false, major = false, class: className, ...rest } = Astro.props;
 ---
-<section class:list={['sec', { flush }, className]} aria-labelledby={headingId} {...rest}>
+<section class:list={['sec', { flush, major }, className]} aria-labelledby={headingId} {...rest}>
   <div class="sec-h">
     <h2 id={headingId} class:list={{ paged }} tabindex={paged ? -1 : undefined}>{title}</h2>{count && <span class="cnt">{count}</span>}<slot name="tools" />
   </div>
@@ -36,4 +39,9 @@ const { title, headingId, count, paged = false, flush = false, class: className,
   h2.paged:focus { outline: none; }
   .cnt { font-size: var(--fs-small); color: var(--sub); }
   .cnt::before { content: "· "; }
+  /* 首页的区块标题（3.5）：h2 的行高就是正文的（中文 1.75、英文 1.6），比 44px 高时撑高标题行，标题的上边就是标题行的上边，
+     翻页后标题离顶栏还是 16px。右边的箭头自己上下居中（3.6） */
+  .major .sec-h { align-items: baseline; }
+  .major h2 { display: block; align-self: auto; font-size: var(--fs-sec); font-weight: 300; color: var(--ink); letter-spacing: 0; }
+  .major .sec-h > :global(.arrows) { align-self: center; }
 </style>

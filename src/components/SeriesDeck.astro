@@ -16,7 +16,7 @@ interface Props {
 }
 const { series, ui } = Astro.props;
 ---
-<Section class="deck" title={ui.series} headingId="h-series" count={series.count} data-deck data-key="series">
+<Section class="deck" title={ui.series} headingId="h-series" count={series.count} major data-deck data-key="series">
   <div class="arrows" slot="tools" hidden data-deck-arrows>
     <button class="prev" type="button" aria-label={ui.previousSeries} aria-controls="series-cards" data-step="-1"></button>
     <button class="next" type="button" aria-label={ui.nextSeries} aria-controls="series-cards" data-step="1"></button>

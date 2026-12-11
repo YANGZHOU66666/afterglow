@@ -1,7 +1,8 @@
 ---
 /**
  * 页脚（ARCHITECTURE.md 7.2，DESIGN 3.13）：「© 年份 站名」· 我的其他网站（只列已上线的，没有就不显示）· 回到顶部。
- * 上边距是 --gap；页面最底下有「返回」时（near）换成小一点的距离。
+ * 上边距是 --gap；页面最底下有「返回」时（near）换成小一点的距离。那个「返回」只在有脚本时显示（PageEnd，DESIGN 3.8），
+ * 所以 near 也只在有脚本时起作用。
  */
 import type { ChromeView } from '../views/chrome.js';
 
@@ -28,7 +29,7 @@ const { ui, footer, siteTitle } = chrome;
 
 <style>
   .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-top: var(--gap); padding: 24px var(--pad) 40px; border-top: 1px solid var(--rule); font-size: var(--fs-small); color: var(--sub); }
-  .foot.near { margin-top: clamp(28px, 4vw, 48px); }
+  :global(.js) .foot.near { margin-top: clamp(28px, 4vw, 48px); }
   .foot a:hover { color: var(--ink); }
   .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
   .others a { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); }

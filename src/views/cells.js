@@ -7,7 +7,7 @@ import { pageSizes } from '../core/paginate.js';
 import { UI } from '../i18n/ui.js';
 import { ANCHORS } from './pager.js';
 import { keyOf } from './keys.js';
-import { pickParagraphs, pickText } from './text.js';
+import { lastGrapheme, pickParagraphs, pickText } from './text.js';
 
 /** @typedef {import('./site.js').Site} Site */
 /** @typedef {import('../i18n/locales.js').Locale} Locale */
@@ -49,7 +49,7 @@ import { pickParagraphs, pickText } from './text.js';
 /**
  * @typedef {PictureView & PhotoTextView & {
  *   id: string, key: string, href: string,
- *   from?: { title: TextView, href: string },
+ *   from?: { title: TextView, href: string, last: string },
  *   cap: CellCaption,
  * }} PhotoCellView
  */
@@ -233,6 +233,9 @@ export function cellCaption(site, locale, id, place) {
   return { ...(title ? { title } : {}), line, sr };
 }
 
+/** @param {TextView} title @param {string} href */
+const fromView = (title, href) => ({ title, href, last: lastGrapheme(title.text) });
+
 /**
  * 等高行的一格。alt 见 cellAlt，说明见 cellCaption。
  * @param {Site} site
@@ -254,7 +257,8 @@ export function photoCell(site, locale, id, { place, loading = 'lazy', priority 
     // 点照片去哪：只在这里定。单张大图页（决定 1）；有脚本时在这一页上打开大图，地址栏换成这个网址（8.2）
     href: routes.photo(id),
     ...photoText(site, locale, id),
-    ...(main ? { from: { title: pickText(main.title, locale), href: routes.series(main.id) } } : {}),
+    // 「来自 X」：last 是名字的最后一个字，大图里和箭头包在一起（DESIGN 3.11，M3 质检问题 4）
+    ...(main ? { from: fromView(pickText(main.title, locale), routes.series(main.id)) } : {}),
     cap: cellCaption(site, locale, id, place),
   };
 }

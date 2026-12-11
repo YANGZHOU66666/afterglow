@@ -5,12 +5,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EAGER_COUNT } from '../../src/model/image-presets.js';
-import { pickParagraphs, pickText } from '../../src/views/text.js';
+import { lastGrapheme, pickParagraphs, pickText } from '../../src/views/text.js';
 import { contextList, heroAlt, listPosition, photoCell, photoContext, photoShot, photoText } from '../../src/views/cells.js';
 import { photoPage } from '../../src/views/photo.js';
 import { cellName } from '../../scripts/lib/verify/cell-name.js';
 import { views } from '../../src/views/index.js';
-import { MOSAIC_TILES, allPhotosOrder, contactName, handleView, mosaicSeries } from '../../src/views/pages.js';
+import { allPhotosOrder, contactName, handleView } from '../../src/views/pages.js';
 import { PAGER_FULL, pageNumbers, pagerView } from '../../src/views/pager.js';
 import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
 
@@ -192,46 +192,18 @@ describe('首页（精选的每一页）', () => {
     assert.equal(priorities(p2), 1);
   });
 
-  it('系列卡片：首页只放 home.series，总数更多时有「查看全部」；封面替代文字为空', () => {
+  it('系列卡片：首页只放 home.series，总数更多时有「查看全部」（不放图）；封面替代文字为空', () => {
     const p = views.homePages(site, 'zh')[0];
     assert.deepEqual(p.series.cards.map((c) => c.key), ['s:bay-area-dusk', 's:new-york-autumn', 's:shanghai-summer']);
     assert.equal(p.series.count, '4 个', '「N 个」是全站系列的个数');
     const all = p.series.allSeries;
     assert.ok(all);
-    assert.deepEqual({ href: all.href, total: all.total, more: all.more }, { href: '/afterglow/series/', total: 4, more: 1 });
-    assert.equal(all.covers.length, MOSAIC_TILES);
-    assert.equal(all.blanks, 0);
-    for (const c of [...p.series.cards.map((c) => c.cover), ...all.covers]) assert.deepEqual(c.alt, { text: '' });
+    // 「查看全部」不放图（DESIGN 3.6，用户 2026-12-11）：原来的 2×2 拼图和挑选规则作废
+    assert.deepEqual(all, { href: '/afterglow/series/', total: 4, more: 1 });
+    for (const c of p.series.cards.map((c) => c.cover)) assert.deepEqual(c.alt, { text: '' });
     // 首页列出了全部系列：没有这张卡片
     const every = exampleSite((cfg) => (cfg.home.series = cfg.series.map((/** @type {any} */ x) => x.id)));
     assert.equal(views.homePages(every, 'en')[0].series.allSeries, undefined);
-  });
-
-  it('「查看全部」的拼图（DESIGN 3.6）：先放首页没列出的系列，不够 4 格用首页列着的补齐；不重复，不到 4 个系列时有几个放几个', () => {
-    assert.deepEqual(mosaicSeries(['a', 'b', 'c', 'd'], ['a', 'b', 'c']), ['d', 'a', 'b', 'c']);
-    assert.deepEqual(mosaicSeries(['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', 'b']), ['c', 'd', 'e', 'f']);
-    assert.deepEqual(mosaicSeries(['a', 'b'], ['a']), ['b', 'a']);
-    assert.deepEqual(mosaicSeries(['a', 'b', 'c'], ['c', 'a']), ['b', 'c', 'a']);
-    assert.deepEqual(mosaicSeries([], []), []);
-    const p = views.homePages(site, 'zh')[0];
-    const cover = (/** @type {string} */ id) => site.series(id).cover;
-    assert.deepEqual(
-      p.series.allSeries?.covers.map((c) => c.image),
-      ['blue-hour', 'bay-area-dusk', 'new-york-autumn', 'shanghai-summer'].map((id) => site.image(cover(id))),
-    );
-    // 全站只有 3 个系列（首页列 2 个）：拼 3 格，第 4 格空着，只画底色（组长 2026-12-10）
-    const few = exampleSite((cfg) => {
-      cfg.series = cfg.series.filter((/** @type {any} */ s) => s.id !== 'blue-hour');
-      cfg.home.series = ['bay-area-dusk', 'new-york-autumn'];
-    });
-    const small = views.homePages(few, 'zh')[0].series.allSeries;
-    assert.ok(small);
-    assert.deepEqual({ total: small.total, more: small.more, blanks: small.blanks }, { total: 3, more: 1, blanks: 1 });
-    assert.deepEqual(
-      small.covers.map((c) => c.image),
-      ['shanghai-summer', 'bay-area-dusk', 'new-york-autumn'].map((id) => few.image(few.series(id).cover)),
-      '不重复补',
-    );
   });
 
   it('首图轮播：标语、副标题来自配置；没写标语时用站名；每一张的读屏文字按这一页的语言拼好', () => {
@@ -325,7 +297,7 @@ describe('照片的格子', () => {
   it('alt 只放替代文字：没写、或者和标题一字不差时是空的（DESIGN 3.4，组长 2026-12-10）；「来自」写主系列', () => {
     const cell = photoCell(site, 'en', '06-nyc-f-train-skyline', { place: 'featured' });
     assert.equal(cell.alt.lang, 'zh-CN', '夹具里这张的描述去掉了英文：退回中文');
-    assert.deepEqual(cell.from, { title: { text: 'New York · Late Autumn' }, href: '/afterglow/en/new-york-autumn/' });
+    assert.deepEqual(cell.from, { title: { text: 'New York · Late Autumn' }, href: '/afterglow/en/new-york-autumn/', last: 'n' });
     const noText = exampleSite((cfg) => delete cfg.photos['09-nyc-seagull']);
     assert.deepEqual(photoCell(noText, 'zh', '09-nyc-seagull').alt, { text: '' }, '不再退回「纽约 · 深秋 第 4 张」');
     const titleOnly = exampleSite((cfg) => delete cfg.photos['11-shanghai-suzhou-creek-overcast'].alt);
@@ -335,6 +307,15 @@ describe('照片的格子', () => {
     });
     assert.deepEqual(photoCell(same, 'zh', '11-shanghai-suzhou-creek-overcast').alt, { text: '' }, '和标题一字不差：当没写');
     assert.equal(photoCell(same, 'en', '11-shanghai-suzhou-creek-overcast').alt.text, 'Creek', '只比这一种语言的');
+  });
+
+  it('「来自」的最后一个字（构建时算好，大图里和箭头包在一起，DESIGN 3.11，M3 质检问题 4）：一个字形算一个，末尾空白不算', () => {
+    assert.equal(lastGrapheme('上海 · 夏夜'), '夜');
+    assert.equal(lastGrapheme('Shanghai · Summer Nights'), 's');
+    assert.equal(lastGrapheme('Café '), 'é');
+    assert.equal(lastGrapheme('Cafe\u0301'), 'e\u0301', '带组合变音符的字母算一个');
+    assert.equal(lastGrapheme('夜里 👨‍👩‍👧'), '👨‍👩‍👧', '组合表情算一个');
+    assert.equal(lastGrapheme(''), '');
   });
 
   it('首图的 alt 还是原来的「描述 → 标题 → 所在列表名 第 N 张」（新规则只管格子，首图 M4 再定）', () => {

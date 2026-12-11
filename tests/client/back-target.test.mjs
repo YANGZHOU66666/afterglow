@@ -70,6 +70,13 @@ describe('backTarget', () => {
     assert.deepEqual(zh({ referrer: `${O}/afterglow/en/series/` }), { back: false });
   });
 
+  it('来源页就是这一页自己（例如在这一页上又打开了这一页）：按从外面打开处理，写「返回首页」（DESIGN 3.8，2026-12-11）', () => {
+    assert.deepEqual(zh({ referrer: `${O}/afterglow/bay-area-dusk/` }), { back: false });
+    assert.deepEqual(zh({ referrer: `${O}/afterglow/bay-area-dusk/?x=1#p3` }), { back: false }, '锚点、查询参数不影响');
+    const all = zh({ here: `${O}/afterglow/all/`, alternates: [`${O}/afterglow/en/all/`], referrer: `${O}/afterglow/all/` });
+    assert.deepEqual(all, { back: false }, '全部照片页不写「返回全部照片」');
+  });
+
   it('来源地址写坏了：不后退', () => {
     assert.deepEqual(zh({ referrer: 'not a url' }), { back: false });
   });

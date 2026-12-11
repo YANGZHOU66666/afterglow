@@ -20,7 +20,7 @@ const { group, ui } = Astro.props;
 
 <style>
   .grp + .grp { margin-top: clamp(48px, 6vw, 88px); }
-  .grp-h { display: flex; align-items: baseline; gap: 14px; margin: 0 0 16px; font-size: clamp(26px, 2.6vw, 34px); font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .grp-h { display: flex; align-items: baseline; gap: 14px; margin: 0 0 16px; font-size: var(--fs-sec); font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .n, .cont { font-size: var(--fs-small); font-weight: 400; color: var(--sub); }
   .cont::before { content: "· "; }
 </style>

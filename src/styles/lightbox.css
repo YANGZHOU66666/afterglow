@@ -3,8 +3,9 @@
  * 两个组件的结构一样，类名都以 lb- 开头，所以写成一份全局样式，由两个组件各自引入。
  */
 /* 盖满整屏；后面的页面直接模糊（DESIGN 3.11、2.1）。整层淡入淡出 */
+/* --lbTop：顶上一行的高；--capFit：1 是要量说明的高度（fit-caption.js），手机横屏时是 0（3.11「尺寸变量」） */
 .lb {
-  --side: clamp(24px, 7vw, 104px); --capH: 112px; --padB: 48px;
+  --side: clamp(24px, 7vw, 104px); --capH: 112px; --padB: 48px; --lbTop: var(--bar); --capFit: 1;
   position: fixed; inset: 0; z-index: var(--z-lb); display: flex; flex-direction: column; cursor: zoom-out;
   background: var(--lb-bg); -webkit-backdrop-filter: var(--lb-blur); backdrop-filter: var(--lb-blur);
   opacity: 0; transition: opacity var(--t-lb) ease;
@@ -12,20 +13,22 @@
 .lb.is-open { opacity: 1; }
 .lb:focus { outline: none; }
 
-.lb-top { flex: none; display: flex; align-items: center; gap: 16px; height: var(--bar); padding: 0 var(--pad); font-size: 14px; color: var(--sub-on); }
+.lb-top { flex: none; display: flex; align-items: center; gap: 16px; height: var(--lbTop); padding: 0 var(--pad); font-size: 14px; color: var(--sub-on); }
 .lb-n { display: inline-flex; align-items: center; gap: 12px; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* 放不下时只有范围名缩短、加省略号；「3 / 17」、语言按钮、「关闭」都不缩、不折行（3.11） */
 .lb-scope { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lb-i { flex: none; }
 .lb-hint { flex: 1; text-align: center; font-size: 13px; color: var(--sub-on); }
 .lb-hint .sw { display: none; }
+/* 手机的提示分两段，各自不折行，放不下时在「·」后面折成两行（3.11，M3 质检问题 2） */
+.lb-hint .sw > span { white-space: nowrap; }
 /* 「关闭 ✕」：和抽屉的「关闭」一样，字在文字槽里，✕ 在最右边（3.1、3.2） */
 .lb-close { flex: none; display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 10px; height: var(--hit); margin: 0 -10px 0 auto; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--sub-on); cursor: pointer; }
 .lb-close:hover { color: var(--ink); }
 
 /* 照片区：整张照片和说明一起放进一屏，不裁（3.11「尺寸变量」） */
 .lb-main { flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px var(--side) var(--padB); }
-.lb-fig { margin: 0; width: min(100%, calc((100svh - var(--bar) - 8px - var(--padB) - var(--capH)) * var(--r))); transform: scale(.985); transition: transform var(--t-lb-photo) ease; }
+.lb-fig { margin: 0; width: min(100%, calc((100svh - var(--lbTop) - 8px - var(--padB) - var(--capH)) * var(--r))); transform: scale(.985); transition: transform var(--t-lb-photo) ease; }
 .lb.is-open .lb-fig { transform: none; }
 .lb-ph { aspect-ratio: var(--r); }
 .lb-ph picture { display: contents; }
@@ -56,10 +59,14 @@ html[lang="en"] .lb-c { text-wrap: pretty; }
 .lb-ex1 > span, .lb-ex2 > span { position: relative; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .lb-ex1 > span::before, .lb-ex2 > span::before { content: "·"; content: "·" / ""; position: absolute; left: -.9em; width: .9em; text-align: center; }
 
-/* 「来自 系列名 ›」单独一行；没有时整行不出现（hidden），也不留上边距 */
+/* 「来自 系列名 ›」单独一行；没有时整行不出现（hidden），也不留上边距。
+   箭头是名字最后一个字（.lb-end，构建时分好）的 ::after，和它不折开：名字折成两行时箭头跟着最后一个字，
+   不跑到最右边；两行尽量一样长（3.11，M3 质检问题 4）。右边 3px 给转过来的角留着，不出链接的框 */
 .lb-meta { display: flex; margin-top: 6px; }
-.lb-s { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--sub-on); }
-.lb-s::after { content: ""; width: 6px; height: 6px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); }
+.lb-s { display: inline-flex; align-items: center; min-height: 32px; color: var(--sub-on); }
+.lb-s > span { text-wrap: balance; }
+.lb-end { white-space: nowrap; }
+.lb-end::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; margin-right: 3px; border-top: 1px solid; border-right: 1px solid; transform: rotate(45deg); vertical-align: 2px; }
 .lb-s:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 
 /* 全景照片，竖着拿手机：先看全图，下面提示横过来 */
@@ -76,14 +83,45 @@ html[lang="en"] .lb-c { text-wrap: pretty; }
 
 @media (max-width: 720px) {
   .lb { --side: 12px; --capH: 140px; --padB: 96px; }
+  /* 顶上一行（3.11「顶部一行」，M3 质检问题 3）：间隔缩小；范围名是 44px 高的一格，放不下时折成两行（行高 1.3，两行 36px），
+     两行尽量一样长，还放不下才在第二行末尾加省略号。「3 / 17」跟在右边，不折行 */
+  .lb-top { gap: 12px; }
+  .lb-n { gap: 10px; }
+  .lb-scope { display: flex; align-items: center; min-height: var(--hit); white-space: normal; text-overflow: clip; }
+  .lb-scope > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.3; }
+  /* 提示挪到下面，夹在上一张、下一张中间，中线和按钮对齐（离底边 64px） */
   .lb-hint .k { display: none; }
   .lb-hint .sw { display: inline; }
-  .lb-hint { position: absolute; left: var(--pad); right: var(--pad); bottom: 54px; }   /* 手机顶栏放不下，提示挪到下面 */
-  .lb-prev, .lb-next { display: none; }   /* 手机上用手指左右滑，不放按钮 */
+  .lb-hint { position: absolute; left: calc(var(--pad) + 56px); right: calc(var(--pad) + 56px); bottom: 64px; transform: translateY(50%); line-height: 1.4; }
+  /* 上一张、下一张也显示（M3 质检问题 2）：底部，离底边 40px，左右各离边 --pad；说明最低到离底边 96px（--padB），不压在一起 */
+  .lb-prev, .lb-next { top: auto; bottom: 40px; margin-top: 0; }
+  .lb-prev { left: var(--pad); }
+  .lb-next { right: var(--pad); }
   .lb-cap { padding-left: 4px; padding-right: 4px; }
+}
+/* 360 宽以下「关闭」只留 ✕：文字视觉隐藏（读屏照样念），按钮 44×44，✕ 的位置不变（3.11「顶部一行」，M3 质检问题 3） */
+@media (max-width: 360px) {
+  .lb-close { position: relative; width: var(--hit); padding: 0 10px 0 20px; }
+  .lb-close .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 720px) and (orientation: portrait) {
   .lb-fig.pano .lb-rot { display: flex; }
+}
+/* 手机横屏（3.11「手机横屏」，M3 质检问题 1；比上面 720px 的规则优先，所以写在后面）：照片先占满一屏，
+   宽 = (100svh - 108px) × 宽高比（顶上一行 48 + 8 + 标题那一行 36 + 下边 16）。说明只露标题那一行，--capH 固定、不量；
+   照片区上下滚看完说明，没露全时最下面 16px 淡出。按钮回到两边上下居中，提示回到顶上中间，用手机的文字 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .lb { --side: 72px; --capH: 36px; --padB: 16px; --lbTop: 48px; --capFit: 0; }
+  .lb-hint { position: static; transform: none; flex: 1; line-height: 1.35; }
+  .lb-hint .k { display: none; }
+  .lb-hint .sw { display: inline; }
+  .lb-prev, .lb-next { top: 50svh; bottom: auto; margin-top: -24px; }
+  .lb-prev { left: max(12px, calc(var(--side) / 2 - 24px)); }
+  .lb-next { right: max(12px, calc(var(--side) / 2 - 24px)); }
+  .lb-main { display: flex; flex-direction: column; align-items: center; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-mask-image: linear-gradient(to bottom, var(--mask-solid) calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, var(--mask-solid) calc(100% - 16px), transparent); }
+  .lb-fig { flex: none; margin-block: auto; }
+  .lb-cap { padding-top: 8px; }
 }
 
 /* 降级：不支持模糊时差不多不透明；系统要求减少透明时完全不透明 */
@@ -103,12 +141,11 @@ html[lang="en"] .lb-c { text-wrap: pretty; }
 .lb.page .lb-top > .lang { flex: none; margin-left: auto; }
 .lb.page .lb-close { margin-left: 0; }
 .lb.page .lb-t { margin: 0; font-weight: 400; line-height: inherit; }
-/* 没有脚本时：不能按键、滑动、点任意处，不写这些提示，也不变成「关闭」的光标；手机上留着左右按钮 */
+/* 没有脚本时：不能按键、滑动、点任意处，不写这些提示（位置留着），也不变成「关闭」的光标。
+   上一张、下一张和有脚本时一样：手机竖着在底部，横屏在两边 */
 html:not(.js) .lb.page { cursor: auto; }
 html:not(.js) .lb.page .lb-hint { visibility: hidden; }
-/* 手机上没有脚本时滑不了：上一张、下一张放在底部提示的位置，离底边 40px，左右各离边 --pad，不压在照片上 */
-@media (max-width: 720px) {
-  html:not(.js) .lb.page :is(.lb-prev, .lb-next) { display: grid; top: auto; bottom: 40px; margin-top: 0; }
-  html:not(.js) .lb.page .lb-prev { left: var(--pad); }
-  html:not(.js) .lb.page .lb-next { right: var(--pad); }
+/* 手机横屏时单张大图页不在照片区里滚，整页往下滚，不淡出 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .lb.page .lb-main { overflow: visible; -webkit-mask-image: none; mask-image: none; }
 }

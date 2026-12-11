@@ -56,9 +56,12 @@ export function mount(lb) {
   const dateEl = q('[data-lb-date]');
   const live = q('[data-lb-live]');
   const steps = /** @type {HTMLElement[]} */ ([...lb.querySelectorAll('[data-lb-step]')]);
+  /** 手机的提示（「左右滑动切换」）：显示着就是手机，打开时不念方向键那句（DESIGN 3.11「打开」，和提示用同一个条件） */
+  const swipeHint = lb.querySelector('.lb-hint .sw');
   const text = {
     position: lb.dataset.positionTemplate ?? '{i} / {n}',
     open: lb.dataset.liveOpen ?? '',
+    openTouch: lb.dataset.liveOpenTouch ?? lb.dataset.liveOpen ?? '',
     switch: lb.dataset.liveSwitch ?? '',
     sep: lb.dataset.titleSep ?? '',
     from: lb.dataset.fromTemplate ?? '{name}',
@@ -142,13 +145,17 @@ export function mount(lb) {
   };
 
   /**
-   * 「来自 {name}」：名字可能是退回中文的系列名，单独带 lang。整句包在一个元素里（链接是 flex，几段散着放会各自隔开）
-   * @param {string} name @param {string | undefined} lang
+   * 「来自 {name}」：名字可能是退回中文的系列名，单独带 lang。整句包在一个元素里（链接是 flex，几段散着放会各自隔开）。
+   * 名字的最后一个字（构建时算好，格子上的 data-from-last）单独包在 .lb-end 里，箭头是它的 ::after，
+   * 名字折成两行时箭头跟着最后一个字，不跑到最右边（DESIGN 3.11，M3 质检问题 4）
+   * @param {string} name @param {string | undefined} lang @param {string | undefined} last
    */
-  const fromText = (name, lang) => {
+  const fromText = (name, lang, last) => {
     const [before, after = ''] = text.from.split('{name}');
+    const tail = last && name.endsWith(last) ? last : '';
+    const end = Object.assign(document.createElement('span'), { className: 'lb-end', textContent: tail });
     const span = document.createElement('span');
-    span.textContent = name;
+    span.append(name.slice(0, name.length - tail.length), end);
     setLang(span, lang);
     const all = document.createElement('span');
     all.append(before, span, after);
@@ -193,12 +200,14 @@ export function mount(lb) {
     metaEl.hidden = !(fromHref && fromTitle);
     if (fromHref && fromTitle) {
       fromEl.href = fromHref;
-      fromText(fromTitle, c.dataset.fromLang);
+      fromText(fromTitle, c.dataset.fromLang, c.dataset.fromLast);
     }
 
     posEl.textContent = text.position.replace('{i}', String(k + 1)).replace('{n}', String(cells.length));
     steps.forEach((b) => b.setAttribute('aria-disabled', String(k + Number(b.dataset.lbStep) < 0 || k + Number(b.dataset.lbStep) >= cells.length)));
 
+    // 手机横屏时照片区自己上下滚：换张时滚回顶上，新照片从头显示（DESIGN 3.11「手机横屏」）
+    main.scrollTop = 0;
     fitCap();
     const pic = pictureOf(c);
     const img = pic.querySelector('img');
@@ -256,7 +265,8 @@ export function mount(lb) {
     render(false);
     requestAnimationFrame(() => requestAnimationFrame(() => lb.classList.add('is-open')));
     lb.focus();
-    say(announce(text.open, k + 1, cells.length, text.sep, cells[k].dataset.title));
+    const touch = swipeHint instanceof HTMLElement && getComputedStyle(swipeHint).display !== 'none';
+    say(announce(touch ? text.openTouch : text.open, k + 1, cells.length, text.sep, cells[k].dataset.title));
   };
 
   /**

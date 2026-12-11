@@ -82,12 +82,16 @@ const zh = {
    */
   photoViewer: '照片大图',
   browseHintKeys: '← → 切换 · 点任意处关闭',
-  browseHintSwipe: '左右滑动切换 · 点任意处关闭',
+  /** 手机的提示分成两半写，各自不折行，放不下时在「·」后面折成两行（3.11，M3 质检问题 2） */
+  browseHintSwipe: '左右滑动切换 ·',
+  browseHintTap: '点任意处关闭',
   titleSep: '：',
   photoOf: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}`,
   /** 单张大图页上没有标题的照片：h1（只给读屏）和标签页标题（DESIGN 3.11、第 5 节） */
   photoInList: (/** @type {string} */ list, /** @type {number} */ n) => `${list} 第 ${n} 张`,
   photoOpened: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}。按左右方向键切换，按 Esc 关闭。`,
+  /** 手机上（提示显示「左右滑动切换」时）打开：不念方向键那句（3.11「打开」，M3 质检问题 2） */
+  photoOpenedTouch: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}。`,
   shutterUnit: ' 秒',
   formatDate: (/** @type {DateParts} */ d) => `${d.year} 年${d.month ? ` ${d.month} 月` : ''}${d.month && d.day ? ` ${d.day} 日` : ''}`,
   /** 语言按钮后面视觉隐藏的读屏说明，连前面的标点一起写 */
@@ -158,11 +162,13 @@ const en = {
   rotateForLarger: 'Turn your phone sideways to see it larger',
   photoViewer: 'Photo viewer',
   browseHintKeys: '← → to browse · Click anywhere to close',
-  browseHintSwipe: 'Swipe to browse · Tap anywhere to close',
+  browseHintSwipe: 'Swipe to browse ·',
+  browseHintTap: 'Tap anywhere to close',
   titleSep: ': ',
   photoOf: (n, m, t = '') => `Photo ${n} of ${m}${t}`,
   photoInList: (list, n) => `Photo ${n} in ${list}`,
   photoOpened: (n, m, t = '') => `Photo ${n} of ${m}${t}. Use the left and right arrow keys to browse, and Escape to close.`,
+  photoOpenedTouch: (n, m, t = '') => `Photo ${n} of ${m}${t}.`,
   shutterUnit: ' s',
   formatDate: (d) => (d.month ? `${d.day ? `${MONTHS[d.month - 1]} ${d.day}, ` : `${MONTHS[d.month - 1]} `}${d.year}` : String(d.year)),
   switchToOther: ', switch to Chinese',

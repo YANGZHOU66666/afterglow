@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { loadSourceCache } from '../lib/photos/cache.js';
 import { scanOriginals } from '../lib/photos/scan.js';
 import { jpeg } from './helpers.mjs';
@@ -28,7 +28,8 @@ beforeEach(async () => {
   originals = path.join(tmp, 'originals');
   await mkdir(originals);
 });
-after(async () => {
+// 每个测试一个临时文件夹，每个测试结束都删掉（原来只在最后删一次，前面的都留在系统临时目录里，质检 M3 问题 6）
+afterEach(async () => {
   if (tmp) await rm(tmp, { recursive: true, force: true });
 });
 

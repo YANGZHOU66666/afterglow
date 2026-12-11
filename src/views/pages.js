@@ -9,7 +9,7 @@ import { EAGER_COUNT } from '../model/image-presets.js';
 import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.js';
 import { hasHan } from '../model/localized.js';
 import { UI } from '../i18n/ui.js';
-import { heroAlt, photoCell, picture } from './cells.js';
+import { heroAlt, photoCell } from './cells.js';
 import { seriesCard } from './cards.js';
 import { chrome } from './chrome.js';
 import { keyOf } from './keys.js';
@@ -47,9 +47,8 @@ import { pickParagraphs, pickText } from './text.js';
  * @property {HeroSlideView[]} slides
  */
 /**
- * 首页最后那张「查看全部 N 个系列」（DESIGN 3.6）
- * covers：拼图里的封面（最多 MOSAIC_TILES 张）；blanks：不到 4 张时空几格（只画底色）
- * @typedef {{ href: string, total: number, more: number, covers: import('./cells.js').PictureView[], blanks: number }} AllSeriesCardView
+ * 首页最后那张「查看全部 N 个系列」（DESIGN 3.6）：不放图（用户 2026-12-11），只要去哪、一共几个、还有几个没列出
+ * @typedef {{ href: string, total: number, more: number }} AllSeriesCardView
  */
 /**
  * @typedef {PageMeta & {
@@ -104,19 +103,6 @@ const countLine = (locale, total, page, pages) => {
   return pages > 1 ? `${ui.photoCount(total)} · ${ui.pageOf(page, pages)}` : ui.photoCount(total);
 };
 
-/** 「查看全部」卡片的拼图最多几格（DESIGN 3.6：2×2） */
-export const MOSAIC_TILES = 4;
-
-/**
- * 「查看全部」卡片拼图用哪几个系列（DESIGN 3.6，组长 2026-12-10 定）：始终拼 4 格，先放首页没列出的系列，
- * 不够 4 个时按顺序用首页列着的补齐；同一个系列不重复。全站不到 4 个系列时有几个放几个，空格子组件只画底色。
- * @param {string[]} all 全站系列，按顺序 @param {string[]} shown 首页列出的
- * @returns {string[]} 最多 MOSAIC_TILES 个
- */
-export function mosaicSeries(all, shown) {
-  return [...all.filter((id) => !shown.includes(id)), ...shown.filter((id) => all.includes(id))].slice(0, MOSAIC_TILES);
-}
-
 /**
  * 首页（精选的每一页）。首图轮播每一页都有，结构相同。
  * @param {Site} site @param {Locale} locale
@@ -152,7 +138,6 @@ export function homePages(site, locale) {
     }),
   });
   const cards = home.series.map((id) => seriesCard(site, locale, id));
-  const mosaic = mosaicSeries(series.map((s) => s.id), home.series);
   /** @type {AllSeriesCardView | undefined} */
   const allSeries =
     series.length > home.series.length
@@ -160,8 +145,6 @@ export function homePages(site, locale) {
           href: routes.allSeries(),
           total: series.length,
           more: series.length - home.series.length,
-          covers: mosaic.map((id) => picture(site, site.series(id).cover, { alt: { text: '' } })),
-          blanks: MOSAIC_TILES - mosaic.length,
         }
       : undefined;
   // 「N 个」是全站系列的个数（原型：列 8 个、共 12 个时写「12 个」）

@@ -35,3 +35,16 @@ export function pickParagraphs(localized, locale) {
 
 /** 纯文字（标签页标题、描述这类不能带 lang 的地方） */
 export const plain = (/** @type {{ zh: string, en?: string }} */ localized, /** @type {Locale} */ locale) => pickText(localized, locale).text;
+
+/**
+ * 最后一个字（一个字形：汉字、字母、带变音符的字母、表情都算一个），末尾的空白不算。
+ * 大图「来自 系列名 ›」用（DESIGN 3.11，M3 质检问题 4）：最后一个字和箭头包在一起不折开，名字折成两行时箭头跟着最后一个字。
+ * 构建时算好写在格子上（data-from-last），脚本只是照着拼，不自己判断。
+ * @param {string} text @returns {string}
+ */
+export function lastGrapheme(text) {
+  const t = text.trimEnd();
+  let last = '';
+  for (const { segment } of new Intl.Segmenter('und', { granularity: 'grapheme' }).segment(t)) last = segment;
+  return last;
+}
