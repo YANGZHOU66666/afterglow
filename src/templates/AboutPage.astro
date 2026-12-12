@@ -1,6 +1,6 @@
 ---
 /**
- * 关于（DESIGN 3.10）：页头（返回、标题），左边正文（1–7 列），右边联系方式（9–12 列）；手机上上下排。页尾的返回。
+ * 关于（DESIGN 3.10）：左下角的「返回」（Base 放），页头（标题），左边正文（1–7 列），右边联系方式（9–12 列）；手机上上下排。
  * 文字和联系方式都来自配置。切换语言时认「同一块」：正文 about、每一段 about:n，联系方式 contact、每一项 contact:n。
  * 联系方式每一行：名称最宽占一半，不到一半时一行写完、不缩，超过一半时折行（DESIGN 3.10，M1 质检问题 2）；
  * 账号在右边剩下的地方靠右、放不下就折行不省略（在「@」「.」前面优先折）；箭头一直在最右边。
@@ -22,7 +22,7 @@ const { ui } = chrome;
 const { text, contacts } = view;
 ---
 <Base meta={view} chrome={chrome}>
-  <PageHead title={{ text: ui.about }} back={view.back} ui={ui} />
+  <PageHead title={{ text: ui.about }} />
   <div class="about">
     {text && (
       <div class="ab-txt" lang={text.lang} data-key="about">

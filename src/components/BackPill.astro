@@ -1,0 +1,46 @@
+---
+/**
+ * 「返回」（丁）（ARCHITECTURE.md 7.2、8.4，DESIGN 3.8；用户 2026-12-11 第二次改：只留左下角一个，一直显示）。
+ * 系列页、全部系列、全部照片、关于都有（Base 在有 meta.back 时把它放在 <main> 最前面）；首页、404、单张大图页没有。
+ * - 屏幕左下角的玻璃胶囊，position: fixed，一直浮着：不随滚动出现、消失，滚到底也不停靠。纯 CSS，没有脚本也一样。
+ * - 在 <main> 最前面：Tab、读屏一进内容就碰到它，和以前页头那个「返回」的位置一样；目录、大图打开时 <main> 是 inert，它也点不到。
+ * - 不带 data-key：切换语言时挑屏幕上最上面的 data-key 当参照（6.5），它不跟着页面走，不能当参照。
+ * - 构建时写好「返回首页」、去这种语言的首页（没有脚本时就是它）；back.js 认出是从本站点进来的，就把 .t 里的字换成「返回 + 上一页的名字」、
+ *   点了后退。文字模板按页面语言写在链接上：data-back 是认不出名字时只写的「返回」，data-back-template 是「返回{name}」。
+ * - 字包一层 span.t：太长时显示省略号（字直接写在 inline-flex 的链接里，text-overflow 不起作用）。
+ * - 页脚下面给它留位置（Footer 的 pill）；键盘聚焦的东西不让它挡住（下面的 scroll-padding-bottom）。
+ */
+import type { ChromeView } from '../views/chrome.js';
+
+interface Props {
+  back: { href: string; label: string };
+  ui: ChromeView['ui'];
+}
+const { back, ui } = Astro.props;
+---
+<div class="back-pill"><a class="back-in" href={back.href} data-back={ui.back} data-back-template={ui.backTo('{name}')}><span class="t">{back.label}</span></a></div>
+
+<style>
+  /* 一直贴着屏幕左下角：左边 --pad（和照片左边对齐），离底 20px 加安全区；层级 20，在照片上面，顶栏、目录、大图下面。
+     最宽是屏幕减去两边 --pad，不另加上限（DESIGN 3.8「名字太长」） */
+  .back-pill { position: fixed; left: var(--pad); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: var(--z-back); max-width: calc(100% - 2 * var(--pad)); }
+  /* 胶囊：高 44px（含 1px 描边），圆角 22px，内边距左 16、右 18；字 16px --sub-on，悬停 ink；箭头 8px 朝左，和字间距 9px。
+     玻璃和顶栏同一套值（2.5），不加阴影（2.4） */
+  .back-in {
+    display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: var(--hit); padding: 0 18px 0 16px;
+    border: 1px solid var(--pill-edge); border-radius: 22px; font-size: var(--fs-body); color: var(--sub-on); white-space: nowrap;
+    background: var(--bar-glass); -webkit-backdrop-filter: var(--bar-blur); backdrop-filter: var(--bar-blur);
+  }
+  .back-in::before { content: ""; flex: none; width: 8px; height: 8px; border-left: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateX(2px) rotate(45deg); }
+  .back-in:hover { color: var(--ink); }
+  /* 名字太长时省略号（DESIGN 3.8，修 bug：以前字直接写在链接里，被直接切掉） */
+  .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .back-in { background: var(--bar-glass-solid); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .back-in { background: var(--opaque); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  /* 用键盘一张张跳照片时，被聚焦的东西不让胶囊挡住：浏览器把它滚进来时，底部留出胶囊的位置（44 + 离底 20 + 间隔 20）。不要求有脚本 */
+  :global(html:has(.back-pill)) { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+</style>

@@ -1,7 +1,7 @@
 ---
 /**
  * 普通页面的外壳（ARCHITECTURE.md 2.5、6.4、7.2）：<head> 里的描述、规范网址、hreflang、分享卡片的语言；
- * 页面上的顶栏、目录、内容和页尾跟着走的「返回」（PageEnd，都在 <main> 里）、页脚。
+ * 页面上的顶栏、目录、「返回」（BackPill，<main> 最前面）和内容（都在 <main> 里）、页脚。
  * 模板只往默认插槽里放 <main> 的内容，往 head 插槽里放 <head> 里要加的东西（例如等高行的内联脚本，8.3），
  * 往 dialog 插槽里放盖在整页上的对话框（单张大图 Lightbox）：它在 <main> 外面，打开时把别的都设成 inert。
  */
@@ -9,7 +9,7 @@ import Document from './Document.astro';
 import TopBar from '../components/TopBar.astro';
 import Drawer from '../components/Drawer.astro';
 import Footer from '../components/Footer.astro';
-import PageEnd from '../components/PageEnd.astro';
+import BackPill from '../components/BackPill.astro';
 import HeadMeta from '../components/HeadMeta.astro';
 import type { PageMeta } from '../views/meta.js';
 import type { ChromeView } from '../views/chrome.js';
@@ -28,10 +28,10 @@ const { meta, chrome } = Astro.props;
   <TopBar chrome={chrome} langSwitch={meta.langSwitch} />
   <Drawer chrome={chrome} />
   <main>
+    {/* 「返回」在 main 最前面：Tab、读屏一进内容就碰到它；内容都要在某个地标里（质检 M1 问题 6）。一直浮在左下角（DESIGN 3.8） */}
+    {meta.back && <BackPill back={meta.back} ui={chrome.ui} />}
     <slot />
-    {/* 页尾的「返回」也在 main 里：内容都要在某个地标里（质检 M1 问题 6）。有脚本时是跟着走的胶囊（DESIGN 3.8） */}
-    {meta.back && <PageEnd back={meta.back} ui={chrome.ui} />}
   </main>
-  <Footer chrome={chrome} near={Boolean(meta.back)} />
+  <Footer chrome={chrome} pill={Boolean(meta.back)} />
   <slot name="dialog" />
 </Document>

@@ -1,7 +1,7 @@
 ---
 /**
  * 系列页（F2，DESIGN 3.4、3.7；原型 v8 的 bay-area-dusk.html、long-series.html）：
- * 顶栏、页头（返回、系列名、介绍、张数），然后用等高行排出这个系列的全部照片，页尾的返回、页脚。
+ * 顶栏、左下角的「返回」（Base 放）、页头（系列名、介绍、张数），然后用等高行排出这个系列的全部照片、页脚。
  */
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
@@ -19,7 +19,7 @@ const { view, chrome } = Astro.props;
 ---
 <Base meta={view} chrome={chrome}>
   <RowsRuntime slot="head" />
-  <PageHead title={view.heading} intro={view.intro} count={chrome.ui.photoCount(view.cells.length)} back={view.back} ui={chrome.ui} />
+  <PageHead title={view.heading} intro={view.intro} count={chrome.ui.photoCount(view.cells.length)} />
   <section class="srows" aria-label={chrome.ui.photosRegion} data-lightbox={view.heading.text} data-lightbox-lang={view.heading.lang}>
     <JustifiedRows cells={view.cells} />
   </section>

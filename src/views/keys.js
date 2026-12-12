@@ -8,7 +8,7 @@
 
 /** 固定的块名（对照原型 v8.js 第 11 段认块的列表 ANCH）。all-series：首页系列卡片最后那张「查看全部」 */
 export const BLOCK_NAMES = Object.freeze(
-  /** @type {const} */ (['hero', 'head', 'lede', 'featured', 'series', 'all-series', 'by-date', 'pager', 'about', 'contact', 'back', 'foot']),
+  /** @type {const} */ (['hero', 'head', 'lede', 'featured', 'series', 'all-series', 'by-date', 'pager', 'about', 'contact', 'foot']),
 );
 
 /** @typedef {(typeof BLOCK_NAMES)[number]} BlockName */
