@@ -44,12 +44,46 @@ jobs:
       - name: 类型检查
         run: npx astro check
 
-      - name: 安装依赖、构建、打包上传
-        uses: withastro/action@v6
-        # 默认：Node 24、按 package-lock.json 用 npm、运行 npm run build，并缓存优化过的图片
+      # 处理好的网页图（ARCHITECTURE.md 5.3）：Astro 存在 node_modules/.astro/assets，一档一个文件，文件名里有母版图和档位的指纹。
+      # 缓存的键（scripts/lib/image-cache.js）：
+      # - 前一段是系统、sharp 和 Astro 的版本、astro.config 的图片设置：前一段不一样的缓存不用，全部重新处理；
+      # - 后一段是母版图和图片档位的指纹：只有后一段不一样时，取回最近的一份，Astro 只处理变了的，处理完存一份新的；
+      # - 两段都一样（只改了文字、代码）：整份取回，不再存。
+      # 缓存用 GitHub Actions 自带的，免费；不需要给 build 加任何权限。
+      - name: 算图片缓存的键
+        id: images
+        run: node scripts/image-cache.mjs key >> "$GITHUB_OUTPUT"
 
-      - name: 检查构建结果（网址前缀、图片元数据）
+      - name: 取回处理好的图片
+        id: images-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.images.outputs.path }}
+          key: ${{ steps.images.outputs.key }}
+          restore-keys: ${{ steps.images.outputs.prefix }}
+
+      - name: 构建
+        run: npm run build
+
+      # 先删掉这次没用到的图再存：换掉的照片、改过的档位、npm test 里测试用的图不跟着缓存一直存下去
+      - name: 整理图片缓存
+        if: steps.images-restore.outputs.cache-hit != 'true'
+        run: node scripts/image-cache.mjs prune
+
+      - name: 存处理好的图片
+        if: steps.images-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.images.outputs.path }}
+          key: ${{ steps.images.outputs.key }}
+
+      - name: 检查构建结果（网址前缀、图片元数据、体积预算）
         run: npm run verify
+
+      - name: 打包上传
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/
 
   deploy:
     needs: build

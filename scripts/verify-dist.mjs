@@ -31,6 +31,7 @@ import { checkLanguagePairs } from './lib/verify/languages.js';
 import { describeFailure } from './lib/crash.js';
 import { cssVar } from '../src/styles/token-value.js';
 import { SITE_LIMIT_BYTES, checkSiteSize } from './lib/verify/site-size.js';
+import { checkPhotoSizes } from './lib/verify/photo-size.js';
 import { SITE_ICONS } from '../src/core/routes.js';
 import { VIEW_TRANSITION_OPT_IN } from '../src/styles/view-transition.js';
 
@@ -38,9 +39,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const BASE = `${BASE_PATH}/`; // "/afterglow/"
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
-/** 预算（8.6 节）：每页合计，压缩前 */
-// 脚本每页 28KB（压缩前；内联的、页面引用的文件和它们 import 的公共文件都算）：M3 的大图脚本跟首页一起加载，
-// 首页实测 26.7KB（组长 2026-12-11 定，ARCHITECTURE 8.6）
+/** 预算（8.6 节）：每页合计，按 dist 里实际的字节算（脚本是构建压缩过的，不算 gzip） */
+// 脚本每页 28KB（内联的、页面引用的文件和它们 import 的公共文件都算）：M3 的大图脚本跟首页一起加载，
+// 首页实测 26.7KB（组长 2026-12-11 定，ARCHITECTURE 8.6）。M5 起内联脚本也在构建时压缩，首页约 24.7KB
 const BUDGET = { script: 28 * 1024, style: 40 * 1024, html: 150 * 1024, site: SITE_LIMIT_BYTES };
 /** 切换语言时不要求两边一样的 key：关于页的段落（两种语言段数可以不同，6.5） */
 const KEY_EXEMPT = /^about:/;
@@ -171,6 +172,7 @@ async function checkPages() {
       switches: doc.elements.filter((e) => 'data-lang-switch' in e.attrs).map((e) => ({ href: e.attrs.href, hreflang: e.attrs.hreflang })),
     });
     checkShell(doc, where, view.appName);
+    checkInlineScripts(doc, where);
     checkRows(doc, where);
     checkLightbox(doc, where, view.kind);
 
@@ -310,6 +312,16 @@ function checkShell(doc, where, appName) {
   if (appTitle.length !== 1 || appTitle[0] !== appName) problems.push(`${where}：<meta name="apple-mobile-web-app-title"> 应该正好一个、写站名「${appName}」，实际是 ${appTitle.join('、') || '没有'}`);
 }
 
+/**
+ * 内联脚本都压缩过（8.6，M5）：等高行、首页、切换语言到达、404 这几段由 InlineScript.astro 在构建时压缩，压缩后没有换行。
+ * 有换行说明有一段没经过它（例如直接写了 <script is:inline set:html>），脚本预算会白白多出注释、缩进。
+ * @param {ReturnType<typeof scanHtml>} doc @param {string} where
+ */
+function checkInlineScripts(doc, where) {
+  const raw = doc.raws.filter((r) => r.tag === 'script' && !r.attrs.src && r.content.trim().includes('\n'));
+  for (const r of raw) problems.push(`${where}：有一段内联脚本没压缩过（开头是「${r.content.trim().slice(0, 40)}」）。内联脚本请用 src/components/InlineScript.astro 放进页面，构建时会压缩`);
+}
+
 /** 等高行容器后面紧跟的那一行调用（JustifiedRows.astro） */
 const ROWS_CALL = 'self.__agRows&&__agRows(document.currentScript.previousElementSibling)';
 
@@ -415,6 +427,7 @@ async function checkNotFound() {
   }
   if (doc.elements.some((e) => 'data-lang-switch' in e.attrs)) problems.push(`${where}：404 的语言按钮不跳转，不能带 data-lang-switch`);
   checkShell(doc, where, view.variants[0].appName);
+  checkInlineScripts(doc, where);
   const sitemaps = (await walk(DIST)).filter((f) => /sitemap.*\.xml$/.test(f));
   for (const f of sitemaps) if ((await readFile(f, 'utf8')).includes('404')) problems.push(`${path.relative(ROOT, f)}：站点地图里不能有 404 页`);
   console.log(`   404：${view.variants.map((v) => v.htmlLang).join('、')} 各一块`);
@@ -485,6 +498,8 @@ async function checkImages() {
   const stats = new Map();
   /** 按宽度合计（整站太大时说明哪几档最占地方） @type {Map<number, number>} */
   const bytesByWidth = new Map();
+  /** 每个输出图片：文件名、宽度、格式、多大（按照片合计用） @type {{ name: string, width: number, format: string, bytes: number }[]} */
+  const outputs = [];
   let clean = 0;
   let total = 0;
 
@@ -503,6 +518,7 @@ async function checkImages() {
     s.widths.push(width);
     stats.set(format, s);
     bytesByWidth.set(width, (bytesByWidth.get(width) ?? 0) + buffer.length);
+    outputs.push({ name: path.basename(file), width, format, bytes: buffer.length });
   }
 
   // HTML 里内嵌的占位图
@@ -546,6 +562,19 @@ async function checkImages() {
   if (size.level === 'error') problems.push(size.message);
   if (size.level === 'warning') warnings.push(size.message);
   console.log(`4. 整站：dist/ 共 ${mb(distBytes)}（≤ ${mb(BUDGET.site)}）；母版图 ${masters.length} 张共 ${mb(masterBytes)}（进仓库）`);
+
+  // 每张照片的体积预算（M5）：母版图「照片id.指纹.jpg」出的网页图都叫「照片id.指纹.…」，按它归到每张照片
+  /** @type {Map<string, { width: number, format: string, bytes: number }[]>} */
+  const photos = new Map();
+  for (const file of masters) {
+    const stem = path.basename(file, path.extname(file));
+    const files = outputs.filter((o) => o.name.startsWith(`${stem}.`));
+    if (files.length) photos.set(stem.split('.')[0], files);
+  }
+  const photoSize = checkPhotoSizes(photos, distBytes, BUDGET.site);
+  problems.push(...photoSize.errors);
+  warnings.push(...photoSize.warnings);
+  console.log(`   每张照片（所有档位、两种格式）：${photoSize.summary}`);
 
   console.log('5. 输出图片统计（dist）：');
   console.log('   格式   数量   总体积      平均     宽度');
