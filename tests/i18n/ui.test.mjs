@@ -34,6 +34,16 @@ describe('界面文字表', () => {
     assert.doesNotMatch(Object.values(UI.zh).filter((v) => typeof v === 'string').join(''), /[,;:!?](?!\d)/, '中文里有半角标点');
   });
 
+  it('首图播报（DESIGN 3.3）：系列名、标题是空的就不念那一段，两个都空时连冒号也不写（第 8 节第 7 条，M5 质检 F 轮）', () => {
+    assert.equal(UI.en.slideLive(3, 6, 'Shanghai · Summer Nights', 'Lujiazui'), '3 of 6: Shanghai · Summer Nights, Lujiazui');
+    assert.equal(UI.en.slideLive(3, 6, 'Shanghai · Summer Nights', ''), '3 of 6: Shanghai · Summer Nights');
+    assert.equal(UI.en.slideLive(3, 6, '', 'Lujiazui'), '3 of 6: Lujiazui');
+    assert.equal(UI.en.slideLive(3, 6, '', ''), '3 of 6');
+    assert.equal(UI.zh.slideLive(3, 6, '上海 · 夏夜', '陆家嘴，雨后'), '第 3 张，共 6 张：上海 · 夏夜，陆家嘴，雨后');
+    assert.equal(UI.zh.slideLive(3, 6, '', ''), '第 3 张，共 6 张');
+    assert.equal(UI.en.photoInList(UI.en.thisSeries, 7), 'Photo 7 in this series');
+  });
+
   it('英文的单复数、日期', () => {
     assert.equal(UI.en.photoCount(1), '1 photo');
     assert.equal(UI.en.photoCount(17), '17 photos');

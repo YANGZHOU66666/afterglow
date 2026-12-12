@@ -62,9 +62,14 @@ const zh = {
   choosePhoto: '切换照片',
   pauseSlideshow: '暂停自动播放',
   playSlideshow: '开始自动播放',
-  /** 没有标题时不写逗号和标题 */
-  slideLive: (/** @type {number} */ n, /** @type {number} */ total, /** @type {string} */ series, /** @type {string} */ title) =>
-    `第 ${n} 张，共 ${total} 张：${series}${title ? `，${title}` : ''}`,
+  /**
+   * 没有标题时不写逗号和标题。系列名、标题是空的就不念那一段（英文页上没有英文的名字，DESIGN 第 8 节第 7 条），
+   * 两个都空时连冒号也不写
+   */
+  slideLive: (/** @type {number} */ n, /** @type {number} */ total, /** @type {string} */ series, /** @type {string} */ title) => {
+    const said = [series, title].filter(Boolean).join('，');
+    return said ? `第 ${n} 张，共 ${total} 张：${said}` : `第 ${n} 张，共 ${total} 张`;
+  },
   /** 首页系列卡片的箭头（读屏） */
   previousSeries: '往前看系列',
   nextSeries: '往后看系列',
@@ -101,6 +106,11 @@ const zh = {
    * 没有图片描述、也没有标题时，首屏轮播和分享卡片的替代文字也用这一句（DESIGN 3.18）
    */
   photoInList: (/** @type {string} */ list, /** @type {number} */ n) => `${list} 第 ${n} 张`,
+  /**
+   * photoInList 的列表名没有这种语言时用它：只给读屏、又标不了 lang 的替代文字里，不把退回的中文名放进去
+   *（首图轮播的 alt、分享卡片的 image:alt，DESIGN 第 8 节第 7 条）。中文页不会退回，这一条用不到
+   */
+  thisSeries: '这个系列',
   photoOpened: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}。按左右方向键切换，按 Esc 关闭。`,
   /** 手机上（提示显示「左右滑动切换」时）打开：不念方向键那句（3.11「打开」，M3 质检问题 2） */
   photoOpenedTouch: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}。`,
@@ -162,7 +172,10 @@ const en = {
   choosePhoto: 'Choose a photo',
   pauseSlideshow: 'Pause slideshow',
   playSlideshow: 'Play slideshow',
-  slideLive: (n, total, series, title) => `${n} of ${total}: ${series}${title ? `, ${title}` : ''}`,
+  slideLive: (n, total, series, title) => {
+    const said = [series, title].filter(Boolean).join(', ');
+    return said ? `${n} of ${total}: ${said}` : `${n} of ${total}`;
+  },
   previousSeries: 'Show previous series',
   nextSeries: 'Show more series',
   previousPage: 'Previous',
@@ -183,6 +196,7 @@ const en = {
   titleSep: ': ',
   photoOf: (n, m, t = '') => `Photo ${n} of ${m}${t}`,
   photoInList: (list, n) => `Photo ${n} in ${list}`,
+  thisSeries: 'this series',
   photoOpened: (n, m, t = '') => `Photo ${n} of ${m}${t}. Use the left and right arrow keys to browse, and Escape to close.`,
   photoOpenedTouch: (n, m, t = '') => `Photo ${n} of ${m}${t}.`,
   shutterUnit: ' s',

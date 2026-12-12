@@ -12,15 +12,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
-import { config, jpeg, writeConfig } from './helpers.mjs';
+import { config, copyCode, jpeg, writeConfig } from './helpers.mjs';
 import { BUSY_EXIT } from '../lib/lock.js';
-import { CATALOG_FILE, MASTER_DIR } from '../../src/model/catalog-schema.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const has = (/** @type {string} */ cmd) => spawnSync(cmd, ['--version'], { encoding: 'utf8' }).status === 0;
@@ -58,14 +57,8 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     remote = path.join(tmp, 'github.git');
     originals = path.join(tmp, 'originals');
 
-    // 当前代码（包括还没提交的改动）复制一份，依赖直接链接过去。用户的照片不复制（catalog.json 和母版图）
-    // 已经删掉、但还没提交删除的文件也会列出来：只复制还在的。中文文件名不转义，不然会被当成不存在
-    const isContent = (/** @type {string} */ f) => f === CATALOG_FILE || f.startsWith(`${MASTER_DIR}/`);
-    const files = git(ROOT, '-c', 'core.quotePath=false', 'ls-files', '-co', '--exclude-standard')
-      .split('\n')
-      .filter((f) => f && !isContent(f) && existsSync(path.join(ROOT, f)));
-    for (const f of files) await cp(path.join(ROOT, f), path.join(repo, f));
-    await symlink(path.join(ROOT, 'node_modules'), path.join(repo, 'node_modules'));
+    // 当前代码复制一份，依赖直接链接过去；用户的照片不复制（helpers 的 copyCode）
+    await copyCode(ROOT, repo);
 
     // 「上次发布」：8 张样例照片，照第一次发布的样子 sync 一次（没有 catalog.json）
     const seed = path.join(tmp, 'seed');

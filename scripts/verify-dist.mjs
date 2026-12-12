@@ -6,7 +6,8 @@
  * 1. 页面：网址表里的每一页都有，没有多出来的；每页的 lang、标题、描述、data-page-name；
  *    有照片格子的页面正好一个单张大图的外壳，格子都去单张大图页；单张大图页正好一个 <main>、一个 h1（M3）；
  *    hreflang 两边互相指向；语言按钮去的是对应的那一页、hreflang 对；两种语言的同一页 data-key 顺序一样；
- *    英文页上没有不带 lang 的中文；每页最多一张 fetchpriority="high"；#ag-end 在最后、字体预加载。
+ *    英文页上没有不带 lang 的中文；标不了 lang 的读屏文字（读屏播报 data-live*、替代文字、分享卡片的 image:alt、
+ *    「返回」用的页名）里不夹退回中文的名字（DESIGN 第 8 节第 7 条）；每页最多一张 fetchpriority="high"；#ag-end 在最后、字体预加载。
  *    404：两种语言各一块、noindex、语言按钮原地换块、站点地图里没有它。
  * 2. 网址：所有站内链接和资源都以 /afterglow/ 开头、不用相对路径，并且指向真实存在的文件；跨站链接只允许配置里写的。
  * 3. 隐私：dist/ 和 src/assets/photos/（会进公开仓库）里的每张图片都没有任何元数据；母版图本身不在 dist/ 里（5.3，M3 起）。
@@ -59,6 +60,14 @@ const THEME_COLOR = cssVar(readFileSync(path.join(ROOT, 'src', 'styles', 'tokens
 const HAN = /\p{Script=Han}/u;
 
 const catalog = parseCatalog(JSON.parse(readFileSync(path.join(ROOT, CATALOG_FILE), 'utf8')));
+/**
+ * 英文页上可以整句是中文的替代文字：照片的图片描述、标题只写了中文（整句退回中文，一种语言）。
+ * 带汉字、又不是这几句的，就是一句英文里夹了退回中文的名字（「Photo 2 in 上海 · 夏夜」），标不了 lang（DESIGN 第 8 节第 7 条）。
+ * 直接从发布数据取，不用视图（视图错了也查得出来）
+ */
+const WHOLE_ZH = new Set(catalog.photos.flatMap((p) => [p.alt, p.title]).flatMap((t) => (t && t.en === undefined ? [t.zh] : [])));
+/** 英文页上可以是中文的页名（「返回」用）：只写了中文的系列名、照片标题，整个名字一种语言（任务书第四批「8 的补充」） */
+const WHOLE_ZH_NAMES = new Set([...catalog.series.map((s) => s.title), ...catalog.photos.map((p) => p.title)].flatMap((t) => (t && t.en === undefined ? [t.zh] : [])));
 const site = createSite(catalog, { basePath: BASE_PATH, resolveImage: () => ({}) });
 /** 允许出现的跨站链接：配置里写的 /、/blog/ 这类（docs/INTEGRATION.md 第 4 节），不再写死 */
 const CROSS_SITE = new Set(
@@ -226,6 +235,29 @@ async function checkPages() {
       for (const e of doc.elements) {
         if (e.hidden || !inEnglish(e.lang)) continue;
         for (const a of ['alt', 'aria-label', 'title']) if (e.attrs[a] && HAN.test(e.attrs[a])) problems.push(`${where}：<${e.tag} ${a}="${e.attrs[a].slice(0, 20)}"> 在英文里出现了中文`);
+        // 脚本整句搬进读屏播报区的文字（首图轮播的 data-live、大图的 data-live-*）：播报区标不了 lang，没有英文的那一段不念
+        for (const [a, v] of Object.entries(e.attrs)) {
+          if (a.startsWith('data-live') && HAN.test(v)) problems.push(`${where}：<${e.tag} ${a}="${v.slice(0, 24)}"> 读屏播报在英文里出现了中文（播报区标不了 lang，没有英文的那一段不念）`);
+        }
+      }
+      // 替代文字、分享卡片的 image:alt：带汉字的只能是整句中文的图片描述、标题（上面已经要求 img 带 lang）
+      /** @param {string} what @param {string | undefined} v */
+      const mixed = (what, v) => {
+        if (v && HAN.test(v) && !WHOLE_ZH.has(v)) problems.push(`${where}：${what}「${v.slice(0, 24)}」是一句英文里夹着中文，标不了 lang；没有英文的名字不放进去（DESIGN 第 8 节第 7 条）`);
+      };
+      for (const e of doc.elements) if (e.tag === 'img' && !e.hidden) mixed('<img alt>', e.attrs.alt);
+      for (const m of metas) if (m.attrs.property === 'og:image:alt' || m.attrs.name === 'twitter:image:alt') mixed(`分享卡片的 ${m.attrs.property ?? m.attrs.name}`, m.attrs.content);
+      // 「返回」用的页名（下一页的「返回」写进去，没有标题的单张大图页 h1.vh 也是它）：只有一种语言。
+      // 有中文的只能是整个只写了中文的系列名、照片标题，并且标出名字的 lang；不能是英文里夹着中文（「Photo 2 in 上海 · 夏夜」）
+      const root = first('html')?.attrs ?? {};
+      const pageNameText = root['data-page-name'] ?? '';
+      const nameLang = root['data-page-name-lang'];
+      if (HAN.test(pageNameText) && !WHOLE_ZH_NAMES.has(pageNameText)) {
+        problems.push(`${where}：「返回」用的页名「${pageNameText.slice(0, 24)}」是一句英文里夹着中文；没有英文的名字不放进去（DESIGN 第 8 节第 7 条）`);
+      } else if (HAN.test(pageNameText) && !/^zh/i.test(nameLang ?? '')) {
+        problems.push(`${where}：「返回」用的页名「${pageNameText.slice(0, 24)}」是中文，<html> 上要写 data-page-name-lang（名字自己的 lang）`);
+      } else if (nameLang !== undefined && !HAN.test(pageNameText)) {
+        problems.push(`${where}：「返回」用的页名「${pageNameText.slice(0, 24)}」没有中文，不该有 data-page-name-lang="${nameLang}"`);
       }
     }
 

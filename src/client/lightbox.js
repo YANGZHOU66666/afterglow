@@ -220,7 +220,7 @@ export function mount(lb) {
     if (img && img.complete && img.naturalWidth) img.classList.add('on');
     if (ph.firstElementChild !== pic) ph.replaceChildren(pic);
     for (const m of [k - 1, k + 1]) if (cells[m]) pictureOf(cells[m]);
-    if (speak) say(announce(text.switch, k + 1, cells.length, text.sep, title));
+    if (speak) say(announce(text.switch, k + 1, cells.length, text.sep, title, c.dataset.titleLang));
   };
 
   /** @param {number} dir */
@@ -272,7 +272,7 @@ export function mount(lb) {
     requestAnimationFrame(() => requestAnimationFrame(() => lb.classList.add('is-open')));
     lb.focus();
     const touch = swipeHint instanceof HTMLElement && getComputedStyle(swipeHint).display !== 'none';
-    say(announce(touch ? text.openTouch : text.open, k + 1, cells.length, text.sep, cells[k].dataset.title));
+    say(announce(touch ? text.openTouch : text.open, k + 1, cells.length, text.sep, cells[k].dataset.title, cells[k].dataset.titleLang));
   };
 
   /**

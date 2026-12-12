@@ -727,12 +727,13 @@ originals/
 |---|---|---|
 | `<html lang>` | 中文页 `zh-CN`，英文页 `en` | `PageMeta.htmlLang`，来自 `locales.js` |
 | 退回中文的那段文字 | 元素上加 `lang="zh-CN"`，读屏软件就用中文读 | `TextView.lang`，来自 `views/text.js` |
+| 标不了 `lang` 的读屏文字（M5 质检 F 轮，DESIGN 第 8 节第 7 条，组长 2026-12-12） | 只给读屏、又标不了 `lang` 的整句（`aria-label`、`alt`、读屏播报、分享卡片的 `image:alt`）遇到退回中文的名字，不把中文放进去。用户不用为此补英文名，更新网站也不会因此停下。首图每一张写「3 of 6」；左下角系列名链接不写 `aria-label`，用看得见、带 `lang` 的中文名；首图和大图的播报不念没有英文的那一段；替代文字的退路写「Photo 2 in this series」（`ui.thisSeries`），没有标题的单张大图页的页名（`h1.vh`、「返回」用的）也写这一句。整句都是中文的（图片描述只写了中文）照旧整句中文、带 `lang`。`<title>`、分享卡片的标题和描述是给人看的，照旧用中文 | `views/pages.js` 的首图、`views/cells.js` 的 `heroAlt`、`client/lib/lightbox-text.js` 的 `announce` |
 | `hreflang` | 每页 head 里列出每种语言的同一页（含自己），再加 `x-default` 指向中文 | `PageMeta.alternates` |
 | 语言按钮（F14） | 顶栏「目录」左边，写「中 / EN」：两种语言都写，当前语言亮（决定 16，DESIGN 3.16）。整个是一个普通链接，去另一种语言的同一页；带 `hreflang`；「中」「EN」各带自己的 `lang`；后面一段视觉隐藏的读屏说明，用这一页的语言（「，切换到英文」「, switch to Chinese」）。不用 `aria-label`，语音控制说「点 EN」也能点到 | 数据：`PageMeta.langSwitch`（`LangSwitchView`，`views/meta.js` 用 `routes` 和 `LOCALES` 算出来）；组件：`LangSwitch.astro` |
 | 「目录」按钮和「关闭」的文字槽 | 「目录」按钮按最宽的词定宽，两条杠在最右边，打开后 ✕ 在同一个位置，切换语言后什么都不挪（决定 13，DESIGN 3.1）。做法：按钮里叠放所有语言的「目录」「关闭」「Contents」「Close」，只显示当前那个，其余的看不见、读屏也不读，只用来撑宽。抽屉的「关闭」同样叠放「关闭」「Close」。大图的「关闭」也是 ✕ 在右边，只是样式 | 数据：`ChromeView.slots`（`views/chrome.js` 从每种语言的界面文字取，网站只开中文时只有中文的词）；组件：`TopBar.astro`、`Drawer.astro` |
 | 站点地图 | 继续用 M0 的 `@astrojs/sitemap`，打开它的 `i18n` 选项（默认语言 zh，en 在 `/en/` 下）。它会给每个网址写上另一种语言的对应网址。语言表从 `locales.js` 读，不另外写 | `astro.config.mjs` |
 | 分享卡片（F8） | 标题、描述、图的替代文字用这一页的语言；`og:locale` 是 `zh_CN` 或 `en_US`，另一种写成 `og:locale:alternate`。图两种语言共用一张（M5，DESIGN 3.18）：单张大图页用这张照片，系列页用封面，首页（每一页）、全部系列、全部照片（每一页）、关于用首屏轮播的第一张（`siteShareImage`，没有首图时退到精选第一张）；404 不加。替代文字的规则和首图轮播一样（`heroAlt`）。描述改了三处：照片没写说明时用图片描述（补句号：中文结尾是 。！？… 时不补，英文结尾是 . ! ? …、后面可以再跟一个右引号或右括号时不补，`ui.js` 的 `sentence`），再没有用主系列介绍的第一段；全部系列写「N 个系列：……」；系列没写介绍时写「这个系列有 N 张照片。」 | `PageMeta.ogImage`（`ShareImageView`：母版图名、替代文字）、`views/cells.js`、`views/photo.js` 的 `photoDescription`、`HeadMeta.astro`、`locales.js` |
-| 「返回」（丁）的名字 | 每页写自己的名字，天然是这一页的语言；切换语言后的第一页不使用上一页（另一种语言）的名字（第 8.4 节） | `PageMeta.pageName` |
+| 「返回」（丁）的名字 | 每页写自己的名字，天然是这一页的语言；切换语言后的第一页不使用上一页（另一种语言）的名字（第 8.4 节）。每页的名字只有一种语言（M5）：英文页上系列名、照片标题没有英文时，名字是整个中文名，`<html>` 上另写 `data-page-name-lang`（名字自己的 `lang`），「返回」把名字那段标上它；没有标题、系列名又只有中文的照片写「Photo 4 in this series」 | `PageMeta.pageName`、`pageNameLang` |
 | 404 | 见下 | `views/not-found.js` |
 
 **404 怎么同时照顾两种语言**：GitHub Pages 只认一个 `/afterglow/404.html`，访问 `/afterglow/en/不存在/` 时也显示它。
@@ -1076,8 +1077,8 @@ const { view, chrome } = Astro.props;
 - `modal.js`：焦点循环、`inert`、锁定滚动。抽屉和大图都用，按计数锁定滚动，两个同时打开也不冲突。
 - `swipe.js`（M3 从 `carousel.js` 搬出来）：什么算左右滑动（横向超过 40px、是竖向的 1.5 倍以上）、什么是普通点击。轮播、大图、单张大图页共用。
 - `fit-caption.js`（M3）：说明太高时照片缩小。量说明的高度写进 `--capH`，CSS 用它算照片区，最多量三遍（换行会跟着宽度变）。量的是不缩放时的高度：大图刚打开时照片和说明还在从 .985 放大，量到的高度要除掉说明和外面各层的纵向缩放（读 `transform` 的矩阵，动画进行到一半时也对），不然开着的大图比单张大图页量小 1.5%（质检 M3 供参考 5，r2 改）。CSS 把 `--capFit` 设成 `0` 时不量、用 CSS 里写的 `--capH`（手机横屏，见下面）。
-- `lightbox-text.js`（M3）：读格子上的 JSON 数组、填读屏播报的模板。纯函数，有单元测试。
-- `page-memory.js`：在 `sessionStorage` 里记「哪个网址叫什么名字、是哪种语言」；还管切换语言的那条记录：行为在这里登记要带过去的状态，`lang-switch.js` 点的时候统一收集（6.5）。
+- `lightbox-text.js`（M3）：读格子上的 JSON 数组、填读屏播报的模板。标题退回了中文（格子上有 `data-title-lang`）时不念标题（M5 质检 F 轮）。纯函数，有单元测试。
+- `page-memory.js`：在 `sessionStorage` 里记「哪个网址叫什么名字、是哪种语言」（名字里退回中文的那一段也记下，M5）；还管切换语言的那条记录：行为在这里登记要带过去的状态，`lang-switch.js` 点的时候统一收集（6.5）。
 
 **手机上的大图（r2，质检 M3 问题 1–3；r3，r2 质检的 3 条；DESIGN 3.11、2.8）**：全在 `styles/lightbox.css`，大图和单张大图页共用，不靠脚本（只有横屏排法下的键盘在 `lightbox.js` 里）。
 - **横屏**：`(orientation: landscape) and (max-height: 500px)`，盖过 720 那条。顶上一行 48px（`--lbTop`），提示回到顶上一行中间。提示用哪句看是不是触屏（r3）：`hover: none` 用手机那句，`hover: hover`（电脑窗口矮到用这种排法）用电脑那句，又矮又窄（720 宽以下）时把 720 那条换回来；`--side: 72px`，按钮上下居中、离边 12px；`--capH` 固定 36px（`--capFit: 0`，不量），照片宽 = min(屏宽 − 144, (屏高 − 108) × 宽高比)，和 DESIGN 3.11 的表一样。说明放不下时照片区（`.lb-main`）上下滚，最下面 16px 用遮罩淡出（遮罩的不透明色是 `tokens.css` 的 `--mask-solid`），照片 `margin-block: auto` 放得下时上下居中；换张时脚本把照片区滚回顶上。单张大图页不滚照片区、不淡出，整页往下滚。`sizes` 加了同一个公式（`StaticLightbox.astro`、`lightbox.js` 的 `widthFor` 量的就是 CSS 算出来的宽）。
@@ -1171,6 +1172,7 @@ const { view, chrome } = Astro.props;
 - **名字从哪来、包括哪些页面**：所有有 `data-page-name` 的页面都会被记下来，包括首页和精选各页、系列页、全部系列、全部照片各页、关于、单张大图页。精选第 N 页叫「首页」，全部照片第 N 页叫「全部照片」（DESIGN 第 9 节第 7 条）。在页面里打开大图、换到下一张时，大图脚本也把 `/p/<id>/` 记一次。404 没有名字，不记。
 - **怎么比对**：取来源页地址的路径部分（去掉 `?` 和 `#` 后面的），在记录里查。只看路径，所以不会出现原型里「`index.html` 和 `/` 对不上」的问题，翻页链接带的 `#featured` 也不影响。
 - **两种语言**：名字天然是那一页自己的语言，所以不需要两份名单。
+- **名字退回了中文**（M5 质检 F 轮，DESIGN 第 8 节第 7 条，任务书第四批「8 的补充」）：每页的名字只有一种语言。英文页上系列名、照片标题没有英文时，名字是整个中文名（系列页、只有中文标题的照片），`<html>` 上另写 `data-page-name-lang`（名字自己的 `lang`）；没有标题、系列名又只有中文的照片不夹中文，写「Photo 4 in this series」（和替代文字的退路同一句；`<title>` 照旧「Photo 4 in 上海 · 夏夜」）。`page-memory` 把名字的 `lang`（`nameLang`）和页面的 `lang` 分开记：认来源页是不是另一种语言（`back-target.js`）只看页面的 `lang`，不然从英文的「上海 · 夏夜」进下一页会被当成刚切换了语言；`back.js` 写「Back to 〔名字〕」时把名字包进带 `nameLang` 的 `span`。
 - 「返回」的文字模板（「返回{名字}」「Back to {name}」）由组件按页面语言写在链接上，`back.js` 只填名字，写进链接里的 `span.t`（直接写链接的 `textContent` 会把这层冲掉，省略号就没了）。
 - **切换语言后不记切换前从哪里来**（DESIGN 第 9 节第 13 条）：已定，不做（组长 2026-12-10）。切换后的第一页照上面的规则写「返回首页」。
 
@@ -1413,6 +1415,7 @@ const { view, chrome } = Astro.props;
 | 检查不会卡住 | `check:browser` 每一步最多 90 秒、整个最多 15 分钟、发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，关掉 Chrome，退出码 1（M2 质检问题 5）。每一段一开始就换上这一段的步名（「读屏名字：准备（打开 Chrome、开启无障碍功能）」），准备工作卡住时报得对（问题 6）。正常结束、出错、超时都等 Chrome 退出后删掉它的临时资料夹（`afterglow-chrome-*`，每个 50–130MB，问题 7）。Chrome 自己还会在系统临时目录建一个单例目录（macOS 上是 `com.google.Chrome.*`，放 `SingletonSocket`、`SingletonCookie`），被结束进程时不删：启动后从资料夹里的 `SingletonSocket` 链接记下是哪一个，退出后里面只有单例那几样才删，不会认错别人的 Chrome 的；另外加 `--disable-component-update`，组件下载器不再留下空的 `com.google.Chrome.chrome_chrome_url_fetcher_.*`（r3，r2 质检）；中途按 Ctrl+C、被结束（SIGINT、SIGTERM）也一样收尾，退出码 130、143 | 用两份故意卡住的副本验过：一步永远不结束（看门的计时器）、一条命令 Chrome 永远不回应（出错）；跑到一半发 SIGINT、SIGTERM，和像终端按 Ctrl+C 那样发给整组进程 | 工程 |
 | M5 性能（构建） | 内联脚本：压缩后照样运行、调用里的名字不改、压缩前后算出来的一样（`justifyRows` 等 2000 组随机输入）、用的是 astro 自带的 vite；`dist/` 里的内联脚本都压缩过。图片缓存：键的哪一段跟着什么变（母版图、档位只变后一段，sharp、libvips、Astro 的版本、图片设置变前一段）、整理缓存只删没用到的、部署流程里取回 → 构建 → 整理 → 存 → 检查 → 上传的顺序、键对上时不再存、build 没有写权限。每张照片的体积：1.8MB 提醒、3MB 报错、平均超过 0.9MB 提醒，说清是哪张、哪一档、怎么减 | `tests/build/minify-script.test`、`scripts/tests/image-cache.test`、`workflow.test`、`photo-size.test`；`verify-dist`；`check:browser` 在压缩过的构建上全部重跑。缓存在本机模拟过：删掉缓存构建、取回缓存再构建，输出逐字节一样（5.3） | 工程 |
 | M5 分享卡片（F8） | 每种页用哪张图、替代文字（和首图轮播同一规则）、描述改的三处（中英文、退回中文时补中文句号、什么时候补句号：DESIGN 3.18 的例子，直引号弯引号一样）、全部系列的描述；分享图：裁满还是放进底色（1.4、2.4 两头）、照 EXIF 方向摆正以后再定、1200×630、没有元数据（原图带 EXIF、GPS 也不留）、两边是 `--bg`、噪点图降质量；出图第一次全新做、第二次全用缓存且一样，文件名和页面上算的一样；做法、底色变了指纹就变；缓存键算进 `share-image.js`、`tokens.css`；verify 的标签、图片检查 | `tests/build/share-image.test`、`scripts/tests/share-card.test`、`views.test`、`image-cache.test`；`verify-dist`（故意删掉标签、删掉一张图、多放一张、把一张撑到 383KB、404 加标签，都报出来）；`check:browser` 全部重跑。缓存在本机模拟过：没有缓存 31.5 秒，有缓存 1.1 秒（分享图全部用缓存），缺一张照片 4.3 秒（分享图新做 1 张），输出逐字节一样 | 工程 |
+| M5 名字只写中文（质检 F 轮问题 1） | 系列名、照片标题只写中文时照样发布：英文页上标不了 `lang` 的读屏文字（`aria-label`、`alt`、`title`、`data-live*`、分享卡片的 `image:alt`）里没有汉字；看得见的中文名照旧显示、带 `lang`；页名（「返回」用、没有标题时的 `h1.vh`）只有一种语言，中文的标出名字的 `lang`，「返回」认来源页的语言只看页面的 `lang`；中文页和系列名写了英文时一字不差 | `scripts/tests/zh-only-names.test`（自己准备的样例内容，临时目录里 sync：同步、构建、verify）；`views.test`（首图、替代文字的退路、页名；所有文字都只写中文时的英文页）；`ui.test`、`lightbox-text.test`、`back-target.test`、`page-memory.test`；`verify-dist` 的新检查（拿 71c2572 的页面代码构建会报出来） | 工程 |
 
 **`verify-dist` 加的检查**：
 - **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
@@ -1429,6 +1432,7 @@ const { view, chrome } = Astro.props;
   - 语言按钮去的是对应的那一页（404 除外，第 6.4 节）；
   - 两种语言的同一页，`data-key` 的顺序一样（关于页的段落除外，6.5）；
   - 英文页上不出现中文界面文字。退回显示的中文内容都带 `lang="zh-CN"`，可以和界面文字区分开。
+  - 标不了 `lang` 的读屏文字里不夹退回中文的名字（M5 质检 F 轮，DESIGN 第 8 节第 7 条）：英文页上 `data-live*`（脚本整句搬进播报区）没有汉字；`<img alt>`、分享卡片的 `og:image:alt`、`twitter:image:alt` 有汉字的，只能是某张照片整句只写了中文的图片描述或标题（从发布数据取，不用视图）；`data-page-name` 有汉字的，只能是整个只写了中文的系列名、照片标题，并且带 `data-page-name-lang`（不能是「Photo 2 in 上海 · 夏夜」）；没有汉字的不带它。
 - **链接**：站内链接都能打开；跨站链接只允许 `links` 和 `about.contacts` 里的。
 - **前缀和隐私**：沿用 M0 的前缀检查、图片元数据检查。
 - **不用相对路径**：所有页面（尤其是 404）的 `href`、`src`、`srcset` 都以 `/afterglow/` 开头，或者是允许的跨站链接、`#`、`mailto:`、`data:`；出现 `../`、`./` 或不带斜杠开头的路径就失败。

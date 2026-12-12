@@ -20,7 +20,7 @@ interface Props {
 }
 const { meta, chrome } = Astro.props;
 ---
-<Document lang={meta.htmlLang} title={meta.title} appName={meta.appName} pageName={meta.pageName}>
+<Document lang={meta.htmlLang} title={meta.title} appName={meta.appName} pageName={meta.pageName} pageNameLang={meta.pageNameLang}>
   <Fragment slot="head">
     <HeadMeta meta={meta} />
     <slot name="head" />

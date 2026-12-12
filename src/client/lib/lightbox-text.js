@@ -18,8 +18,10 @@ export function readList(v) {
 
 /**
  * 读屏播报：{n} {m} 换成第几张、一共几张，{t} 换成「冒号 + 标题」，没有标题时是空的（不写冒号）。
- * @param {string} template @param {number} n @param {number} m @param {string} sep @param {string} [title]
+ * 标题退回了另一种语言（格子上有 data-title-lang：英文页上只有中文的标题）时也不念：
+ * 播报区标不了 lang，不把中文放进英文句子里（DESIGN 3.11、第 8 节第 7 条）。
+ * @param {string} template @param {number} n @param {number} m @param {string} sep @param {string} [title] @param {string} [titleLang]
  */
-export function announce(template, n, m, sep, title) {
-  return template.replace('{n}', String(n)).replace('{m}', String(m)).replace('{t}', title ? sep + title : '');
+export function announce(template, n, m, sep, title, titleLang) {
+  return template.replace('{n}', String(n)).replace('{m}', String(m)).replace('{t}', title && !titleLang ? sep + title : '');
 }

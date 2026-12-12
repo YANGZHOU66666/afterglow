@@ -25,6 +25,17 @@ describe('大图的文字', () => {
     assert.equal(announce(UI.zh.photoOpened('{n}', '{m}', '{t}'), 1, 5, UI.zh.titleSep, '粉色黄昏'), '第 1 张，共 5 张：粉色黄昏。按左右方向键切换，按 Esc 关闭。');
     assert.equal(announce(UI.en.photoOf('{n}', '{m}', '{t}'), 2, 5, UI.en.titleSep, ''), 'Photo 2 of 5');
   });
+
+  it('标题退回了中文（格子上有 data-title-lang，英文页上只有中文的标题）：播报不念标题（DESIGN 3.11、第 8 节第 7 条，M5 质检 F 轮）', () => {
+    const en = UI.en;
+    assert.equal(announce(en.photoOf('{n}', '{m}', '{t}'), 2, 5, en.titleSep, '外滩', 'zh-CN'), 'Photo 2 of 5');
+    assert.equal(
+      announce(en.photoOpened('{n}', '{m}', '{t}'), 2, 5, en.titleSep, '外滩', 'zh-CN'),
+      'Photo 2 of 5. Use the left and right arrow keys to browse, and Escape to close.',
+    );
+    assert.equal(announce(en.photoOpenedTouch('{n}', '{m}', '{t}'), 2, 5, en.titleSep, '外滩', 'zh-CN'), 'Photo 2 of 5.');
+    assert.equal(announce(en.photoOf('{n}', '{m}', '{t}'), 2, 5, en.titleSep, 'The Bund', undefined), 'Photo 2 of 5: The Bund', '有英文的照旧');
+  });
 });
 
 describe('手势（轮播、大图、单张大图页共用）', () => {

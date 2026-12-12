@@ -30,15 +30,17 @@ import { pickParagraphs, pickText } from './text.js';
 
 /**
  * 首图轮播的一张（DESIGN 3.3）：读屏念的几句话都在这里按页面语言拼好，脚本只是搬到页面上（8.2「界面文字都在 HTML 上」）。
+ * 这几句只给读屏、又标不了 lang：英文页上没有英文的系列名、照片标题（退回中文的）不放进去（DESIGN 第 8 节第 7 条）。
  * @typedef {object} HeroSlideView
  * @property {TextView} series 系列名
  * @property {string} href 系列页
  * @property {TextView} [title] 照片标题
  * @property {PhotoCellView} photo 图片（alt 按 heroAlt，M4 再定）
- * @property {string} label 这一张的名字：「第 n 张，共 M 张：系列名」
+ * @property {string} label 这一张的名字：「第 n 张，共 M 张：系列名」；系列名退回了中文时只写「n of M」
  * @property {string} dot 圆点的名字：「第 n 张，共 M 张」
- * @property {string} enter 左下角系列名的名字：「进入系列：系列名」
- * @property {string} live 用户自己切换到这一张时的播报：「第 n 张，共 M 张：系列名，照片标题」
+ * @property {string} [enter] 左下角系列名链接的名字：「进入系列：系列名」；系列名退回了中文时没有，
+ *   用链接里看得见、带 lang 的系列名当名字
+ * @property {string} live 用户自己切换到这一张时的播报：「第 n 张，共 M 张：系列名，照片标题」；退回了中文的那一段不念
  */
 /**
  * @typedef {object} HeroView
@@ -97,6 +99,12 @@ import { pickParagraphs, pickText } from './text.js';
 /** 一段文字的第一段，当作描述 @param {{ zh: string[], en?: string[] } | undefined} text @param {Locale} locale */
 const firstParagraph = (text, locale) => (text ? (text[locale] ?? text.zh)[0] : undefined);
 
+/**
+ * 只给读屏、又标不了 lang 的句子里能不能放这段文字：退回了中文的（带 lang）不放，当它是空的（DESIGN 第 8 节第 7 条）
+ * @param {TextView | undefined} t
+ */
+const spoken = (t) => (t && !t.lang ? t.text : '');
+
 /** 「N 张」；分了页时加「 · 第 n 页，共 M 页」（DESIGN 3.5、第 5 节） @param {Locale} locale @param {number} total @param {number} page @param {number} pages */
 const countLine = (locale, total, page, pages) => {
   const ui = UI[locale];
@@ -130,10 +138,10 @@ export function homePages(site, locale) {
         href: routes.series(h.series),
         ...(photoTitle ? { title: photoTitle } : {}),
         photo: { ...photoCell(site, locale, h.photo, { loading: i === 0 ? 'eager' : 'lazy', priority: i === 0 && n === 1 }), alt: heroAlt(site, locale, h.photo) },
-        label: ui.slideLabel(i + 1, m, seriesTitle.text),
+        label: seriesTitle.lang ? ui.slideOf(i + 1, m) : ui.slideLabel(i + 1, m, seriesTitle.text),
         dot: ui.slideOf(i + 1, m),
-        enter: ui.enterSeries(seriesTitle.text),
-        live: ui.slideLive(i + 1, m, seriesTitle.text, photoTitle?.text ?? ''),
+        ...(seriesTitle.lang ? {} : { enter: ui.enterSeries(seriesTitle.text) }),
+        live: ui.slideLive(i + 1, m, spoken(seriesTitle), spoken(photoTitle)),
       };
     }),
   });
@@ -191,6 +199,7 @@ export function seriesPages(site, locale) {
       ...pageMeta(site, locale, {
         href: (r) => r.series(s.id),
         pageName: heading.text,
+        ...(heading.lang ? { pageNameLang: heading.lang } : {}), // 系列名退回了中文
         // 没写介绍时不再写系列名（和标题重复），写有几张（DESIGN 3.18）
         description: firstParagraph(s.intro, locale) ?? UI[locale].seriesDescription(s.photos.length),
         ogImage: shareImage(site, locale, s.cover),

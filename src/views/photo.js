@@ -28,7 +28,10 @@ import { pageMeta, siteDescription } from './meta.js';
  *   prev?: string, next?: string,
  * }} PhotoView
  * - picture：不懒加载，优先下载（这一页只有这一张照片）
- * - pageName：照片标题；没有标题时「上海 · 夏夜 第 4 张」「Photo 4 in Shanghai · Summer Nights」
+ * - pageName：照片标题；没有标题时「上海 · 夏夜 第 4 张」「Photo 4 in Shanghai · Summer Nights」。
+ *   英文页上标题退回了中文时 pageNameLang 是它的 lang。没有标题、系列名又退回了中文时写「Photo 4 in this series」
+ *  （和替代文字的退路同一句）：这个名字只给读屏（h1.vh）和「返回」，标不了 lang 的不放中文；
+ *   <title>、分享卡片的标题是给人看的，照旧「Photo 4 in 上海 · 夏夜」（DESIGN 第 8 节第 7 条，任务书第四批「8 的补充」）
  * - text：标题、拍摄年月、说明、拍摄参数（和格子上给大图的一样，cells.js 的 photoText）
  * - scope：所在列表的名字和网址（系列页；只在精选里的照片是它在精选里的那一页，带 #featured）
  * - home：这种语言的首页（「关闭」判断是不是从本站来的，和「返回」一样，DESIGN 3.8）
@@ -48,12 +51,16 @@ export function photoPage(site, locale, id) {
   const i = list.ids.indexOf(id);
   const text = photoText(site, locale, id);
   // 没有标题时：「上海 · 夏夜 第 4 张」（h1 只给读屏，<title> 也用它；DESIGN 3.11 单张大图页的无障碍）
-  const pageName = text.title?.text ?? ui.photoInList(list.title.text, i + 1);
+  const titleName = text.title?.text ?? ui.photoInList(list.title.text, i + 1);
+  // h1 和「返回」用的：系列名退回了中文时不夹在英文里
+  const pageName = !text.title && list.title.lang ? ui.photoInList(ui.thisSeries, i + 1) : titleName;
   return {
     kind: 'photo',
     ...pageMeta(site, locale, {
       href: (r) => r.photo(id),
       pageName,
+      ...(text.title?.lang ? { pageNameLang: text.title.lang } : {}),
+      ...(titleName !== pageName ? { titleName } : {}),
       description: photoDescription(site, locale, id),
       ogImage: shareImage(site, locale, id),
     }),
