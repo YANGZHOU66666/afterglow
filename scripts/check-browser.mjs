@@ -2097,9 +2097,14 @@ async function runR2(chrome, base, longest) {
       })()`);
       const at = `568×320 在 ${before.y}px 切换语言`;
       await doStep(`首页第 2 轮：${at}`, () => click('a.lang'));
-      const after = /** @type {(number | null)[]} */ (await ev(`${JSON.stringify(before.keys)}.map((k) => { const e = document.querySelector('[data-key="' + k + '"]'); return e ? e.getBoundingClientRect().top : null; })`));
-      const off = after.map((t, i) => (t === null ? null : Math.round((t - before.tops[i]) * 10) / 10));
-      expect(at, off.length > 0 && off.every((d) => d !== null && Math.abs(d) <= 1), `屏幕上的 ${off.length} 张照片应该不动，实际偏了 ${off.join('、')}px`);
+      if (!before.keys.length) {
+        // 页面不够长（每页 6 张的测试构建：最多滚到 1833px），滚到底时屏幕上只有翻页条和页脚，没有照片可量。正式内容不会这样（M5 质检 C 轮）
+        notes.push(`${at}：屏幕上没有照片（想滚到 ${want}px，页面只能滚到这里），没法查照片动不动`);
+      } else {
+        const after = /** @type {(number | null)[]} */ (await ev(`${JSON.stringify(before.keys)}.map((k) => { const e = document.querySelector('[data-key="' + k + '"]'); return e ? e.getBoundingClientRect().top : null; })`));
+        const off = after.map((t, i) => (t === null ? null : Math.round((t - before.tops[i]) * 10) / 10));
+        expect(at, off.every((d) => d !== null && Math.abs(d) <= 1), `屏幕上的 ${off.length} 张照片应该不动，实际偏了 ${off.join('、')}px`);
+      }
       s = await pill();
       const runs = await ev('window.__agPillRuns || []');
       expect(`${at}：胶囊`, s?.vis === 'visible visible' && s.hit && near(s.toBottom, 20) && !runs.length,

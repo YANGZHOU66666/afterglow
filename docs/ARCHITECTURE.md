@@ -255,7 +255,7 @@ flowchart LR
 | `lib/photos/cache.js` | 原图指纹缓存（大小 + 修改时间没变就不重算） | `hashWithCache` | `node:*` | — | 临时目录 |
 | `lib/catalog/plan-catalog.js` | 配置 + 照片文件 → 要发布什么：查引用、算主系列、补轮播、找没用上的照片、认出改名、统一文字形状、列出缺英文的地方 | `planCatalog` | L0、L1 | 图片内容、页面 | 纯函数，用例最多（第 12 节） |
 | `lib/catalog/process.js` | 只处理新增、改过的照片，其余沿用上次的结果 | `processImages` | `pipeline`、`cache` | 配置的写法 | 计数：第二次同步 0 张重新处理 |
-| `lib/catalog/diff.js` | 和上次比：增、删、改、文字变化，用于汇总和提交说明 | `diffCatalog` | 无 | — | 沿用 M0 `gallery-diff` 的用例 |
+| `lib/catalog/diff.js` | 和上次比：增、删、改、文字变化，用于汇总和提交说明。比文字时不看对象里字段的先后（`sortKeys`；读出来的和新算出来的先后可能不同，M5 质检 C 轮），数组的先后照旧算 | `diffCatalog`、`sortKeys` | 无 | — | 沿用 M0 `gallery-diff` 的用例；M5 加字段先后、数组先后、真实 `catalog.json` 倒过来比 |
 | `lib/publish.js` | 一次性发布：写母版图 → 替换 `catalog.json` → 清理旧图；删除保险 | `publish` | `node:fs` | 配置 | 在中途模拟失败，检查仓库仍然完整 |
 | `lib/cli-options.js`、`preflight.js` | 命令行参数、开工前检查 | 不变 | — | — | 沿用 M0 |
 | `lib/lock.js` | 同时只能跑一个 `sync` / `release`：`.cache/update.lock` 记进程号，进程不在了的锁清掉 | `holdLock`、`acquireLock` | `node:fs` | 配置、照片 | 临时目录：锁住、清旧锁、`release` 带的 `sync` 不拦 |
