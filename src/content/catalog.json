@@ -15,10 +15,10 @@
     },
     "intro": {
       "zh": [
-        "旧金山湾区的黄昏，纽约的深秋，上海的夏夜。"
+        "旧金山湾区的黄昏，纽约的深秋，上海的夏夜，罗弗敦的冬天。"
       ],
       "en": [
-        "Dusk in the San Francisco Bay Area, late autumn in New York, summer nights in Shanghai."
+        "Dusk in the San Francisco Bay Area, late autumn in New York, summer nights in Shanghai, winter in Lofoten."
       ]
     }
   },
@@ -30,6 +30,9 @@
   },
   "home": {
     "featured": [
+      "22-norway-ten-red-cabins",
+      "18-norway-yellow-jacket",
+      "26-norway-streetlights",
       "01-sf-golden-gate-pink-dusk",
       "06-nyc-f-train-skyline",
       "11-shanghai-suzhou-creek-overcast",
@@ -44,11 +47,16 @@
       "16-shanghai-bund-night-panorama"
     ],
     "series": [
+      "norway-winter",
       "bay-area-dusk",
       "new-york-autumn",
       "shanghai-summer"
     ],
     "hero": [
+      {
+        "series": "norway-winter",
+        "photo": "24-norway-crescent-moon"
+      },
       {
         "series": "bay-area-dusk",
         "photo": "01-sf-golden-gate-pink-dusk"
@@ -62,12 +70,8 @@
         "photo": "14-shanghai-pudong-skyline-night"
       },
       {
-        "series": "bay-area-dusk",
-        "photo": "04-pacific-sunset-purple"
-      },
-      {
-        "series": "new-york-autumn",
-        "photo": "09-nyc-seagull"
+        "series": "norway-winter",
+        "photo": "21-norway-pink-mountain"
       },
       {
         "series": "shanghai-summer",
@@ -77,10 +81,37 @@
   },
   "series": [
     {
+      "id": "norway-winter",
+      "title": {
+        "zh": "正午的黄昏",
+        "en": "Dusk at Noon"
+      },
+      "intro": {
+        "zh": [
+          "二月的挪威罗弗敦群岛，太阳一整天都低低的，正午的光也像黄昏。雪山、海湾，还有亮着灯的木房子。"
+        ],
+        "en": [
+          "The Lofoten Islands of Norway in February: the sun stays low all day, and even the noon light looks like dusk. Snowy peaks, bays, and wooden houses with their lights on."
+        ]
+      },
+      "cover": "24-norway-crescent-moon",
+      "photos": [
+        "18-norway-yellow-jacket",
+        "19-norway-bay-wide",
+        "20-norway-village-under-mountain",
+        "21-norway-pink-mountain",
+        "22-norway-ten-red-cabins",
+        "23-norway-cloud-on-summit",
+        "24-norway-crescent-moon",
+        "25-norway-porch-light",
+        "26-norway-streetlights"
+      ]
+    },
+    {
       "id": "bay-area-dusk",
       "title": {
-        "zh": "湾区 · 暮色",
-        "en": "Bay Area · Dusk"
+        "zh": "酒色的海",
+        "en": "The Wine-Dark Sea"
       },
       "intro": {
         "zh": [
@@ -102,8 +133,8 @@
     {
       "id": "new-york-autumn",
       "title": {
-        "zh": "纽约 · 深秋",
-        "en": "New York · Late Autumn"
+        "zh": "这就是纽约",
+        "en": "Here Is New York"
       },
       "intro": {
         "zh": [
@@ -125,8 +156,8 @@
     {
       "id": "shanghai-summer",
       "title": {
-        "zh": "上海 · 夏夜",
-        "en": "Shanghai · Summer Nights"
+        "zh": "夜未央",
+        "en": "The Night Is Young"
       },
       "intro": {
         "zh": [
@@ -456,6 +487,276 @@
       "height": 2000,
       "placeholder": "data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAABwBACdASoQABgAPrVInkmnJCKhMAgA4BaJQBhQtQI/kSf3Gv7LcbZcOXJwYAD2IpTc6KtBBdJ7nqv2RH0IiK4btvZWb4XXH+TcEdUNGaOjrOEKhwuR1VRmplDOvWGH6a4hZ5Kv7G+u6n7bf4NwL8TZH4Jt8U6x5f4YG+707IJeg5O3jM0vqpBJ2aij49nRLwJ4EBt5IErUQtNKlw0G9rFqAAA=",
       "color": "#767371",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "18-norway-yellow-jacket",
+      "sourceHash": "sha256:5f5a5adcfdec15599533e65b71ff96716abe175fa32d961bd229e5aa9825b837",
+      "title": {
+        "zh": "黄色外套",
+        "en": "The Yellow Jacket"
+      },
+      "alt": {
+        "zh": "阴天，一个穿黄色外套的人站在雪地上，望着海对岸一整面积雪的岩壁",
+        "en": "On an overcast day, a person in a yellow jacket stands in the snow, looking across the water at a huge snow-covered cliff"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/4000",
+        "iso": 130,
+        "takenAt": "2026-02-24T20:15:36"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "18-norway-yellow-jacket.0b7eeac5.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoQAAkAAoBCJZwCw7DjfwRJHrAA/uDNdkMLVugRxvdxRIEHSNmAvaGFiMP6kExfoTlm++nLpriWAFDtmUi4J4FIf0blQ9CjiLUZAAAA",
+      "color": "#898b93",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "19-norway-bay-wide",
+      "sourceHash": "sha256:108bf0195c1ad3fbc17d3d4444f5b07c3a1dcca2c0930c793e2ad3298906c348",
+      "title": {
+        "zh": "一整片海湾",
+        "en": "The Whole Bay"
+      },
+      "alt": {
+        "zh": "俯瞰海湾：左边的雪山被低低的阳光照成粉色，前面是积雪的半岛和散落的小房子，周围是深色的海和礁石",
+        "en": "Looking down on a bay: a snowy mountain on the left lit pink by a low sun, a snow-covered peninsula with scattered houses, and dark water and rocks all around"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/350",
+        "iso": 100,
+        "takenAt": "2026-02-23T15:11:49"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "19-norway-bay-wide.8955cc87.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoQAAkAAoBCJQBOgCHhBvqC2AAA/vYaS9CwOn0ElGg7aHfWVWRc9u7PTyYl8NGTwhqyB5PgWBwSm8vAAAA=",
+      "color": "#888e9c",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "20-norway-village-under-mountain",
+      "sourceHash": "sha256:4fd41cf0aadf9c481c70c5353268d9d290fb0cb4345631777f2a7a1f95934053",
+      "title": {
+        "zh": "山脚下的村子",
+        "en": "Village under the Mountain"
+      },
+      "alt": {
+        "zh": "被阳光照成粉色的雪山下，一个积雪的海边村子，红色和白色的小房子散在礁石之间",
+        "en": "A snowy seaside village beneath a pink-lit mountain, small red and white houses scattered among the rocks"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/250",
+        "iso": 100,
+        "takenAt": "2026-02-23T15:05:06"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "20-norway-village-under-mountain.ac662536.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAkAAoBCJYwCdAEPEIStOIgA/u/8WZz4FRpMc99Bd772sf+33eGWQz7HOfwOQmCbIHn0IFhf3/ehVslEcQAA",
+      "color": "#82818e",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "21-norway-pink-mountain",
+      "sourceHash": "sha256:44446948585b8180d86762a0395a5f75ada21577353049c8f94db9431cb925a9",
+      "title": {
+        "zh": "粉色的山",
+        "en": "The Pink Mountain"
+      },
+      "alt": {
+        "zh": "低角度的阳光把一整面积雪的山坡照成粉色，山脚下是海湾和几间红房子",
+        "en": "Low sunlight turns a whole snowy mountainside pink, with a bay and a few red houses at its foot"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "70.0 mm f/2.8",
+        "focalLength": 70,
+        "aperture": 2.8,
+        "shutter": "1/200",
+        "iso": 100,
+        "takenAt": "2026-02-23T15:09:40"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "21-norway-pink-mountain.da56ddce.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoQAAkAAoBCJYgCdAED+NEG2IAA/uem+pHDIO5LU2GOCgSVG9UNcw+YYA0dxR7n4jiRlgxRPi046ibpscbjtaMbB3AAAA==",
+      "color": "#b6a0aa",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "22-norway-ten-red-cabins",
+      "sourceHash": "sha256:8fc6f67e743f11d98364d62e3b77a81bb53395e29c340f3620c52683124577a4",
+      "title": {
+        "zh": "十间红房子",
+        "en": "Ten Red Cabins"
+      },
+      "alt": {
+        "zh": "俯拍积雪的海岸，一排十间红色小木屋，屋后是长满光秃小树的雪坡，前面是青绿色的海水",
+        "en": "An overhead view of a snowy shore with a row of ten red cabins, a slope of bare trees behind them and green-blue water in front"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "70.0 mm f/2.8",
+        "focalLength": 70,
+        "aperture": 2.8,
+        "shutter": "1/60",
+        "iso": 110,
+        "takenAt": "2026-02-23T15:09:13"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "22-norway-ten-red-cabins.49707545.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoQAAkAAoBCJYwCdAC2xSKrAAD969bFyRuXHXfCXu9yPPLHIQ8UTftdw8TsdE4HYMKXzRSHK2/hJ2234IPBVyWzxkFdAAAA",
+      "color": "#6f7580",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "23-norway-cloud-on-summit",
+      "sourceHash": "sha256:85e8d68a22584735445502bae1e2a5e6055d35b258589cc7b8efa15a3b0c50ec",
+      "title": {
+        "zh": "山顶的云",
+        "en": "A Cloud on the Summit"
+      },
+      "alt": {
+        "zh": "橙黄色的天空下，海对岸是一排积雪的山，最高的山尖上挂着一朵被照成粉色的云",
+        "en": "Under an orange sky, a range of snowy mountains across the sea, with a pink-lit cloud resting on the highest peak"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "70.0 mm f/2.8",
+        "focalLength": 70,
+        "aperture": 2.8,
+        "shutter": "1/160",
+        "iso": 110,
+        "takenAt": "2026-02-23T15:01:16"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "23-norway-cloud-on-summit.3a171092.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoQAAkAAoBCJQBOj+ADBCg8vwAA/vH+YjhHZfaJcR1A+9ejngGBDh4//AiwCdGePEPKV5kJLke6RAFDFa4AAA==",
+      "color": "#8a8896",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "24-norway-crescent-moon",
+      "sourceHash": "sha256:d3739f13415474630eca480781090bd96df68f9b9e0606aa44d78f795661674e",
+      "title": {
+        "zh": "一弯月亮",
+        "en": "A Crescent Moon"
+      },
+      "alt": {
+        "zh": "粉橙色的天空里挂着一弯月亮，下面是积雪的山和散着小岛的海",
+        "en": "A crescent moon in a pink and orange sky above snowy mountains and a sea dotted with small islands"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "70.0 mm f/2.8",
+        "focalLength": 70,
+        "aperture": 2.8,
+        "shutter": "1/15",
+        "iso": 150,
+        "takenAt": "2026-02-23T14:50:43"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "24-norway-crescent-moon.3dc387d0.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoQAAkAAoBCJQBOiP/wPY9uwtYAAP7XLioVjuRjWyw4zn49wdz1477VdSmwBacmvDYUeBrXdiimi4cngKgAAA==",
+      "color": "#848298",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "25-norway-porch-light",
+      "sourceHash": "sha256:351acda452436307802184696df140c1d63e86756031375b144172b0061dc958",
+      "title": {
+        "zh": "门廊的灯",
+        "en": "Porch Light"
+      },
+      "alt": {
+        "zh": "蓝调时刻，一栋白色平房的门廊亮着暖黄色的灯，屋后是积雪的山峰",
+        "en": "At blue hour, the porch light of a white house glows warm yellow, with snowy peaks rising behind it"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 42,
+        "aperture": 4,
+        "shutter": "1/50",
+        "iso": 3200,
+        "takenAt": "2026-02-23T13:52:53"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "25-norway-porch-light.a1a663e2.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAsAAoBCJZgCdAEPDxWBPsgA/vkbMYnYYhOzHu649t+BNii9rpgD8pL+qcms/Tt5yKvSrdb4/beYXYRLTLy7L5o0agvAAAA=",
+      "color": "#2a3f5d",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "26-norway-streetlights",
+      "sourceHash": "sha256:8d3a53d8f81cf73ac8fd440c6b5a7ed1f6a33d25d55cff4176414759bd40fe1a",
+      "title": {
+        "zh": "路灯亮了",
+        "en": "The Streetlights Come On"
+      },
+      "alt": {
+        "zh": "蓝调时刻的小镇街道，路面积雪，两边是红色和白色的木房子，路灯亮着",
+        "en": "A small-town street at blue hour, the road covered in snow, red and white wooden houses on either side and the streetlights on"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 76,
+        "aperture": 4,
+        "shutter": "1/80",
+        "iso": 3600,
+        "takenAt": "2026-02-23T13:51:33"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "26-norway-streetlights.e521b84a.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAsAAoBCJagCdAEPDRnMQaAA/vhqsOlFlyEQcd+MBa3v0vgKrgm+5SkJjBe9aNPW5b7o1v83n37LTO6pIAAA",
+      "color": "#324a68",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
