@@ -81,8 +81,9 @@ const zh = {
    * 播报里的标题由脚本补上：t 是「titleSep + 标题」，没有标题时是空的（不写冒号）。组件拿 "{n}" "{m}" "{t}" 调用，写成模板放在 HTML 上
    */
   photoViewer: '照片大图',
-  browseHintKeys: '← → 切换 · 点任意处关闭',
-  /** 手机的提示分成两半写，各自不折行，放不下时在「·」后面折成两行（3.11，M3 质检问题 2） */
+  /** 提示都分成两半写，各自不折行，放不下时在「·」后面折成两行（3.11）：电脑那句（r2 质检，横屏排法里会挤）、手机那句（M3 质检问题 2） */
+  browseHintKeys: '← → 切换 ·',
+  browseHintClick: '点任意处关闭',
   browseHintSwipe: '左右滑动切换 ·',
   browseHintTap: '点任意处关闭',
   titleSep: '：',
@@ -161,7 +162,8 @@ const en = {
   nextPhoto: 'Next photo',
   rotateForLarger: 'Turn your phone sideways to see it larger',
   photoViewer: 'Photo viewer',
-  browseHintKeys: '← → to browse · Click anywhere to close',
+  browseHintKeys: '← → to browse ·',
+  browseHintClick: 'Click anywhere to close',
   browseHintSwipe: 'Swipe to browse ·',
   browseHintTap: 'Tap anywhere to close',
   titleSep: ': ',

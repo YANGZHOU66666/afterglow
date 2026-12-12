@@ -24,6 +24,12 @@ export const selector = '[data-lb]';
 const HIDE_MS = 260;
 /** 宽高比大于它的是全景照片（DESIGN 3.11） */
 const PANO = 2;
+/**
+ * 横屏排法下照片区能上下滚（DESIGN 3.11「手机横屏」「键盘」，r2 质检问题 2）：焦点不在照片区里时，这几个键滚照片区。
+ * 一次滚多少：大于 1 的是像素，小于 1 的是照片区高度的几成（和浏览器自己滚页面的步子一样）
+ * @type {Record<string, number>}
+ */
+const SCROLL_KEYS = { ArrowUp: -40, ArrowDown: 40, PageUp: -0.875, PageDown: 0.875, Home: -1e5, End: 1e5 };
 
 /** @type {WeakSet<Element>} */
 const mounted = new WeakSet();
@@ -361,6 +367,12 @@ export function mount(lb) {
       e.preventDefault();
       go(1);
     } else if (e.key === 'Tab') trapTab(e, lb);
+    else if (SCROLL_KEYS[e.key] && !main.contains(/** @type {Node} */ (e.target))) {
+      // 焦点在照片区里（「来自」链接）时浏览器自己会滚，不管；别的排法下照片区不能滚，滚了也不动
+      e.preventDefault();
+      const d = SCROLL_KEYS[e.key];
+      main.scrollBy(0, d % 1 ? d * main.clientHeight : d);
+    }
   });
 
   // 手机：左右滑动切换

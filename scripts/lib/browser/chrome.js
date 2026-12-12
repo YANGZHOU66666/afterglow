@@ -4,7 +4,7 @@
  * 只用 Node 自带的东西（WebSocket、http），不加依赖。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,12 +24,43 @@ export const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout
 export const SEND_TIMEOUT_MS = 30_000;
 
 /**
- * 开着的 Chrome 和它的临时资料夹（每个 50–130MB）。正常结束、出错、超时退出都要关掉 Chrome、删掉资料夹（M2 质检问题 7）
- * @type {Map<import('node:child_process').ChildProcess, { profile: string, closing?: Promise<void> }>}
+ * 开着的 Chrome 和它的临时资料夹（每个 50–130MB）。正常结束、出错、超时退出都要关掉 Chrome、删掉资料夹（M2 质检问题 7）。
+ * singleton：Chrome 自己在系统临时目录里建的单例目录（下面 singletonDir），关掉以后也删（r2 质检）
+ * @type {Map<import('node:child_process').ChildProcess, { profile: string, singleton?: string | null, closing?: Promise<void> }>}
  */
 const running = new Map();
 /** 关一个 Chrome 最多等多久，过了就强行结束 */
 const KILL_WAIT_MS = 3000;
+/** Chrome 单例目录里只会有这几样；有别的就不是它，不删 */
+const SINGLETON_FILES = new Set(['SingletonSocket', 'SingletonCookie', 'SingletonLock']);
+
+/**
+ * Chrome 的单例目录（r2 质检：每次启动在系统临时目录留一个 com.google.Chrome.*）：
+ * Chrome 启动时在系统临时目录建一个自己的目录（macOS 上是 com.google.Chrome.XXXXXX，Linux 上是 .org.chromium.Chromium.XXXXXX），
+ * 里面放 SingletonSocket、SingletonCookie，资料夹里的 SingletonSocket 是指过去的链接。正常退出时 Chrome 自己删，被结束进程（kill）时留下。
+ * 从我们自己的资料夹里的链接找到它，所以不会认错别人的 Chrome 的。没有链接就是 null
+ * @param {string} profile
+ */
+export function singletonDir(profile) {
+  try {
+    const target = readlinkSync(path.join(profile, 'SingletonSocket'));
+    return path.basename(target) === 'SingletonSocket' && path.isAbsolute(target) ? path.dirname(target) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 删掉 Chrome 的单例目录：只在里面只有单例那几样时删，有别的东西就不动 @param {string} dir */
+export function removeSingleton(dir) {
+  try {
+    const names = readdirSync(dir);
+    if (!names.every((n) => SINGLETON_FILES.has(n))) return;
+    for (const n of names) rmSync(path.join(dir, n), { force: true });
+    rmdirSync(dir);
+  } catch {
+    // 已经没有了（Chrome 正常退出时自己删了），或者删不掉：都不影响检查
+  }
+}
 
 /**
  * 关掉一个 Chrome，等它真的退出了再删它的临时资料夹（还没退出就删，它会接着往里写）。关过的再关不重复做
@@ -44,7 +75,9 @@ function shut(proc) {
     let force;
     const done = () => {
       clearTimeout(force);
+      const singleton = entry.singleton ?? singletonDir(entry.profile);
       rmSync(entry.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      if (singleton) removeSingleton(singleton);
       running.delete(proc);
       resolve();
     };
@@ -136,12 +169,18 @@ export function serveDist(dist) {
  */
 export async function openBrowser(chrome, { noFrames }) {
   const profile = mkdtempSync(path.join(os.tmpdir(), 'afterglow-chrome-'));
-  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions'];
+  // --disable-component-update：不在后台下载组件。下载器每次在系统临时目录建一个 com.google.Chrome.chrome_chrome_url_fetcher_.* 目录，
+  // 下完不删，留下空目录（r2 质检）；检查用不到这些组件
+  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-component-update'];
   if (noFrames) args.push('--enable-begin-frame-control');
   const proc = spawn(chrome, [...args, 'about:blank'], { stdio: 'ignore' });
-  running.set(proc, { profile });
+  const entry = { profile, singleton: /** @type {string | null} */ (null) };
+  running.set(proc, entry);
   try {
-    return await connect(proc, profile, noFrames);
+    const browser = await connect(proc, profile, noFrames);
+    // 调试端口开了，单例早就建好了：现在记下它在哪，关掉时删（资料夹删掉以后就找不到了）
+    entry.singleton = singletonDir(profile);
+    return browser;
   } catch (error) {
     // 起了 Chrome 却没接上：关掉它、删掉资料夹，不然它会让 Node 一直不退出
     await shut(proc);

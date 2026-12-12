@@ -20,8 +20,8 @@
 .lb-i { flex: none; }
 .lb-hint { flex: 1; text-align: center; font-size: 13px; color: var(--sub-on); }
 .lb-hint .sw { display: none; }
-/* 手机的提示分两段，各自不折行，放不下时在「·」后面折成两行（3.11，M3 质检问题 2） */
-.lb-hint .sw > span { white-space: nowrap; }
+/* 提示分两段，各自不折行，放不下时在「·」后面折成两行（3.11）：手机那句（M3 质检问题 2）、电脑那句（r2 质检，横屏排法里会用到） */
+.lb-hint .k > span, .lb-hint .sw > span { white-space: nowrap; }
 /* 「关闭 ✕」：和抽屉的「关闭」一样，字在文字槽里，✕ 在最右边（3.1、3.2） */
 .lb-close { flex: none; display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 10px; height: var(--hit); margin: 0 -10px 0 auto; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--sub-on); cursor: pointer; }
 .lb-close:hover { color: var(--ink); }
@@ -81,14 +81,17 @@ html[lang="en"] .lb-c { text-wrap: pretty; }
 .lb-next::before { transform: translateX(-2px) rotate(135deg); }
 .lb-prev[aria-disabled="true"], .lb-next[aria-disabled="true"] { opacity: .25; cursor: default; }
 
-@media (max-width: 720px) {
-  .lb { --side: 12px; --capH: 140px; --padB: 96px; }
-  /* 顶上一行（3.11「顶部一行」，M3 质检问题 3）：间隔缩小；范围名是 44px 高的一格，放不下时折成两行（行高 1.3，两行 36px），
-     两行尽量一样长，还放不下才在第二行末尾加省略号。「3 / 17」跟在右边，不折行 */
+/* 顶上一行（3.11「顶部一行」，M3 质检问题 3）：手机上（720 宽以下），还有手机横屏时不管多宽（r2 质检问题 1）。
+   间隔缩小；范围名是 44px 高的一格，放不下时折成两行（行高 1.3，两行 36px），两行尽量一样长，还放不下才在第二行末尾加省略号。
+   「3 / 17」跟在右边，不折行 */
+@media (max-width: 720px), (orientation: landscape) and (max-height: 500px) {
   .lb-top { gap: 12px; }
   .lb-n { gap: 10px; }
   .lb-scope { display: flex; align-items: center; min-height: var(--hit); white-space: normal; text-overflow: clip; }
   .lb-scope > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.3; }
+}
+@media (max-width: 720px) {
+  .lb { --side: 12px; --capH: 140px; --padB: 96px; }
   /* 提示挪到下面，夹在上一张、下一张中间，中线和按钮对齐（离底边 64px） */
   .lb-hint .k { display: none; }
   .lb-hint .sw { display: inline; }
@@ -109,12 +112,11 @@ html[lang="en"] .lb-c { text-wrap: pretty; }
 }
 /* 手机横屏（3.11「手机横屏」，M3 质检问题 1；比上面 720px 的规则优先，所以写在后面）：照片先占满一屏，
    宽 = (100svh - 108px) × 宽高比（顶上一行 48 + 8 + 标题那一行 36 + 下边 16）。说明只露标题那一行，--capH 固定、不量；
-   照片区上下滚看完说明，没露全时最下面 16px 淡出。按钮回到两边上下居中，提示回到顶上中间，用手机的文字 */
+   照片区上下滚看完说明，没露全时最下面 16px 淡出。按钮回到两边上下居中，提示回到顶上中间。
+   顶上一行放不下时范围名让位，提示不缩（r2 质检问题 1）：提示最窄是自己的字宽（两半里宽的那一半），范围名按上面的规则折两行、加省略号 */
 @media (orientation: landscape) and (max-height: 500px) {
   .lb { --side: 72px; --capH: 36px; --padB: 16px; --lbTop: 48px; --capFit: 0; }
-  .lb-hint { position: static; transform: none; flex: 1; line-height: 1.35; }
-  .lb-hint .k { display: none; }
-  .lb-hint .sw { display: inline; }
+  .lb-hint { position: static; transform: none; flex: 1; min-width: min-content; line-height: 1.35; }
   .lb-prev, .lb-next { top: 50svh; bottom: auto; margin-top: -24px; }
   .lb-prev { left: max(12px, calc(var(--side) / 2 - 24px)); }
   .lb-next { right: max(12px, calc(var(--side) / 2 - 24px)); }
@@ -122,6 +124,16 @@ html[lang="en"] .lb-c { text-wrap: pretty; }
     -webkit-mask-image: linear-gradient(to bottom, var(--mask-solid) calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, var(--mask-solid) calc(100% - 16px), transparent); }
   .lb-fig { flex: none; margin-block: auto; }
   .lb-cap { padding-top: 8px; }
+}
+/* 横屏排法里提示用哪句看是不是触屏（3.11「手机横屏」，组长 2026-12-11）：手机（hover: none）用手机那句；
+   电脑窗口矮到用这种排法时（hover: hover）用电脑那句，窗口又矮又窄（720 宽以下）时把上面 720 的规则换回来 */
+@media (orientation: landscape) and (max-height: 500px) and (hover: none) {
+  .lb-hint .k { display: none; }
+  .lb-hint .sw { display: inline; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (hover: hover) {
+  .lb-hint .k { display: inline; }
+  .lb-hint .sw { display: none; }
 }
 
 /* 降级：不支持模糊时差不多不透明；系统要求减少透明时完全不透明 */
