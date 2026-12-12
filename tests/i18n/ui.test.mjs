@@ -7,7 +7,10 @@ import { UI } from '../../src/i18n/ui.js';
 
 /** 每个键在这种语言下的样子：函数用几组参数各调一次 @param {any} v @returns {string[]} */
 const samples = (v) => (typeof v === 'function' ? [v(1, 3), v(2, 3), v(17, 20)].map(String) : [v]);
-const ARGS = { formatDate: [[{ year: 2025 }], [{ year: 2025, month: 8 }], [{ year: 2025, month: 8, day: 12 }]] };
+const ARGS = {
+  formatDate: [[{ year: 2025 }], [{ year: 2025, month: 8 }], [{ year: 2025, month: 8, day: 12 }]],
+  allSeriesDescription: [[['A']], [['A', 'B', 'C']]],
+};
 
 describe('界面文字表', () => {
   it('每种语言的键完全一样', () => {
@@ -40,5 +43,19 @@ describe('界面文字表', () => {
     assert.equal(UI.en.formatDate({ year: 2025, month: 8, day: 12 }), 'August 12, 2025');
     assert.equal(UI.zh.backTo(UI.zh.home), '返回首页');
     assert.equal(UI.en.backTo(UI.en.home), 'Back to Home');
+  });
+
+  // DESIGN 3.18「图片描述当描述用时，什么时候补句号」（组长 2026-12-11）
+  it('补句号（中文）：结尾是 。！？… 时不补；右引号、右括号、英文字母结尾都补「。」', () => {
+    for (const t of ['天黑了。', '天黑了！', '天黑了吗？', '天黑了……']) assert.equal(UI.zh.sentence(t), t, t);
+    const add = ['招牌上写着『卖诗』', '他说「走吧」', '外滩（局部）', '……箱子上写着 POEMS', '箱子上写着“卖诗”', '外滩 (detail)', '一张照片'];
+    for (const t of add) assert.equal(UI.zh.sentence(t), `${t}。`, t);
+  });
+
+  it('补句号（英文）：结尾是 . ! ? … 时不补，后面还可以跟一个右引号或右括号；直引号、弯引号一样', () => {
+    const keep = ['It got dark.', 'Dark!', 'Dark?', 'And then…', 'Ends with dots...', 'A sign reading "Poems."', 'A sign reading “Poems.”', "A sign reading 'Poems.'", 'A sign reading ‘Poems.’', 'The Bund (detail.)', 'The Bund [sic.]', 'He asked "why?"', 'She said “wow!”'];
+    for (const t of keep) assert.equal(UI.en.sentence(t), t, t);
+    const add = ['At dusk', 'The Bund (detail)', 'The Bund [detail]', "Outside the Smiths'", 'Outside the Smiths’', 'A sign reading "Poems"', 'A sign reading “Poems”', 'Two closings.")', 'Photo 7'];
+    for (const t of add) assert.equal(UI.en.sentence(t), `${t}.`, t);
   });
 });

@@ -18,6 +18,11 @@ import { plain } from './text.js';
  * @property {string} srText 视觉隐藏的读屏说明
  */
 /**
+ * @typedef {object} ShareImageView 分享卡片的图（DESIGN 3.18）：哪张照片、替代文字。网址由 HeadMeta 按母版图名算（src/build/share-image.js）
+ * @property {string} file 母版图文件名
+ * @property {string} alt og:image:alt、twitter:image:alt：这一页的语言，规则和首图轮播一样（cells.js 的 heroAlt）
+ */
+/**
  * @typedef {object} PageMeta
  * @property {Locale} locale
  * @property {string} htmlLang
@@ -25,8 +30,8 @@ import { plain } from './text.js';
  * @property {string[]} ogLocaleAlternates 其他语言的 og:locale
  * @property {string} title <title> 和分享卡片标题
  * @property {string} appName 加到 iPhone 主屏幕时的默认名字：站名（DESIGN 3.17）
- * @property {string} description
- * @property {unknown} [ogImage]
+ * @property {string} description <meta name="description"> 和分享卡片的描述
+ * @property {ShareImageView} [ogImage] 分享卡片的图；404 没有
  * @property {string} canonical 网址（不带域名；布局补上域名）
  * @property {{ locale: Locale, hreflang: string, href: string }[]} alternates 每种语言的同一页（含自己）
  * @property {LangSwitchView} [langSwitch] 只生成一种语言时没有
@@ -62,7 +67,7 @@ export const siteName = (site, locale) => plain(site.catalog.site.title, locale)
  * @param {string} page.description
  * @param {boolean} [page.isHome] 首页（精选的每一页）：没有「返回」；第 1 页的标签页标题只写站名
  * @param {string} [page.titleName] 标签页标题里的名字，不写就是 pageName（翻页时加上第几页）
- * @param {unknown} [page.ogImage]
+ * @param {ShareImageView} [page.ogImage]
  * @returns {PageMeta}
  */
 export function pageMeta(site, locale, { href, pageName, description, isHome = false, titleName, ogImage }) {

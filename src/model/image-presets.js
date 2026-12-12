@@ -105,8 +105,23 @@ export const IMAGE_PRESETS = Object.freeze({
 
 /** @typedef {keyof typeof IMAGE_PRESETS} ImagePresetName */
 
-/** 分享卡片：1200 宽的 JPEG（社交网站不一定认 AVIF、WebP） */
-export const SHARE_IMAGE = Object.freeze({ width: 1200, format: 'jpeg' });
+/**
+ * 分享卡片的图（DESIGN 3.18，F8，M5）：每张照片一张 1200×630 的 JPEG（社交网站不一定认 AVIF、WebP），
+ * 中文页、英文页共用。构建以后由 src/build/share-images.js 从母版图做出来，做法在 src/build/share-image.js。
+ * - cover：宽高比在这个范围里的横图（3:2、16:9 等）居中裁满；竖图、方图、全景图整张放进底色，不裁；
+ *   空出来的两边（或上下）填网站底色 --bg（颜色只写在 tokens.css，出图时从那里读）；
+ * - maxBytes：一张不超过 300KB（WhatsApp 官方上限 600KB，300KB 更稳）。从 quality.start 开始，
+ *   放不下就每次降 quality.step，最低 quality.min。
+ */
+export const SHARE_IMAGE = Object.freeze({
+  width: 1200,
+  height: 630,
+  format: 'jpeg',
+  type: 'image/jpeg',
+  cover: Object.freeze({ min: 1.4, max: 2.4 }),
+  maxBytes: 300 * 1024,
+  quality: Object.freeze({ start: 80, step: 5, min: 50 }),
+});
 
 /** 每页最先看到的那一块：前几张不懒加载（8.6） */
 export const EAGER_COUNT = 6;

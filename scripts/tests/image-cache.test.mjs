@@ -10,7 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { imageCacheKey, pruneImageCache } from '../lib/image-cache.js';
+import { existsSync } from 'node:fs';
+import { imageCacheKey, PRESET_FILES, pruneImageCache } from '../lib/image-cache.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -67,6 +68,13 @@ describe('imageCacheKey：缓存的键', () => {
       assert.notEqual(k.prefix, base.prefix, JSON.stringify(change));
       assert.ok(!k.key.startsWith(base.prefix));
     }
+  });
+});
+
+describe('键的后一段算哪些文件', () => {
+  it('网页图的档位、Photo.astro，还有分享图的做法和底色（M5 F8）；这些文件都在', () => {
+    for (const f of ['src/model/image-presets.js', 'src/components/Photo.astro', 'src/build/share-image.js', 'src/styles/tokens.css']) assert.ok(PRESET_FILES.includes(f), f);
+    for (const f of PRESET_FILES) assert.ok(existsSync(path.join(ROOT, f)), `${f} 不存在`);
   });
 });
 

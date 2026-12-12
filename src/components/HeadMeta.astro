@@ -1,9 +1,15 @@
 ---
 /**
- * 每个普通页面 <head> 里的描述、规范网址、hreflang、分享卡片（ARCHITECTURE.md 2.5、6.4）。
- * Base（有顶栏、页脚的页面）和单张大图页共用。
+ * 每个普通页面 <head> 里的描述、规范网址、hreflang、分享卡片（ARCHITECTURE.md 2.5、6.4；DESIGN 3.18）。
+ * Base（有顶栏、页脚的页面）和单张大图页共用。404 不用它（没有分享卡片）。
+ * 分享图的网址按母版图名和做法的指纹算（src/build/share-image.js），图在构建以后由 share-images.js 出，两边算的是同一个名字。
  */
 import type { PageMeta } from '../views/meta.js';
+import { SHARE_IMAGE } from '../model/image-presets.js';
+import { SHARE_DIR, shareImageName, shareRecipeHash } from '../build/share-image.js';
+import shareRecipeSource from '../build/share-image.js?raw';
+import tokensCss from '../styles/tokens.css?raw';
+import { cssVar } from '../styles/token-value.js';
 
 interface Props {
   meta: PageMeta;
@@ -11,6 +17,12 @@ interface Props {
 const { meta } = Astro.props;
 const absolute = (href: string) => new URL(href, Astro.site).href;
 const xDefault = meta.alternates[0];
+// 网站根路径，以 / 结尾（来自 astro.config 的 base）
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const share = meta.ogImage && {
+  url: absolute(`${base}${SHARE_DIR}/${shareImageName(meta.ogImage.file, shareRecipeHash(shareRecipeSource, cssVar(tokensCss, '--bg')))}`),
+  alt: meta.ogImage.alt,
+};
 ---
 <meta name="description" content={meta.description} />
 <link rel="canonical" href={absolute(meta.canonical)} />
@@ -21,3 +33,22 @@ const xDefault = meta.alternates[0];
 <meta property="og:url" content={absolute(meta.canonical)} />
 <meta property="og:locale" content={meta.ogLocale} />
 {meta.ogLocaleAlternates.map((l) => <meta property="og:locale:alternate" content={l} />)}
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={meta.appName} />
+{
+  share && (
+    <>
+      <meta property="og:image" content={share.url} />
+      <meta property="og:image:width" content={String(SHARE_IMAGE.width)} />
+      <meta property="og:image:height" content={String(SHARE_IMAGE.height)} />
+      <meta property="og:image:type" content={SHARE_IMAGE.type} />
+      <meta property="og:image:alt" content={share.alt} />
+    </>
+  )
+}
+<meta name="twitter:card" content={share ? 'summary_large_image' : 'summary'} />
+{share && <meta name="twitter:image:alt" content={share.alt} />}
+{/* 给 QQ 的（第三方说它读 itemprop，不确定有没有用，DESIGN 3.18） */}
+<meta itemprop="name" content={meta.title} />
+<meta itemprop="description" content={meta.description} />
+{share && <meta itemprop="image" content={share.url} />}
