@@ -193,6 +193,9 @@ export function cellAlt(site, locale, id) {
  * 首图轮播的 alt：还是原来的「图片描述 → 标题 → 所在列表名 第 N 张」（组长 2026-12-09 定）。
  * 最后一档和单张大图页没有标题时的页面标题同一句（`photoInList`；英文 "Photo 7 in Shanghai · Summer Nights"，DESIGN 3.18，组长 2026-12-11）。
  * DESIGN 3.4 的新规则只管照片格子；首图怎么念等 M4 做首页时定。分享卡片的替代文字也用它。
+ * 列表名退回了中文时（英文页上系列名没有英文）不放进去，写 "Photo 7 in this series"：一句英文里夹一段中文，
+ * alt 和分享卡片的 image:alt 都标不了那一段的 lang（DESIGN 第 8 节第 7 条，组长 2026-12-12）。
+ * 图片描述、标题整句退回中文的照旧，带 lang。
  * @param {Site} site @param {Locale} locale @param {string} id
  * @returns {TextView}
  */
@@ -200,8 +203,9 @@ export function heroAlt(site, locale, id) {
   const p = site.photo(id);
   const alt = p.alt ? pickText(p.alt, locale) : p.title ? pickText(p.title, locale) : undefined;
   if (alt) return alt;
+  const ui = UI[locale];
   const list = contextList(site, locale, id);
-  return { text: UI[locale].photoInList(list.title.text, list.ids.indexOf(id) + 1), ...(list.title.lang ? { lang: list.title.lang } : {}) };
+  return { text: ui.photoInList(list.title.lang ? ui.thisSeries : list.title.text, list.ids.indexOf(id) + 1) };
 }
 
 /**

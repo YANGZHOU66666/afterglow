@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EAGER_COUNT } from '../../src/model/image-presets.js';
 import { lastGrapheme, pickParagraphs, pickText } from '../../src/views/text.js';
-import { contextList, heroAlt, listPosition, photoCell, photoContext, photoShot, photoText } from '../../src/views/cells.js';
+import { contextList, heroAlt, listPosition, photoCell, photoContext, photoShot, photoText, shareImage } from '../../src/views/cells.js';
 import { photoDescription, photoPage } from '../../src/views/photo.js';
 import { cellName } from '../../scripts/lib/verify/cell-name.js';
 import { views } from '../../src/views/index.js';
@@ -784,5 +784,130 @@ describe('分享卡片（DESIGN 3.18，F8，M5）', () => {
     assert.equal(zh?.description, `这个系列有 ${s.series('bay-area-dusk').photos.length} 张照片。`);
     assert.equal(en?.description, `${s.series('bay-area-dusk').photos.length} photos in this series.`);
     assert.equal(UI_EN.seriesDescription(1), '1 photo in this series.');
+  });
+});
+
+// M5 质检 F 轮问题 1：英文页上，只给读屏、又标不了 lang 的文字，遇到没有英文的名字不把中文放进去（DESIGN 第 8 节第 7 条，组长 2026-12-12）
+describe('英文页上没有英文的名字：标不了 lang 的读屏文字里不放', () => {
+  const SH = 'shanghai-summer';
+  /** 上海 · 夏夜只写中文名（配置里写成一个字符串） @param {(cfg: any) => void} [more] */
+  const zhName = (more) =>
+    exampleSite((cfg) => {
+      cfg.series.find((/** @type {any} */ x) => x.id === SH).title = '上海 · 夏夜';
+      more?.(cfg);
+    });
+  const s = zhName();
+  const HAN = /\p{Script=Han}/u;
+
+  it('首图轮播：这一张的名字只写「n of M」，系列名链接不写 aria-label，播报不念系列名；有英文名的几张、中文页都和原来一样', () => {
+    const [en] = views.homePages(s, 'en');
+    const [before] = views.homePages(site, 'en');
+    const m = en.hero.slides.length;
+    const shanghai = en.hero.slides.flatMap((x, i) => (x.href === '/afterglow/en/shanghai-summer/' ? [i] : []));
+    assert.equal(shanghai.length, 2, '前提：示例里首图有两张上海');
+    for (const i of shanghai) {
+      const x = en.hero.slides[i];
+      assert.deepEqual(x.series, { text: '上海 · 夏夜', lang: 'zh-CN' }, '看得见的系列名照旧是中文，带 lang');
+      assert.equal(x.label, `${i + 1} of ${m}`);
+      assert.equal(x.dot, `${i + 1} of ${m}`);
+      assert.equal(x.enter, undefined, '不写 aria-label：用链接里看得见、带 lang 的中文名');
+      assert.equal(x.live, `${i + 1} of ${m}: ${x.title?.text}`, '只念有英文的照片标题');
+    }
+    en.hero.slides.forEach((x, i) => {
+      if (!shanghai.includes(i)) assert.deepEqual(x, before.hero.slides[i]);
+    });
+    assert.deepEqual(views.homePages(s, 'zh'), views.homePages(site, 'zh'), '中文页一样');
+  });
+
+  it('首图播报：照片标题也只有中文时只念「n of M」；只有标题没有英文时念「n of M: 系列名」', () => {
+    const both = zhName((cfg) => (cfg.photos['14-shanghai-pudong-skyline-night'].title = '陆家嘴，雨后'));
+    const [en] = views.homePages(both, 'en');
+    const i = en.hero.slides.findIndex((x) => x.photo.id === '14-shanghai-pudong-skyline-night');
+    assert.equal(en.hero.slides[i].live, `${i + 1} of ${en.hero.slides.length}`);
+    const titleOnly = exampleSite((cfg) => (cfg.photos['14-shanghai-pudong-skyline-night'].title = '陆家嘴，雨后'));
+    const [t] = views.homePages(titleOnly, 'en');
+    assert.equal(t.hero.slides[i].live, `${i + 1} of ${t.hero.slides.length}: Shanghai · Summer Nights`);
+    assert.equal(t.hero.slides[i].label, `${i + 1} of ${t.hero.slides.length}: Shanghai · Summer Nights`, '名字里本来就没有标题');
+    const [zh] = views.homePages(both, 'zh');
+    assert.equal(zh.hero.slides[i].live, `第 ${i + 1} 张，共 ${zh.hero.slides.length} 张：上海 · 夏夜，陆家嘴，雨后`, '中文页照旧');
+  });
+
+  it('替代文字的退路（首图、分享卡片）：英文页写 "Photo N in this series"，不带 lang；有英文名时、中文页照旧', () => {
+    const ID = '15-shanghai-nanjing-road-blue-hour';
+    const bare = zhName((cfg) => delete cfg.photos[ID].alt);
+    const n = bare.series(SH).photos.indexOf(ID) + 1;
+    assert.deepEqual(heroAlt(bare, 'en', ID), { text: `Photo ${n} in this series` });
+    assert.equal(shareImage(bare, 'en', ID).alt, `Photo ${n} in this series`);
+    assert.deepEqual(heroAlt(bare, 'zh', ID), { text: `上海 · 夏夜 第 ${n} 张` });
+    const named = exampleSite((cfg) => delete cfg.photos[ID].alt);
+    assert.deepEqual(heroAlt(named, 'en', ID), { text: `Photo ${n} in Shanghai · Summer Nights` });
+    // 图片描述整句只有中文：照旧整句中文、带 lang（不算这一条）
+    assert.deepEqual(heroAlt(site, 'en', MISSING_EN_ALT), { text: site.photo(MISSING_EN_ALT).alt?.zh, lang: 'zh-CN' });
+  });
+
+  it('页名（「返回」、没有标题时的 h1.vh）只有一种语言：没有标题、系列名只有中文的写 "Photo N in this series"；整个名字是中文的标出名字的 lang；<title> 照旧', () => {
+    const ID = '15-shanghai-nanjing-road-blue-hour';
+    const n = s.series(SH).photos.indexOf(ID) + 1;
+    const page = photoPage(s, 'en', ID);
+    assert.equal(page.pageName, `Photo ${n} in this series`, '和替代文字的退路同一句（任务书第四批「8 的补充」）');
+    assert.equal(page.pageNameLang, undefined);
+    assert.equal(page.title, `Photo ${n} in 上海 · 夏夜 · Afterglow`, '标签页标题、分享卡片的标题是给人看的，照旧');
+    const series = views.seriesPages(s, 'en').find((v) => v.id === SH);
+    assert.equal(series?.pageName, '上海 · 夏夜');
+    assert.equal(series?.pageNameLang, 'zh-CN');
+    // 照片标题只有中文：名字是整个标题
+    const T = '13-shanghai-nanjing-road-crossing';
+    const zhTitle = exampleSite((cfg) => (cfg.photos[T].title = '南京路的路口'));
+    assert.equal(photoPage(zhTitle, 'en', T).pageName, '南京路的路口');
+    assert.equal(photoPage(zhTitle, 'en', T).pageNameLang, 'zh-CN');
+    // 有英文的、中文页：照旧，没有名字的 lang
+    assert.equal(photoPage(site, 'en', ID).pageName, `Photo ${n} in Shanghai · Summer Nights`);
+    assert.equal(photoPage(s, 'zh', ID).pageName, `上海 · 夏夜 第 ${n} 张`);
+    assert.equal(photoPage(s, 'zh', ID).title, photoPage(site, 'zh', ID).title);
+    for (const v of views.allPages(site)) assert.equal(/** @type {any} */ (v.view).pageNameLang, undefined, v.path);
+    for (const v of views.allPages(s)) if (v.view.locale === 'zh') assert.equal(/** @type {any} */ (v.view).pageNameLang, undefined, v.path);
+  });
+
+  it('所有文字都只写中文时：英文页上首图的名字、链接名字、播报，分享卡片的替代文字、页名，都没有夹在英文里的中文', () => {
+    /** 配置里每处写了英文、中文里有汉字的，只留中文（照用户只写中文的样子） @param {any} o @returns {any} */
+    const strip = (o) => {
+      if (Array.isArray(o)) return o.map(strip);
+      if (o && typeof o === 'object') {
+        if ('zh' in o && 'en' in o && Object.keys(o).length === 2) return HAN.test(String(o.zh)) ? o.zh : o;
+        return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, strip(v)]));
+      }
+      return o;
+    };
+    const all = exampleSite((cfg) => {
+      Object.assign(cfg, strip(cfg));
+      // 一张既没有图片描述也没有标题的照片放进首图：退路也要查到
+      delete cfg.photos['04-pacific-sunset-purple'].alt;
+      delete cfg.photos['04-pacific-sunset-purple'].title;
+    });
+    const wholeZh = new Set(all.catalog.photos.flatMap((p) => [p.alt?.zh, p.title?.zh]));
+    const [home] = views.homePages(all, 'en');
+    for (const x of home.hero.slides) {
+      for (const v of [x.label, x.dot, x.enter ?? '', x.live]) assert.doesNotMatch(v, HAN, v);
+      assert.ok(!HAN.test(x.photo.alt.text) || (x.photo.alt.lang === 'zh-CN' && wholeZh.has(x.photo.alt.text)), x.photo.alt.text);
+    }
+    assert.ok(home.hero.slides.some((x) => x.photo.alt.text === 'Photo 4 in this series'), '前提：有一张用了退路');
+    for (const { view, path } of views.allPages(all)) {
+      if (view.locale !== 'en' || !('ogImage' in view) || !view.ogImage) continue;
+      const alt = view.ogImage.alt;
+      assert.ok(!HAN.test(alt) || wholeZh.has(alt), `${path}：${alt}`);
+    }
+    // 页名（「返回」、没有标题时的 h1.vh）：只有一种语言，中文的是整个系列名、标题，带名字的 lang
+    const wholeNames = new Set([...all.catalog.series.map((x) => x.title.zh), ...all.catalog.photos.map((p) => p.title?.zh)]);
+    let zhNames = 0;
+    for (const { view, path } of views.allPages(all)) {
+      if (view.locale !== 'en' || !('pageName' in view)) continue;
+      if (!HAN.test(view.pageName)) assert.equal(view.pageNameLang, undefined, path);
+      else {
+        zhNames++;
+        assert.ok(wholeNames.has(view.pageName) && view.pageNameLang === 'zh-CN', `${path}：${view.pageName}`);
+      }
+    }
+    assert.ok(zhNames > 0, '前提：有中文的页名');
+    assert.match(photoPage(all, 'en', '04-pacific-sunset-purple').pageName, /^Photo \d+ in this series$/);
   });
 });

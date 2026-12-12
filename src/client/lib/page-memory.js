@@ -37,7 +37,11 @@ function save(key, value) {
   }
 }
 
-/** @typedef {{ name: string, lang: string }} PageRecord */
+/**
+ * lang：页面的 lang（「返回」认来源页是不是另一种语言用）；
+ * nameLang：名字自己的 lang，和页面不一样时才有（英文页上没有英文的系列名、照片标题，DESIGN 第 8 节第 7 条）
+ * @typedef {{ name: string, lang: string, nameLang?: string }} PageRecord
+ */
 
 /** @returns {Record<string, PageRecord>} */
 function pages() {
@@ -50,11 +54,12 @@ function pages() {
  * @param {string} path 网址的路径部分
  * @param {string} name
  * @param {string} lang 页面的 lang
+ * @param {string} [nameLang] 名字自己的 lang（和页面不一样时）
  */
-export function rememberPage(path, name, lang) {
+export function rememberPage(path, name, lang, nameLang) {
   const all = pages();
   delete all[path]; // 重新放到最后，删旧的时候留着它
-  all[path] = { name, lang };
+  all[path] = nameLang ? { name, lang, nameLang } : { name, lang };
   const paths = Object.keys(all);
   for (const p of paths.slice(0, Math.max(0, paths.length - MAX_PAGES))) delete all[p];
   save(PAGES_KEY, all);

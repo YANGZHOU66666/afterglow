@@ -7,11 +7,17 @@ import { describe, it } from 'node:test';
 import { backTarget } from '../../src/client/lib/back-target.js';
 
 const O = 'https://example.github.io';
-/** @type {Record<string, { name: string, lang: string }>} */
+/** @type {Record<string, { name: string, lang: string, nameLang?: any }>} */
 const SEEN = {
   '/afterglow/': { name: '首页', lang: 'zh-CN' },
   '/afterglow/series/': { name: '全部系列', lang: 'zh-CN' },
   '/afterglow/en/series/': { name: 'All Series', lang: 'en' },
+  // 英文页上退回中文的名字（M5 质检 F 轮）：页面是英文的，名字是中文；两个 lang 分开记
+  '/afterglow/en/shanghai-summer/': { name: '上海 · 夏夜', lang: 'en', nameLang: 'zh-CN' },
+  '/afterglow/en/p/13-shanghai-nanjing-road-crossing/': { name: '南京路的路口', lang: 'en', nameLang: 'zh-CN' },
+  '/afterglow/en/p/17-shanghai-candy-store-night/': { name: 'Photo 7 in this series', lang: 'en' },
+  '/afterglow/shanghai-summer/': { name: '上海 · 夏夜', lang: 'zh-CN' },
+  '/afterglow/en/broken/': { name: 'Broken', lang: 'en', nameLang: 1 },
 };
 /** @param {Partial<Parameters<typeof backTarget>[0]>} p */
 const zh = (p) =>
@@ -75,6 +81,21 @@ describe('backTarget', () => {
     assert.deepEqual(zh({ referrer: `${O}/afterglow/bay-area-dusk/?x=1#p3` }), { back: false }, '锚点、查询参数不影响');
     const all = zh({ here: `${O}/afterglow/all/`, alternates: [`${O}/afterglow/en/all/`], referrer: `${O}/afterglow/all/` });
     assert.deepEqual(all, { back: false }, '全部照片页不写「返回全部照片」');
+  });
+
+  it('名字退回了中文（DESIGN 第 8 节第 7 条，任务书第四批「8 的补充」）：英文页从它进来照样后退，给出名字的 lang；认「刚切换了语言」看的是页面的 lang', () => {
+    /** @param {string} from */
+    const en = (from) =>
+      zh({ here: `${O}/afterglow/en/p/12-shanghai-storefront-dusk/`, home: `${O}/afterglow/en/`, alternates: [`${O}/afterglow/p/12-shanghai-storefront-dusk/`], lang: 'en', referrer: `${O}${from}` });
+    // 英文系列页的名字是中文（系列名只写了中文）：不能当成切换了语言、退回「返回首页」
+    assert.deepEqual(en('/afterglow/en/shanghai-summer/'), { back: true, name: '上海 · 夏夜', nameLang: 'zh-CN' });
+    assert.deepEqual(en('/afterglow/en/p/13-shanghai-nanjing-road-crossing/'), { back: true, name: '南京路的路口', nameLang: 'zh-CN' });
+    assert.deepEqual(en('/afterglow/en/p/17-shanghai-candy-store-night/'), { back: true, name: 'Photo 7 in this series' });
+    assert.deepEqual(en('/afterglow/en/series/'), { back: true, name: 'All Series' }, '名字有英文的照旧');
+    assert.deepEqual(en('/afterglow/en/broken/'), { back: true, name: 'Broken' }, '坏了的当没有');
+    // 切换语言照旧：从中文页（名字一样是「上海 · 夏夜」）来的，不后退
+    assert.deepEqual(en('/afterglow/shanghai-summer/'), { back: false });
+    assert.deepEqual(en('/afterglow/p/12-shanghai-storefront-dusk/'), { back: false });
   });
 
   it('来源地址写坏了：不后退', () => {

@@ -15,7 +15,7 @@ interface Props {
 }
 const { view, chrome } = Astro.props;
 ---
-<Document lang={view.htmlLang} title={view.title} appName={view.appName} pageName={view.pageName}>
+<Document lang={view.htmlLang} title={view.title} appName={view.appName} pageName={view.pageName} pageNameLang={view.pageNameLang}>
   <HeadMeta slot="head" meta={view} />
   <StaticLightbox view={view} chrome={chrome} />
 </Document>

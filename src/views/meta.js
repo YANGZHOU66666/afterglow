@@ -36,6 +36,9 @@ import { plain } from './text.js';
  * @property {{ locale: Locale, hreflang: string, href: string }[]} alternates 每种语言的同一页（含自己）
  * @property {LangSwitchView} [langSwitch] 只生成一种语言时没有
  * @property {string} pageName 「返回」写「返回<名字>」时用
+ * @property {string} [pageNameLang] 名字自己的 lang，和页面不一样时才有：英文页上退回中文的系列名、照片标题。
+ *   名字只有一种语言（夹着中文的「Photo 4 in 上海 · 夏夜」英文页上不用，写「Photo 4 in this series」）；
+ *   下一页的「返回」把名字那段标上这个 lang（DESIGN 第 8 节第 7 条，任务书第四批「8 的补充」）
  * @property {{ href: string, label: string }} [back] 构建时写好的「返回首页」；首页没有
  */
 
@@ -64,13 +67,14 @@ export const siteName = (site, locale) => plain(site.catalog.site.title, locale)
  * @param {object} page
  * @param {(routes: Routes) => string} page.href 这一页在某种语言下的网址
  * @param {string} page.pageName 这一页叫什么（和页面同一种语言）
+ * @param {string} [page.pageNameLang] 名字自己的 lang（退回了另一种语言时）
  * @param {string} page.description
  * @param {boolean} [page.isHome] 首页（精选的每一页）：没有「返回」；第 1 页的标签页标题只写站名
  * @param {string} [page.titleName] 标签页标题里的名字，不写就是 pageName（翻页时加上第几页）
  * @param {ShareImageView} [page.ogImage]
  * @returns {PageMeta}
  */
-export function pageMeta(site, locale, { href, pageName, description, isHome = false, titleName, ogImage }) {
+export function pageMeta(site, locale, { href, pageName, pageNameLang, description, isHome = false, titleName, ogImage }) {
   const ui = UI[locale];
   const routes = site.routes(locale);
   const name = siteName(site, locale);
@@ -88,6 +92,7 @@ export function pageMeta(site, locale, { href, pageName, description, isHome = f
     alternates: site.locales.map((l) => ({ locale: l, hreflang: LOCALES[l].tag, href: href(site.routes(l)) })),
     ...(langSwitch ? { langSwitch } : {}),
     pageName,
+    ...(pageNameLang ? { pageNameLang } : {}),
     ...(isHome ? {} : { back: { href: routes.home(), label: ui.backTo(ui.home) } }),
   };
 }

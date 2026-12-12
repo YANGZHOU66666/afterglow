@@ -6,7 +6,8 @@
  */
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { FROM_KEY, pageReferrer } from '../../src/client/lib/page-memory.js';
+import { FROM_KEY, pageReferrer, recallPage, rememberPage } from '../../src/client/lib/page-memory.js';
+import { backTarget } from '../../src/client/lib/back-target.js';
 
 /** @type {Map<string, string>} */
 const store = new Map();
@@ -76,5 +77,29 @@ describe('来源页表（pageReferrer）', () => {
     assert.equal(Object.keys(all).length, 200);
     assert.equal(all['/afterglow/p/0/'], undefined);
     assert.equal(all['/afterglow/p/204/'], HOME);
+  });
+});
+
+describe('页面名字表：名字的 lang 和页面的 lang 分开记（DESIGN 第 8 节第 7 条，任务书第四批「8 的补充」）', () => {
+  const EN_PHOTO = `${SITE}/afterglow/en/p/12-shanghai-storefront-dusk/`;
+  /** 英文单张大图页上的「返回」 @param {string} referrer */
+  const back = (referrer) =>
+    backTarget({ referrer, here: EN_PHOTO, historyLength: 3, home: `${SITE}/afterglow/en/`, alternates: [`${SITE}/afterglow/p/12-shanghai-storefront-dusk/`], lang: 'en', recall: recallPage });
+
+  it('英文系列页的名字只有中文：记下页面是英文、名字是中文；从它进下一页，「返回」照样后退，名字标中文', () => {
+    rememberPage('/afterglow/en/shanghai-summer/', '上海 · 夏夜', 'en', 'zh-CN');
+    assert.deepEqual(recallPage('/afterglow/en/shanghai-summer/'), { name: '上海 · 夏夜', lang: 'en', nameLang: 'zh-CN' });
+    assert.deepEqual(back(`${SITE}/afterglow/en/shanghai-summer/`), { back: true, name: '上海 · 夏夜', nameLang: 'zh-CN' });
+  });
+
+  it('名字和页面同一种语言：不记名字的 lang', () => {
+    rememberPage('/afterglow/en/series/', 'All Series', 'en');
+    assert.deepEqual(recallPage('/afterglow/en/series/'), { name: 'All Series', lang: 'en' });
+    assert.deepEqual(back(`${SITE}/afterglow/en/series/`), { back: true, name: 'All Series' });
+  });
+
+  it('切换语言照旧：中文页（名字同样是「上海 · 夏夜」）进来的英文页不后退', () => {
+    rememberPage('/afterglow/shanghai-summer/', '上海 · 夏夜', 'zh-CN');
+    assert.deepEqual(back(`${SITE}/afterglow/shanghai-summer/`), { back: false });
   });
 });

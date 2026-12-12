@@ -3,6 +3,8 @@
  * 每一页的 <html> 骨架（ARCHITECTURE.md 6.4、6.5、7.2、7.4）：lang、data-page-name、标题、theme-color、
  * 网站图标和主屏幕上的名字（DESIGN 3.17）、自托管字体（预加载 + @font-face）、
  * 全站样式、切换语言的内联脚本（<head> 一段，<body> 最后一段）、「返回」要的页面名字记录（back.js）。
+ * 名字退回了另一种语言时（英文页上没有英文的系列名、照片标题），data-page-name-lang 写名字自己的 lang：
+ * 下一页的「返回」把名字那段标上它（DESIGN 第 8 节第 7 条）。页面的 lang 另外记（lang 属性）。
  * 普通页面用 Base（再加顶栏、目录、页脚）；404 用它自己摆两种语言的外壳。
  */
 import '../styles/global.css';
@@ -19,15 +21,17 @@ interface Props {
   appName: string;
   /** 「返回」用的页面名字（8.4）；404 没有 */
   pageName?: string;
+  /** 名字自己的 lang（退回了另一种语言时），见上 */
+  pageNameLang?: string;
 }
-const { lang, title, appName, pageName } = Astro.props;
+const { lang, title, appName, pageName, pageNameLang } = Astro.props;
 // 网站根路径，以 / 结尾（来自 astro.config 的 base）
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 // 浏览器地址栏、状态栏的颜色 = 页面底色 --bg（DESIGN 2.1），从 tokens.css 读
 const themeColor = cssVar(tokensCss, '--bg');
 ---
 <!doctype html>
-<html lang={lang} data-page-name={pageName}>
+<html lang={lang} data-page-name={pageName} data-page-name-lang={pageName ? pageNameLang : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
