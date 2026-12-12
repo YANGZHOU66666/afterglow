@@ -1,12 +1,10 @@
 ---
 /**
- * 首页的内联脚本（ARCHITECTURE.md 6.5）：client/carousel-dom.js 剥掉 export，内联进 <head>，调用 installHome(window)，
+ * 首页的内联脚本（ARCHITECTURE.md 6.5）：client/carousel-dom.js 剥掉 export，内联进 <head>（构建时压缩，InlineScript），调用 installHome(window)，
  * 登记 __agHero、__agDeck。HeroCarousel、SeriesDeck 在容器后面各放一行调用，第一次显示前设好轮播第几张、暂停按钮、
  * 顶栏透明、卡片滑到哪里。只有首页（精选的每一页）放它，每页一次。
  */
 import source from '../client/carousel-dom.js?raw';
-import { inlineScript } from '../core/inline-script.js';
-
-const code = inlineScript(source, 'installHome(window);');
+import InlineScript from './InlineScript.astro';
 ---
-<script is:inline set:html={code} />
+<InlineScript source={source} call="installHome(window);" />

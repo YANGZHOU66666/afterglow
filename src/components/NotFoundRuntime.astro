@@ -1,12 +1,12 @@
 ---
 /**
- * 404 的内联脚本（ARCHITECTURE.md 6.4、6.5）。src/client/not-found-runtime.js 剥掉 export 内联进页面，不引用外部文件：
+ * 404 的内联脚本（ARCHITECTURE.md 6.4、6.5）。src/client/not-found-runtime.js 剥掉 export 内联进页面（构建时压缩，InlineScript），不引用外部文件：
  * 404 会在任意错误网址上显示，内联的就不用管路径。
  * - part="head"：按网址定显示哪种语言（改 <html lang>），加上「只显示和 <html lang> 一样的那一块」的样式；
  * - part="end"：<body> 最后一行调用：换标题、接管语言按钮。
  */
 import source from '../client/not-found-runtime.js?raw';
-import { inlineScript } from '../core/inline-script.js';
+import InlineScript from './InlineScript.astro';
 import type { NotFoundView } from '../views/pages.js';
 
 interface Props {
@@ -15,13 +15,13 @@ interface Props {
 }
 const { view, part } = Astro.props;
 const variants = view.variants.map((v) => ({ home: v.home.href, lang: v.htmlLang }));
-const head = inlineScript(source, `nfHead(window,${JSON.stringify(variants)});`);
+const call = `nfHead(window,${JSON.stringify(variants)});`;
 // 有脚本时只显示和 <html lang> 一样的那一块；没有脚本时两块都显示（NotFound.astro 的样式管）
 const css = variants.map((v) => `html.js[lang="${v.lang}"] [data-nf-block]:not([lang="${v.lang}"]){display:none}`).join('');
 ---
 {part === 'head' ? (
   <>
-    <script is:inline set:html={head} />
+    <InlineScript source={source} call={call} />
     <style is:inline set:html={css}></style>
   </>
 ) : (

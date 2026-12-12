@@ -84,7 +84,9 @@ const ALLOWED = {
   'src/pages': ['src/data', 'src/views', 'src/views/site', 'src/templates', 'src/layouts', 'astro'],
   'src/templates': ['src/model', 'src/components', 'src/layouts', 'src/styles', 'src/client', 'src/client/lib', 'astro'],
   'src/layouts': ['src/model', 'src/components', 'src/styles', 'src/client', 'src/client/lib', 'astro'],
-  'src/components': ['src/model', 'src/components', 'src/styles', 'src/client', 'src/client/lib', 'src/core', 'astro'],
+  'src/components': ['src/model', 'src/components', 'src/styles', 'src/client', 'src/client/lib', 'src/core', 'src/build', 'astro'],
+  // 构建时才运行的工具（M5：内联脚本压缩）：只有组件的 frontmatter 用，只能引用 vite（astro 自带）
+  'src/build': ['pkg:vite'],
   'src/client': ['src/core', 'src/client/lib'],
   'src/client/lib': ['src/core'],
   'scripts/lib': ['src/core', 'src/model', 'src/i18n/locales', 'node', 'pkg:sharp', 'pkg:exifr', 'zod', 'site.config'],

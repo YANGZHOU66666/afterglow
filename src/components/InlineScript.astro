@@ -1,0 +1,20 @@
+---
+/**
+ * 一段内联脚本（ARCHITECTURE.md 7.3、8.6）：把只有 export function 的源文件剥掉 export、包进立即执行的函数、最后调用
+ * （core/inline-script.js），构建时再压缩（build/minify-script.js，M5）。astro dev 时不压缩，页面源码照旧好读。
+ * 等高行、首页、切换语言到达、404 这四段内联脚本都经过这里；verify-dist 检查 dist 里的内联脚本都压缩过。
+ */
+import { inlineScript } from '../core/inline-script.js';
+import { minifyScript, namesIn } from '../build/minify-script.js';
+
+interface Props {
+  /** 源文件内容（?raw 读进来的） */
+  source: string;
+  /** 最后执行的调用，例如 "installHome(window);"。里面写到的名字压缩时不改（namesIn） */
+  call: string;
+}
+const { source, call } = Astro.props;
+const code = inlineScript(source, call);
+const out = import.meta.env.PROD ? minifyScript(code, namesIn(call)) : code;
+---
+<script is:inline set:html={out} />

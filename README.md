@@ -109,5 +109,7 @@ originals/
 
 ## 部署
 
-`.github/workflows/deploy.yml`：推送到 `main` 后用 `withastro/action` 构建，跑一遍 `npm run verify`，通过后部署到 GitHub Pages。
+`.github/workflows/deploy.yml`：推送到 `main` 后先跑 `npm test` 和类型检查，再构建、跑一遍 `npm run verify`，通过后部署到 GitHub Pages。
+`npm run verify` 还查体积：每页脚本 ≤ 28KB、样式 ≤ 40KB、HTML ≤ 150KB；每张照片的网页图（各档宽度、AVIF 和 WebP 加起来）超过 1.8MB 提醒、超过 3MB 报错，说明是哪张、可以怎么减；整站超过 700MB 提醒、超过 950MB 报错（ARCHITECTURE 5.3、8.6）。
+处理好的网页图存在 GitHub Actions 自带的缓存里（`scripts/image-cache.mjs`），只改了文字时不重新处理图片；换了照片只处理变了的；升级 sharp 或 Astro 以后全部重新处理一遍（ARCHITECTURE 5.3）。
 仓库设置 → Pages → Source 要选「GitHub Actions」。
