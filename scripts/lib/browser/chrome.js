@@ -217,14 +217,18 @@ async function connect(proc, profile, noFrames) {
     }
     for (const l of listeners) l(d);
   });
-  /** 超时就报出是哪条命令；命令本身没有结果的照样返回（调用方看 result） @param {string | null} sessionId @param {string} method @param {object} [params] @returns {Promise<any>} */
-  const sendTo = (sessionId, method, params = {}) =>
+  /**
+   * 超时就报出是哪条命令；命令本身没有结果的照样返回（调用方看 result）
+   * @param {string | null} sessionId @param {string} method @param {object} [params] @param {number} [timeout] 最多等多久，默认 SEND_TIMEOUT_MS
+   * @returns {Promise<any>}
+   */
+  const sendTo = (sessionId, method, params = {}, timeout = SEND_TIMEOUT_MS) =>
     new Promise((resolve, reject) => {
       const n = ++id;
       const timer = setTimeout(() => {
         pending.delete(n);
-        reject(new Error(`Chrome 没有回应 ${method}（等了 ${SEND_TIMEOUT_MS / 1000} 秒）`));
-      }, SEND_TIMEOUT_MS);
+        reject(new Error(`Chrome 没有回应 ${method}（等了 ${timeout / 1000} 秒）`));
+      }, timeout);
       pending.set(n, (/** @type {any} */ d) => {
         clearTimeout(timer);
         resolve(d);
@@ -235,8 +239,8 @@ async function connect(proc, profile, noFrames) {
   const attached = await sendTo(null, 'Target.attachToTarget', { targetId: created.result.targetId, flatten: true });
   const sessionId = attached.result.sessionId;
   return {
-    /** @param {string} method @param {object} [params] */
-    send: (method, params) => sendTo(sessionId, method, params),
+    /** @param {string} method @param {object} [params] @param {{ timeout?: number }} [o] timeout：这一条最多等多久（默认 30 秒） */
+    send: (method, params, o) => sendTo(sessionId, method, params, o?.timeout),
     /**
      * 发给整个浏览器（不是这个标签页）或者别的标签页：例如发现新标签页（按着 Cmd 点链接打开的）、接上它（M3）
      * @param {string} method @param {object} [params] @param {string} [session] 别的标签页接上后的 sessionId；不给是整个浏览器

@@ -7,10 +7,28 @@
  * - 只比较两次都有的照片；列表（系列、精选、轮播）里也只比较两次都有的照片之间的先后；
  * - 封面因为加了、删了照片而变（默认用第一张），不算；
  * - 换了图的照片，照片里自带的拍摄参数、拍摄时间跟着变，不算。
+ *
+ * 对象里字段的先后不算（从 catalog.json 读出来的和新算出来的，字段先后可能不一样，M5 质检 C 轮问题 1）；
+ * 数组的先后照旧算：排序改了就是改动。
  */
 
 /** @typedef {import('../../../src/model/catalog-schema.js').Catalog} Catalog */
 /** @typedef {import('../../../src/model/catalog-schema.js').CatalogPhoto} CatalogPhoto */
+
+/**
+ * 对象的字段按名字排好、数组的先后不动，拿来比：只是字段先后不同的两份，转成的字符串一样
+ * @param {unknown} v
+ * @returns {unknown}
+ */
+export function sortKeys(v) {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v === null || typeof v !== 'object') return v;
+  return Object.fromEntries(
+    Object.keys(v)
+      .sort()
+      .map((k) => [k, sortKeys(/** @type {Record<string, unknown>} */ (v)[k])]),
+  );
+}
 
 /** 图片本身的字段：不算文字 */
 const IMAGE_FIELDS = new Set(['file', 'width', 'height', 'placeholder', 'color', 'possiblyDamaged', 'sourceHash', 'pipeline']);
@@ -36,7 +54,7 @@ export function diffCatalog(prev, next) {
   /** 只留文字和排序 @param {Catalog} c */
   const project = (c) => {
     const keep = (/** @type {string[]} */ ids) => ids.filter((id) => common.has(id));
-    return JSON.stringify({
+    return JSON.stringify(sortKeys({
       site: c.site,
       settings: c.settings,
       home: { featured: keep(c.home.featured), series: c.home.series.filter((id) => commonSeries.has(id)), hero: c.home.hero.filter((h) => common.has(h.photo)) },
@@ -53,7 +71,7 @@ export function diffCatalog(prev, next) {
         ),
       about: c.about,
       links: c.links,
-    });
+    }));
   };
   return { added, removed, updated, textChanged: project(prev) !== project(next) };
 }
