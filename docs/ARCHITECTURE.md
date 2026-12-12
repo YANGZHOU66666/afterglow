@@ -129,8 +129,8 @@
 | `src/views/` | `src/core`、`src/model`、`src/i18n` | `astro:*`、`node:*`、`src/data`、组件 |
 | `src/data/site-data.js` | `src/model`（检查格式）、`src/views/site.js`（`createSite`）、`site.config.mjs`、Vite 的 `import.meta.glob` | 其他视图、组件 |
 | `src/pages/` | `src/data`、`src/views`、`src/templates`、`src/layouts` | 直接读 `catalog.json`、自己拼网址 |
-| `src/templates/`、`src/layouts/`、`src/components/` | `src/model`（只用类型和图片档位）、`src/components`、`src/client`（写在 `<script>` 里）；组件另外可以用 `src/core`（`inline-script`）、`src/build`（只有 `InlineScript.astro`） | `src/data`、`src/views`、`src/i18n`（数据和文字都从 props 进来） |
-| `src/build/`（M5） | `vite`（astro 自带的，不另装） | 其他一切。只在构建时运行（组件的 frontmatter 里），不进浏览器 |
+| `src/templates/`、`src/layouts/`、`src/components/` | `src/model`（只用类型和图片档位）、`src/components`、`src/client`（写在 `<script>` 里）；组件另外可以用 `src/core`（`inline-script`）、`src/build`（`InlineScript.astro` 压缩内联脚本，`HeadMeta.astro` 算分享图的网址） | `src/data`、`src/views`、`src/i18n`（数据和文字都从 props 进来） |
+| `src/build/`（M5） | `vite`（astro 自带的，不另装）、`sharp`、`node:` 模块、`src/model`（图片档位、母版图文件夹）、`src/styles`（底色 `--bg`） | 其他一切。只在构建时运行（组件的 frontmatter 里、`astro.config.mjs` 的集成），不进浏览器 |
 | `src/client/*.js` | `src/core`、`src/client/lib` | 其他 `src/client/*.js`、`src/model`、`src/views`、`src/i18n` |
 | `scripts/lib/` | `src/core`、`src/model`、`src/i18n/locales.js`、`node:*`、sharp、exifr | `src/views`、`src/templates`、`src/components`、`src/pages`、`src/client` |
 
@@ -302,6 +302,8 @@ flowchart LR
 | `src/templates/*Page.astro` | 每种页面一个模板：拿到视图，摆放组件 | 不取数据 |
 | `src/layouts/Base.astro` | `<html>` 外壳：`lang`、head（标题、描述、分享卡片、`hreflang`、字体、tokens）、顶栏、目录、页脚、`data-page-name`；页脚后面的 `dialog` 插槽放大图的外壳（M3） | head 里每页一样的那几条在 `HeadMeta.astro`，单张大图页没有顶栏、页脚，直接用它（M3） |
 | `src/components/*.astro` | 只接收 props，不取数据、不挑语言（清单见第 7 节） | — |
+| `src/build/share-image.js`（M5 F8） | 分享卡片的图怎么做：`shareLayout`（裁满还是放进底色）、`renderShareImage`（sharp 由调用的人交进来）、`shareImageName`、`shareRecipeHash`（做法的指纹） | `HeadMeta.astro` 用它算网址（源码由 `?raw` 读进来算指纹），`share-images.js` 用它出图，`verify-dist` 用它对照，第 5.3 节 |
+| `src/build/share-images.js`（M5 F8） | Astro 的集成：`astro:build:done` 时给母版图文件夹里每张照片出一张分享图，放进 `dist/_astro/`，有缓存就用缓存 | `astro.config.mjs` 用，第 5.3 节 |
 | `src/build/minify-script.js`（M5） | 内联脚本构建时压缩：`minifyScript`（Vite 自带的 `minifySync`，也就是 rolldown 的 oxc 压缩器，和压缩打包脚本的是同一个）、`namesIn`（调用里写到的名字不改） | 只有 `InlineScript.astro` 用，第 7.3 节 |
 | `src/styles/tokens.css`、`global.css` | 设计变量、基础样式 | 第 7.4 节 |
 
@@ -612,8 +614,15 @@ originals/
 | 首图轮播 | 960、1600、2400 | `100vw` | 第一张不懒加载，首页第 1 页它还加 `fetchpriority="high"`；其余懒加载 |
 | 系列卡片 | 400、800 | 卡片宽度 | 懒加载；全部系列页上前几张同格子的规则 |
 | 目录里的小图 | 120、240 | `48px`：显示的宽度（`tokens.css` 的 `--thumb-w`，测试对照）。1 倍屏、2 倍屏下载 120，3 倍屏 240（M1 质检问题 3） | 懒加载 |
-| 分享卡片 | 1200 JPEG | — | — |
+| 分享卡片（M5 F8） | 1200×630 一张 JPEG，≤ 300KB（`SHARE_IMAGE`） | —（不在页面上显示，只写在 `og:image`） | — |
 
+- **分享卡片的图**（M5 F8，DESIGN 3.18）：
+  - 每张照片一张 1200×630 的 JPEG，中文页、英文页共用。宽高比 1.4–2.4 的横图居中裁满；竖图、方图、全景图按比例缩到正好放进去，空出来的地方填网站底色 `--bg`（从 `tokens.css` 读）。图上没有字。质量从 80 开始，放不下 300KB 就每次降 5，最低 50（示例 17 张都是 80，41–176KB，共 1.57MB）。sharp 默认不写 EXIF、ICC。
+  - **不用 Astro 的 `<Picture>`、`getImage` 出**：竖图、全景图要补边补满 1200×630，Astro 的 sharp 服务没有这种缩放（`fit: contain` 只缩小、不补边）。换自己的图片服务也不行：Astro 给网页图起的文件名里有图片服务的名字，一换所有网页图都改名，页面就不是原样了。
+  - 所以 `astro.config.mjs` 里加了一个集成（`src/build/share-images.js`），在 `astro:build:done` 时给母版图文件夹里的每张照片出一张（每张照片都有单张大图页，都用得到），放进 `dist/_astro/`，和别的网页图在一起。不新加文件夹，系列 id 能用的名字不变。
+  - **文件名**：「母版图名.share-〔做法的指纹〕.jpg」。指纹是 `src/build/share-image.js` 的源码、`SHARE_IMAGE` 和底色合起来的 8 位：做法改了网址就变，App 会重新抓；母版图换了，母版图名里的指纹也变。页面上的网址由 `HeadMeta.astro` 用同样的函数算（源码、`tokens.css` 由 `?raw` 读进来），所以两边一定一样，`verify-dist` 也照样算一遍对照。
+  - **缓存**：和 Astro 的网页图放在同一个缓存文件夹（`node_modules/.astro/assets/`），文件名和 `dist/_astro/` 里的一样，同名就直接拿来用。CI 的图片缓存（下面「时间和缓存」）不用改路径，整理缓存的规则（`dist/_astro/` 里没有同名文件就删）也照样适用；缓存键的后一段多算 `share-image.js` 和 `tokens.css`。出一张约 20 毫秒，17 张 0.4 秒。
+  - **体积**：不算进每张照片的预算（它有自己的 300KB 上限）；整站体积和「约能放多少张」算进去了。加上分享图以后 `dist/` 是 15.78MB，照这个平均整站约能放 1,020 张。
 - **格式**：AVIF + WebP。回退图用 WebP，不再另出 JPEG：Chrome 和 Safari 都支持 WebP，这样每张照片能省约 200KB。
 - **大图**：格子的 `srcset` 一直到 2400。大图直接用格子上的 `srcset`，不用另外再出一套图，大图因此比 1600px 大，满足 PLAN 的要求。`sizes` 不写 `100vw`，写照片在大图里实际显示的像素宽（M3：脚本按照片区的大小和宽高比算，说明多高照片就缩多少，`lightbox.js` 的 `widthFor`）：竖图只占屏幕的一小块，写 `100vw` 会在 2 倍屏上多下载一两档。单张大图页没有脚本，`sizes` 按 CSS 的同一个公式写（`StaticLightbox.astro`）。`check:browser` 量了下载的那一档够不够清楚。
 
@@ -636,7 +645,7 @@ originals/
   - **原来**用 `withastro/action` 自带的缓存，确实有用：最近 3 次部署（合并 M3、r2、r3）192 个文件全部用缓存，构建那一步 8–13 秒；M4 那次新出 90 个文件，图片处理 66 秒。但是：键是提交号，每次部署另存一份（每份约 38MB）；键里没有 sharp 版本，升级 sharp 后旧图照样被拿来用；换掉的照片和 `npm test` 里测试用的图（`release.test` 的临时仓库链接到同一个 `node_modules`）一直跟着缓存存下去，缓存 38MB，用到的只有 14MB。
   - **M5 起**部署流程自己管这份缓存（`deploy.yml`、`scripts/image-cache.mjs`、`scripts/lib/image-cache.js`），GitHub Actions 自带的缓存，免费，build 这一步不加权限：
     - 键的前一段：系统、sharp 和 libvips 的版本、Astro 的版本、`astro.config` 的图片设置（编码参数写在那里时，Astro 的文件名不变）。前一段不一样，旧缓存一律不用，全部重新处理；
-    - 键的后一段：母版图（文件名和内容）和图片档位（`image-presets.js`、`Photo.astro`）的指纹。只有后一段不一样时，取回最近的一份，Astro 只处理变了的，处理完存一份新的；
+    - 键的后一段：母版图（文件名和内容）、图片档位（`image-presets.js`、`Photo.astro`）和分享图的做法（`src/build/share-image.js`、`tokens.css`，M5 F8）的指纹（`scripts/lib/image-cache.js` 的 `PRESET_FILES`）。只有后一段不一样时，取回最近的一份，Astro 只处理变了的，处理完存一份新的；
     - 两段都一样（只改了文字、代码）：整份取回，不再存；
     - 存之前删掉这次构建没用到的图（`image-cache.mjs prune`）。
   - **本机模拟**（示例 17 张，192 个文件）：删掉缓存构建 29.9 秒（其中图片 29.1 秒），取回缓存后 2.0 秒，缺一张照片的 16 个文件时 5.1 秒；三次输出逐字节一样，也和 main 的构建一样。
@@ -721,7 +730,7 @@ originals/
 | 语言按钮（F14） | 顶栏「目录」左边，写「中 / EN」：两种语言都写，当前语言亮（决定 16，DESIGN 3.16）。整个是一个普通链接，去另一种语言的同一页；带 `hreflang`；「中」「EN」各带自己的 `lang`；后面一段视觉隐藏的读屏说明，用这一页的语言（「，切换到英文」「, switch to Chinese」）。不用 `aria-label`，语音控制说「点 EN」也能点到 | 数据：`PageMeta.langSwitch`（`LangSwitchView`，`views/meta.js` 用 `routes` 和 `LOCALES` 算出来）；组件：`LangSwitch.astro` |
 | 「目录」按钮和「关闭」的文字槽 | 「目录」按钮按最宽的词定宽，两条杠在最右边，打开后 ✕ 在同一个位置，切换语言后什么都不挪（决定 13，DESIGN 3.1）。做法：按钮里叠放所有语言的「目录」「关闭」「Contents」「Close」，只显示当前那个，其余的看不见、读屏也不读，只用来撑宽。抽屉的「关闭」同样叠放「关闭」「Close」。大图的「关闭」也是 ✕ 在右边，只是样式 | 数据：`ChromeView.slots`（`views/chrome.js` 从每种语言的界面文字取，网站只开中文时只有中文的词）；组件：`TopBar.astro`、`Drawer.astro` |
 | 站点地图 | 继续用 M0 的 `@astrojs/sitemap`，打开它的 `i18n` 选项（默认语言 zh，en 在 `/en/` 下）。它会给每个网址写上另一种语言的对应网址。语言表从 `locales.js` 读，不另外写 | `astro.config.mjs` |
-| 分享卡片（F8） | 标题、描述用这一页的语言；`og:locale` 是 `zh_CN` 或 `en_US`，另一种写成 `og:locale:alternate` | `PageMeta`、`locales.js` |
+| 分享卡片（F8） | 标题、描述、图的替代文字用这一页的语言；`og:locale` 是 `zh_CN` 或 `en_US`，另一种写成 `og:locale:alternate`。图两种语言共用一张（M5，DESIGN 3.18）：单张大图页用这张照片，系列页用封面，首页（每一页）、全部系列、全部照片（每一页）、关于用首屏轮播的第一张（`siteShareImage`，没有首图时退到精选第一张）；404 不加。替代文字的规则和首图轮播一样（`heroAlt`）。描述改了三处：照片没写说明时用图片描述（补句号），再没有用主系列介绍的第一段；全部系列写「N 个系列：……」；系列没写介绍时写「这个系列有 N 张照片。」 | `PageMeta.ogImage`（`ShareImageView`：母版图名、替代文字）、`views/cells.js`、`views/photo.js` 的 `photoDescription`、`HeadMeta.astro`、`locales.js` |
 | 「返回」（丁）的名字 | 每页写自己的名字，天然是这一页的语言；切换语言后的第一页不使用上一页（另一种语言）的名字（第 8.4 节） | `PageMeta.pageName` |
 | 404 | 见下 | `views/not-found.js` |
 
@@ -953,7 +962,7 @@ const { view, chrome } = Astro.props;
 | `SeriesDeck.astro`、`SeriesCard.astro` | `HomeView.series`：卡片、「N 个」（全站系列数）、列不下时最后一张「查看全部」（`AllSeriesCardView`：去哪、一共几个、还有几个没列出；不放图，深灰整块，右上圆圈箭头、左下大字，r2 起原来的 2×2 拼图和挑选规则作废）；列表后面一行调用 | `deck`、首页内联脚本 |
 | `Lightbox.astro` | 大图的外壳（有格子的页面每页一份，放在 `Base` 的 `dialog` 插槽，内容由脚本填）；按钮的文字、读屏说明的模板按页面语言写好 | `lightbox` |
 | `StaticLightbox.astro` | 单张大图页：`PhotoView`，样子和大图一样（共用 `styles/lightbox.css`），内容在构建时写好；整块是 `main`（不是对话框）。上一张、下一张、「关闭」、语言按钮都是普通链接，到头的那一个是不带 `href` 的 `<a role="link" aria-disabled="true">`；标题行是 `div.lb-head`（`h1.lb-t` 和拍摄年月 `span.lb-x`，年月不在 h1 里），没有标题时 `h1.vh` 写「上海 · 夏夜 第 4 张」；没有「来自」。手机上没有脚本时上一张、下一张放在底部（DESIGN 3.11 单张大图页，组长 2026-12-11 定甲） | `photo-page` |
-| `HeadMeta.astro` | `PageMeta`：描述、规范网址、另一种语言、分享卡片。`Base` 和单张大图页都用 | — |
+| `HeadMeta.astro` | `PageMeta`：描述、规范网址、另一种语言、分享卡片（M5：`og:type`、`og:site_name`，`og:image` 和宽、高、类型、替代文字，`twitter:card`、`twitter:image:alt`，给 QQ 的三条 `itemprop`；DESIGN 3.18 的标签表）。分享图的网址按 `src/build/share-image.js` 算。`Base` 和单张大图页都用；404 不用 | — |
 | `NotFound.astro` | `NotFoundView`：每种语言一块，各带顶栏、目录、页脚。两块的顶栏、页脚是同样的地标，各带名字「中文」「English」（`regionLabel`，来自 `LOCALES` 的 `name`），读屏分得开（M1 质检问题 6） | 内联的一小段（6.4 节） |
 
 规则：
@@ -1402,9 +1411,11 @@ const { view, chrome } = Astro.props;
 | r2 质检的 3 条小调整（r3） | 顶上一行：手机横屏 480×320、568×320、640×360、667×375、740×360、844×390、932×430（触屏）和电脑矮窗口 1280×480、800×450、640×360 × 单张大图页、开着的大图 × 中英文，范围名依次换成每个真系列名和两个故意加长的名字：提示 `min-width` 是 `min-content`、字不出格子、离语言按钮 12px / 「关闭」的字 22px 以上不叠，两半各自一行、最多两行、在顶上一行里；范围名最多两行（line-clamp 2），「n / N」跟在右边不缩不折行；间隔 12 / 10px；没有横向滚动；真系列名在 568 宽以上的手机、800 宽以上的电脑窗口不截断。提示用哪句：触屏是手机那句，电脑（矮窗口和 1280×800）是电脑那句，都和 `ui.js` 一样分两段；打开时电脑念整句、手机只念前一句。键盘：1280×480 电脑、667×375 手机，焦点在大图本身时 ↓ ↑ Page Down / Page Up Home End 滚到该到的位置、不换张不关，焦点在「关闭」、上一张、下一张上也一样，换张后回到顶上、End 照样能滚，焦点在「来自」上时不拦；1280×800 正常排法按了什么也不发生、后面的页面不动 | `npm run check:browser` 的第十段，约 1 分钟。拿 r2 的构建（和 main 0e050b6 一样）跑会报 423 项：47 处提示压到右边、12 处提示用错句、24 处按键不滚、6 处读屏念错句，其余是提示的最小宽和范围名在 720 宽以上的横屏只有一行。Chrome 单例目录的清理有单元测试（`scripts/tests/chrome-cleanup.test.mjs`） | 工程 |
 | 检查不会卡住 | `check:browser` 每一步最多 90 秒、整个最多 15 分钟、发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，关掉 Chrome，退出码 1（M2 质检问题 5）。每一段一开始就换上这一段的步名（「读屏名字：准备（打开 Chrome、开启无障碍功能）」），准备工作卡住时报得对（问题 6）。正常结束、出错、超时都等 Chrome 退出后删掉它的临时资料夹（`afterglow-chrome-*`，每个 50–130MB，问题 7）。Chrome 自己还会在系统临时目录建一个单例目录（macOS 上是 `com.google.Chrome.*`，放 `SingletonSocket`、`SingletonCookie`），被结束进程时不删：启动后从资料夹里的 `SingletonSocket` 链接记下是哪一个，退出后里面只有单例那几样才删，不会认错别人的 Chrome 的；另外加 `--disable-component-update`，组件下载器不再留下空的 `com.google.Chrome.chrome_chrome_url_fetcher_.*`（r3，r2 质检）；中途按 Ctrl+C、被结束（SIGINT、SIGTERM）也一样收尾，退出码 130、143 | 用两份故意卡住的副本验过：一步永远不结束（看门的计时器）、一条命令 Chrome 永远不回应（出错）；跑到一半发 SIGINT、SIGTERM，和像终端按 Ctrl+C 那样发给整组进程 | 工程 |
 | M5 性能（构建） | 内联脚本：压缩后照样运行、调用里的名字不改、压缩前后算出来的一样（`justifyRows` 等 2000 组随机输入）、用的是 astro 自带的 vite；`dist/` 里的内联脚本都压缩过。图片缓存：键的哪一段跟着什么变（母版图、档位只变后一段，sharp、libvips、Astro 的版本、图片设置变前一段）、整理缓存只删没用到的、部署流程里取回 → 构建 → 整理 → 存 → 检查 → 上传的顺序、键对上时不再存、build 没有写权限。每张照片的体积：1.8MB 提醒、3MB 报错、平均超过 0.9MB 提醒，说清是哪张、哪一档、怎么减 | `tests/build/minify-script.test`、`scripts/tests/image-cache.test`、`workflow.test`、`photo-size.test`；`verify-dist`；`check:browser` 在压缩过的构建上全部重跑。缓存在本机模拟过：删掉缓存构建、取回缓存再构建，输出逐字节一样（5.3） | 工程 |
+| M5 分享卡片（F8） | 每种页用哪张图、替代文字（和首图轮播同一规则）、描述改的三处（中英文、退回中文时补中文句号、已有句末标点不补）、全部系列的描述；分享图：裁满还是放进底色（1.4、2.4 两头）、照 EXIF 方向摆正以后再定、1200×630、没有元数据（原图带 EXIF、GPS 也不留）、两边是 `--bg`、噪点图降质量；出图第一次全新做、第二次全用缓存且一样，文件名和页面上算的一样；做法、底色变了指纹就变；缓存键算进 `share-image.js`、`tokens.css`；verify 的标签、图片检查 | `tests/build/share-image.test`、`scripts/tests/share-card.test`、`views.test`、`image-cache.test`；`verify-dist`（故意删掉标签、删掉一张图、多放一张、把一张撑到 383KB、404 加标签，都报出来）；`check:browser` 全部重跑。缓存在本机模拟过：没有缓存 31.5 秒，有缓存 1.1 秒（分享图全部用缓存），缺一张照片 4.3 秒（分享图新做 1 张），输出逐字节一样 | 工程 |
 
 **`verify-dist` 加的检查**：
 - **页面齐全**：网址表里的每个网址，`dist/` 里都有页面；`dist/` 里也没有多出来的页面。
+- **分享卡片**（M5 F8，`scripts/lib/verify/share-card.js`）：每页（404 除外）DESIGN 3.18 的标签正好各一条，标题、描述、站名、图的网址（完整的 https 网址）、替代文字和视图一样；用到的分享图都在 `dist/_astro/` 里，`dist/` 里的分享图都有页面用；每张 1200×630 的 JPEG、≤ 300KB、没有元数据；404 没有 `og:`、`twitter:`、`itemprop` 标签。分享图不算进每张照片的预算，另打一行合计和最大的一张。
 - **每页都有**：`<title>`、描述、分享图、`data-page-name`、和网址前缀一致的 `lang`、一个等于 `--bg` 的 `theme-color`、写在 HTML 里的 `<link rel="expect">`，网站图标的三条 `<link>`（顺序、属性照 `SITE_ICONS`）和一个写站名的 `apple-mobile-web-app-title`（404 也有）；图标文件在 `dist/` 里。
 - **跨页过渡的开关**：每页 `<head>` 里正好一段内联的 `@view-transition`，在所有外部样式之前；`dist/_astro/` 的样式文件里没有（6.5）。
 - **结构和读屏**（M1 质检问题 4–6）：
@@ -1701,6 +1712,7 @@ afterglow.json 第 31 行：精选里的「01-sf-golden-gat」找不到这张照
 
 **不加任何新依赖。**
 
+- M5 F8：分享卡片的图用 `sharp` 出（同步照片早就在用它），不另加依赖，也不用外部出图服务。
 - M5：内联脚本构建时压缩用 `vite` 导出的 `minifySync`（rolldown 的 oxc 压缩器）。vite 是 astro 自带的依赖，没有写进 `package.json`；`tests/build/minify-script.test` 核对引用到的就是 astro 用的那一份。
 
 - zod 是 Astro 自带的（`astro/zod`），M0 已经在用。

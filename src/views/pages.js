@@ -9,7 +9,7 @@ import { EAGER_COUNT } from '../model/image-presets.js';
 import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.js';
 import { hasHan } from '../model/localized.js';
 import { UI } from '../i18n/ui.js';
-import { heroAlt, photoCell } from './cells.js';
+import { heroAlt, photoCell, shareImage, siteShareImage } from './cells.js';
 import { seriesCard } from './cards.js';
 import { chrome } from './chrome.js';
 import { keyOf } from './keys.js';
@@ -163,6 +163,7 @@ export function homePages(site, locale) {
         isHome: true,
         ...(n > 1 ? { titleName: `${ui.featured} · ${ui.pageOf(n, sizes.length)}` } : {}),
         description: siteDescription(site, locale),
+        ogImage: siteShareImage(site, locale),
       }),
       hero: heroOf(n),
       featured: {
@@ -190,7 +191,9 @@ export function seriesPages(site, locale) {
       ...pageMeta(site, locale, {
         href: (r) => r.series(s.id),
         pageName: heading.text,
-        description: firstParagraph(s.intro, locale) ?? heading.text,
+        // 没写介绍时不再写系列名（和标题重复），写有几张（DESIGN 3.18）
+        description: firstParagraph(s.intro, locale) ?? UI[locale].seriesDescription(s.photos.length),
+        ogImage: shareImage(site, locale, s.cover),
       }),
       heading,
       ...(s.intro ? { intro: pickParagraphs(s.intro, locale) } : {}),
@@ -268,6 +271,7 @@ export function allPhotosPages(site, locale) {
         pageName: ui.allPhotos,
         ...(n > 1 ? { titleName: `${ui.allPhotos} · ${ui.pageOf(n, sizes.length)}` } : {}),
         description: ui.allPhotosLede,
+        ogImage: siteShareImage(site, locale),
       }),
       years,
       pager: pagerView(hrefs, n, ANCHORS.allPhotos),
@@ -283,7 +287,13 @@ export function allSeries(site, locale) {
   const ui = UI[locale];
   return {
     kind: 'all-series',
-    ...pageMeta(site, locale, { href: (r) => r.allSeries(), pageName: ui.allSeries, description: ui.allSeriesLede }),
+    ...pageMeta(site, locale, {
+      href: (r) => r.allSeries(),
+      pageName: ui.allSeries,
+      // 「4 个系列：湾区 · 暮色、……。」按系列的个数和名字生成（DESIGN 3.18）
+      description: ui.allSeriesDescription(site.catalog.series.map((s) => pickText(s.title, locale).text)),
+      ogImage: siteShareImage(site, locale),
+    }),
     cards: site.catalog.series.map((s, i) => seriesCard(site, locale, s.id, { loading: i < EAGER_COUNT ? 'eager' : 'lazy', priority: i === 0 })),
   };
 }
@@ -301,7 +311,12 @@ export function about(site, locale) {
   const routes = site.routes(locale);
   return {
     kind: 'about',
-    ...pageMeta(site, locale, { href: (r) => r.about(), pageName: ui.about, description: firstParagraph(text, locale) ?? ui.aboutContact }),
+    ...pageMeta(site, locale, {
+      href: (r) => r.about(),
+      pageName: ui.about,
+      description: firstParagraph(text, locale) ?? ui.aboutContact,
+      ogImage: siteShareImage(site, locale),
+    }),
     ...(text ? { text: withKeys(pickParagraphs(text, locale)) } : {}),
     contacts: contacts.map((c, i) => {
       const label = pickText(c.label, locale);

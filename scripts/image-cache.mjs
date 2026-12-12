@@ -16,12 +16,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { MASTER_DIR } from '../src/model/catalog-schema.js';
 import { describeFailure, Halt } from './lib/crash.js';
-import { imageCacheKey, pruneImageCache } from './lib/image-cache.js';
+import { imageCacheKey, PRESET_FILES, pruneImageCache } from './lib/image-cache.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-/** 除了母版图，决定每张图出哪几档、怎么出的文件。改了它们，键的后一段跟着变 */
-export const PRESET_FILES = ['src/model/image-presets.js', 'src/components/Photo.astro'];
 
 /** astro.config 里和图片缓存有关的几项（没写的用 Astro 的默认值） */
 async function astroSettings() {

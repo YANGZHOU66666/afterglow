@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import { SITE_URL, BASE_PATH } from './site.config.mjs';
 import { DEFAULT_LOCALE, LOCALES, LOCALE_CODES } from './src/i18n/locales.js';
+import { shareImages } from './src/build/share-images.js';
 
 // 网址规则见工作区 docs/INTEGRATION.md 第 2 节。
 export default defineConfig({
@@ -17,5 +18,7 @@ export default defineConfig({
         locales: Object.fromEntries(LOCALE_CODES.map((l) => [LOCALES[l].pathPrefix || l, LOCALES[l].tag])),
       },
     }),
+    // 分享卡片的图：构建以后从母版图出，放进 dist/_astro/（DESIGN 3.18，ARCHITECTURE.md 5.3）
+    shareImages(),
   ],
 });

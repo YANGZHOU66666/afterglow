@@ -40,6 +40,12 @@ const zh = {
   /** 页头说明 */
   allSeriesLede: '所有系列都在这一页。',
   allPhotosLede: '所有系列的照片放在一起，按拍摄时间从新到旧排。',
+  /** 看不见的描述（<meta name="description"> 和分享卡片，DESIGN 3.18、第 5 节）：全部系列页 */
+  allSeriesDescription: (/** @type {string[]} */ names) => `${names.length} 个系列：${names.join('、')}。`,
+  /** 系列没写介绍时的描述 */
+  seriesDescription: (/** @type {number} */ n) => `这个系列有 ${n} 张照片。`,
+  /** 一句话末尾补句号（照片的图片描述当描述用时）；已经有句末标点的不补 */
+  sentence: (/** @type {string} */ text) => (/[。！？…」』）.!?]$/.test(text) ? text : `${text}。`),
   byDate: '按拍摄时间',
   continued: '接上一页',
   dateUnknown: '时间未知',
@@ -135,6 +141,9 @@ const en = {
   pageOf: (n, total) => `Page ${n} of ${total}`,
   allSeriesLede: 'Every series, in one place.',
   allPhotosLede: 'Photos from every series together, newest first.',
+  allSeriesDescription: (names) => `${names.length} series: ${names.join(', ')}.`,
+  seriesDescription: (n) => (n === 1 ? '1 photo in this series.' : `${n} photos in this series.`),
+  sentence: (text) => (/[.!?…"')\]]$/.test(text) ? text : `${text}.`),
   byDate: 'By date taken',
   continued: 'continued',
   dateUnknown: 'Date unknown',

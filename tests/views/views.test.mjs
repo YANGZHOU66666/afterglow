@@ -7,12 +7,15 @@ import { describe, it } from 'node:test';
 import { EAGER_COUNT } from '../../src/model/image-presets.js';
 import { lastGrapheme, pickParagraphs, pickText } from '../../src/views/text.js';
 import { contextList, heroAlt, listPosition, photoCell, photoContext, photoShot, photoText } from '../../src/views/cells.js';
-import { photoPage } from '../../src/views/photo.js';
+import { photoDescription, photoPage } from '../../src/views/photo.js';
 import { cellName } from '../../scripts/lib/verify/cell-name.js';
 import { views } from '../../src/views/index.js';
 import { allPhotosOrder, contactName, handleView } from '../../src/views/pages.js';
 import { PAGER_FULL, pageNumbers, pagerView } from '../../src/views/pager.js';
-import { FEATURED_ONLY, exampleSite } from './fixture.mjs';
+import { UI } from '../../src/i18n/ui.js';
+
+const UI_EN = UI.en;
+import { FEATURED_ONLY, MISSING_EN_ALT, exampleSite } from './fixture.mjs';
 
 const site = exampleSite();
 /** @type {('zh' | 'en')[]} */
@@ -593,7 +596,9 @@ describe('全部系列、关于、404', () => {
     const v = views.allSeries(site, 'en');
     assert.equal(v.cards.length, 4);
     assert.equal(v.cards[0].cover.priority, true);
-    assert.equal(v.description, 'Every series, in one place.');
+    // 描述按系列的个数和名字生成（DESIGN 3.18，M5）；页头说明照旧
+    assert.equal(v.description, '4 series: Bay Area · Dusk, New York · Late Autumn, Shanghai · Summer Nights, Blue Hour.');
+    assert.equal(views.allSeries(site, 'zh').description, '4 个系列：湾区 · 暮色、纽约 · 深秋、上海 · 夏夜、蓝调时刻。');
   });
 
   it('关于：正文、联系方式原样输出网址（mailto、外站）', () => {
@@ -684,5 +689,90 @@ describe('全站网址表', () => {
       assert.equal(p.chrome.drawer.currentPage, want, p.view.canonical);
     }
     assert.ok(views.notFound(site).variants.every((x) => x.chrome.drawer.currentPage === undefined), '404 没有当前项');
+  });
+});
+
+describe('分享卡片（DESIGN 3.18，F8，M5）', () => {
+  const fileOf = (/** @type {string} */ id) => site.photo(id).file;
+  const heroFile = fileOf(site.catalog.home.hero[0].photo);
+
+  it('每种页用哪张：单张大图页用这张、系列页用封面、其他页用首屏轮播第一张；两种语言同一张', () => {
+    for (const { view } of views.allPages(site)) {
+      assert.ok(view.ogImage, `${view.canonical} 有分享图`);
+      const want = view.kind === 'photo' ? fileOf(view.id) : view.kind === 'series' ? fileOf(site.series(view.id).cover) : heroFile;
+      assert.equal(view.ogImage.file, want, view.canonical);
+    }
+    assert.equal(heroFile, '01-sf-golden-gate-pink-dusk.0000abcd.jpg', '示例的首屏第一张：粉色黄昏，金门大桥');
+  });
+
+  it('替代文字：这一页的语言，图片描述 → 标题 → 「所在列表 第 N 张」，和首图轮播一样', () => {
+    for (const { view } of views.allPages(site)) {
+      const id = view.kind === 'photo' ? view.id : view.kind === 'series' ? site.series(view.id).cover : site.catalog.home.hero[0].photo;
+      assert.equal(view.ogImage?.alt, heroAlt(site, view.locale, id).text, view.canonical);
+      assert.ok(view.ogImage?.alt.trim(), `${view.canonical} 替代文字不是空的`);
+    }
+    const bare = exampleSite((cfg) => {
+      delete cfg.photos['16-shanghai-bund-night-panorama'].alt;
+      delete cfg.photos['16-shanghai-bund-night-panorama'].title;
+    });
+    assert.equal(photoPage(bare, 'zh', '16-shanghai-bund-night-panorama').ogImage?.alt, '上海 · 夏夜 第 6 张');
+  });
+
+  it('没有首屏轮播时，全站图退到精选第一张', () => {
+    const s = exampleSite((cfg) => (cfg.home.hero = []));
+    assert.equal(views.about(s, 'zh').ogImage?.file, s.photo(s.catalog.home.featured[0]).file);
+  });
+
+  describe('单张大图页的描述', () => {
+    const id = '02-sf-skyline-lavender-dusk';
+    const edit = (/** @type {(p: any, cfg: any) => void} */ f) => exampleSite((cfg) => f(cfg.photos[id], cfg));
+
+    it('有说明：说明的第一段（不变）', () => {
+      const s = edit((p) => (p.caption = { zh: ['第一段。', '第二段。'], en: ['First.', 'Second.'] }));
+      assert.equal(photoDescription(s, 'zh', id), '第一段。');
+      assert.equal(photoDescription(s, 'en', id), 'First.');
+    });
+
+    it('没写说明：图片描述补上句号，不再用标题；已经有句末标点的不补', () => {
+      const s = edit((p) => {
+        delete p.caption;
+        p.title = { zh: '标题', en: 'Title' };
+        p.alt = { zh: '隔着海湾看旧金山', en: 'San Francisco across the bay' };
+      });
+      assert.equal(photoDescription(s, 'zh', id), '隔着海湾看旧金山。');
+      assert.equal(photoDescription(s, 'en', id), 'San Francisco across the bay.');
+      const ended = edit((p) => {
+        delete p.caption;
+        p.alt = { zh: '旧金山！', en: 'San Francisco?' };
+      });
+      assert.equal(photoDescription(ended, 'zh', id), '旧金山！');
+      assert.equal(photoDescription(ended, 'en', id), 'San Francisco?');
+    });
+
+    it('英文页上图片描述只有中文：用中文，补中文的句号', () => {
+      const s = exampleSite((cfg) => delete cfg.photos[MISSING_EN_ALT].caption);
+      const zh = s.photo(MISSING_EN_ALT).alt?.zh;
+      assert.equal(photoDescription(s, 'en', MISSING_EN_ALT), `${zh}。`);
+    });
+
+    it('没有说明也没有图片描述：主系列介绍的第一段；不在任何系列里的退回网站介绍', () => {
+      const s = edit((p) => {
+        delete p.caption;
+        delete p.alt;
+      });
+      assert.equal(photoDescription(s, 'en', id), s.series('bay-area-dusk').intro?.en?.[0]);
+      const only = site; // 夹具里只在精选里的那张没有任何文字
+      assert.equal(only.photo(FEATURED_ONLY).caption ?? only.photo(FEATURED_ONLY).alt, undefined);
+      assert.equal(photoDescription(only, 'zh', FEATURED_ONLY), views.homePages(only, 'zh')[0].description);
+      assert.equal(photoPage(only, 'zh', FEATURED_ONLY).description, photoDescription(only, 'zh', FEATURED_ONLY));
+    });
+  });
+
+  it('系列没写介绍：「这个系列有 N 张照片。」，不再和标题重复；英文 1 张用单数', () => {
+    const s = exampleSite((cfg) => delete cfg.series.find((/** @type {any} */ x) => x.id === 'bay-area-dusk').intro);
+    const [zh, en] = BOTH.map((l) => views.seriesPages(s, l).find((v) => v.id === 'bay-area-dusk'));
+    assert.equal(zh?.description, `这个系列有 ${s.series('bay-area-dusk').photos.length} 张照片。`);
+    assert.equal(en?.description, `${s.series('bay-area-dusk').photos.length} photos in this series.`);
+    assert.equal(UI_EN.seriesDescription(1), '1 photo in this series.');
   });
 });

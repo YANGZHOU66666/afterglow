@@ -204,6 +204,27 @@ export function heroAlt(site, locale, id) {
 }
 
 /**
+ * 分享卡片用这张照片（DESIGN 3.18）：母版图名和替代文字（图片描述 → 标题 → 所在列表名 第 N 张，和首图轮播一样）。
+ * @param {Site} site @param {Locale} locale @param {string} id
+ * @returns {import('./meta.js').ShareImageView}
+ */
+export function shareImage(site, locale, id) {
+  return { file: site.photo(id).file, alt: heroAlt(site, locale, id).text };
+}
+
+/**
+ * 全站图（DESIGN 3.18）：首页、全部系列、全部照片、关于用首屏轮播的第一张；没有首图时退到精选第一张、第一张照片。
+ * 没有照片时没有分享图。
+ * @param {Site} site @param {Locale} locale
+ * @returns {import('./meta.js').ShareImageView | undefined}
+ */
+export function siteShareImage(site, locale) {
+  const { home, photos } = site.catalog;
+  const id = home.hero[0]?.photo ?? home.featured[0] ?? photos[0]?.id;
+  return id ? shareImage(site, locale, id) : undefined;
+}
+
+/**
  * 格子的悬停说明（DESIGN 3.4「说明的内容」「无障碍：读屏怎么念照片格子」）。
  * @param {Site} site @param {Locale} locale @param {string} id @param {CellPlace} [place]
  * @returns {CellCaption}

@@ -7,7 +7,10 @@ import { UI } from '../../src/i18n/ui.js';
 
 /** 每个键在这种语言下的样子：函数用几组参数各调一次 @param {any} v @returns {string[]} */
 const samples = (v) => (typeof v === 'function' ? [v(1, 3), v(2, 3), v(17, 20)].map(String) : [v]);
-const ARGS = { formatDate: [[{ year: 2025 }], [{ year: 2025, month: 8 }], [{ year: 2025, month: 8, day: 12 }]] };
+const ARGS = {
+  formatDate: [[{ year: 2025 }], [{ year: 2025, month: 8 }], [{ year: 2025, month: 8, day: 12 }]],
+  allSeriesDescription: [[['A']], [['A', 'B', 'C']]],
+};
 
 describe('界面文字表', () => {
   it('每种语言的键完全一样', () => {

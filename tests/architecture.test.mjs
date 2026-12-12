@@ -85,8 +85,9 @@ const ALLOWED = {
   'src/templates': ['src/model', 'src/components', 'src/layouts', 'src/styles', 'src/client', 'src/client/lib', 'astro'],
   'src/layouts': ['src/model', 'src/components', 'src/styles', 'src/client', 'src/client/lib', 'astro'],
   'src/components': ['src/model', 'src/components', 'src/styles', 'src/client', 'src/client/lib', 'src/core', 'src/build', 'astro'],
-  // 构建时才运行的工具（M5：内联脚本压缩）：只有组件的 frontmatter 用，只能引用 vite（astro 自带）
-  'src/build': ['pkg:vite'],
+  // 构建时才运行的工具（M5）：内联脚本压缩（vite，astro 自带）；分享图（sharp，按 image-presets 的 SHARE_IMAGE、
+  // 母版图文件夹、tokens.css 的底色）。组件的 frontmatter 和 astro.config 的集成用，不进浏览器
+  'src/build': ['pkg:vite', 'pkg:sharp', 'node', 'src/model', 'src/styles'],
   'src/client': ['src/core', 'src/client/lib'],
   'src/client/lib': ['src/core'],
   'scripts/lib': ['src/core', 'src/model', 'src/i18n/locales', 'node', 'pkg:sharp', 'pkg:exifr', 'zod', 'site.config'],

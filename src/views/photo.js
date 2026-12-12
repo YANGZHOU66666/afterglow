@@ -4,8 +4,10 @@
  * 直接打开、刷新、别人分享的链接、没有脚本时点格子，看到的都是这一页。
  * 在照片的「所在列表」里切换上一张、下一张：主系列；不在任何系列里时是整个精选（不分页），到头不循环。
  */
+import { DEFAULT_LOCALE } from '../i18n/locales.js';
 import { UI } from '../i18n/ui.js';
-import { cellAlt, contextList, photoText, picture } from './cells.js';
+import { cellAlt, contextList, photoText, picture, shareImage } from './cells.js';
+import { pickParagraphs, pickText } from './text.js';
 import { keyOf } from './keys.js';
 import { pageMeta, siteDescription } from './meta.js';
 
@@ -52,7 +54,8 @@ export function photoPage(site, locale, id) {
     ...pageMeta(site, locale, {
       href: (r) => r.photo(id),
       pageName,
-      description: text.caption?.paragraphs[0] ?? text.title?.text ?? siteDescription(site, locale),
+      description: photoDescription(site, locale, id),
+      ogImage: shareImage(site, locale, id),
     }),
     id,
     key: keyOf.photo(id),
@@ -64,6 +67,26 @@ export function photoPage(site, locale, id) {
     ...(i > 0 ? { prev: routes.photo(list.ids[i - 1]) } : {}),
     ...(i < list.ids.length - 1 ? { next: routes.photo(list.ids[i + 1]) } : {}),
   };
+}
+
+/**
+ * 单张大图页的描述（<meta name="description"> 和分享卡片，DESIGN 3.18）：照片说明的第一段；
+ * 没写说明时用图片描述（补上句号）；再没有用主系列介绍的第一段；再没有才用网站介绍。
+ * 不用照片标题：它已经在页面标题里了，卡片上会重复。
+ * @param {Site} site @param {Locale} locale @param {string} id
+ * @returns {string}
+ */
+export function photoDescription(site, locale, id) {
+  const p = site.photo(id);
+  if (p.caption) return pickParagraphs(p.caption, locale).paragraphs[0];
+  if (p.alt) {
+    const alt = pickText(p.alt, locale);
+    // 英文页上图片描述只有中文时（退回中文），按中文补句号
+    return UI[alt.lang ? DEFAULT_LOCALE : locale].sentence(alt.text);
+  }
+  const intro = p.mainSeries ? site.series(p.mainSeries).intro : undefined;
+  if (intro) return (intro[locale] ?? intro.zh)[0];
+  return siteDescription(site, locale);
 }
 
 /**

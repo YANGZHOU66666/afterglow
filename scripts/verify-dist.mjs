@@ -32,12 +32,22 @@ import { describeFailure } from './lib/crash.js';
 import { cssVar } from '../src/styles/token-value.js';
 import { SITE_LIMIT_BYTES, checkSiteSize } from './lib/verify/site-size.js';
 import { checkPhotoSizes } from './lib/verify/photo-size.js';
+import { checkNoShareTags, checkShareImage, checkShareTags } from './lib/verify/share-card.js';
+import { SHARE_DIR, SHARE_NAME, shareImageName, shareRecipeHash } from '../src/build/share-image.js';
+import { SHARE_IMAGE } from '../src/model/image-presets.js';
 import { SITE_ICONS } from '../src/core/routes.js';
 import { VIEW_TRANSITION_OPT_IN } from '../src/styles/view-transition.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const BASE = `${BASE_PATH}/`; // "/afterglow/"
+/** 网站的完整网址 "https://yangzhou66666.github.io/afterglow/"（分享卡片的 og:image 写完整网址） */
+const SITE_ROOT = new URL(BASE, SITE_URL).href;
+/** 分享图做法的指纹（和 HeadMeta.astro、share-images.js 一样，按 src/build/share-image.js 的源码算） */
+const SHARE_RECIPE = shareRecipeHash(
+  readFileSync(path.join(ROOT, 'src/build/share-image.js'), 'utf8'),
+  cssVar(readFileSync(path.join(ROOT, 'src/styles/tokens.css'), 'utf8'), '--bg'),
+);
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif']);
 /** 预算（8.6 节）：每页合计，按 dist 里实际的字节算（脚本是构建压缩过的，不算 gzip） */
 // 脚本每页 28KB（内联的、页面引用的文件和它们 import 的公共文件都算）：M3 的大图脚本跟首页一起加载，
@@ -59,6 +69,8 @@ const CROSS_SITE = new Set(
 const problems = [];
 /** 不算失败、但要提醒的 @type {string[]} */
 const warnings = [];
+/** 页面用到的分享图（文件名），查图片时对照：没有页面用的、页面用了却没有的 @type {Map<string, string>} 文件名 → 第一个用它的页面 */
+const sharedImages = new Map();
 
 /** @param {string} dir @returns {Promise<string[]>} */
 async function walk(dir) {
@@ -159,6 +171,16 @@ async function checkPages() {
     else if (title !== view.title) problems.push(`${where}：<title> 是「${title}」，应该是「${view.title}」`);
     const description = doc.elements.find((e) => e.tag === 'meta' && e.attrs.name === 'description')?.attrs.content;
     if (!description?.trim()) problems.push(`${where}：没有描述（<meta name="description">）`);
+
+    // 分享卡片（DESIGN 3.18，M5）：标签齐全，标题、描述、图、替代文字和视图一样
+    const metas = doc.elements.filter((e) => e.tag === 'meta');
+    if (!view.ogImage) problems.push(`${where}：没有分享图（视图里没有 ogImage）`);
+    else {
+      const name = shareImageName(view.ogImage.file, SHARE_RECIPE);
+      if (!sharedImages.has(name)) sharedImages.set(name, where);
+      const want = { title: view.title, description: view.description, siteName: view.appName, image: `${SITE_ROOT}${SHARE_DIR}/${name}`, alt: view.ogImage.alt };
+      for (const p of checkShareTags(metas, want, SITE_ROOT)) problems.push(`${where}：分享卡片：${p}`);
+    }
     const pageName = first('html')?.attrs['data-page-name'];
     if (!pageName?.trim()) problems.push(`${where}：<html> 上没有 data-page-name`);
     else if (pageName !== view.pageName) problems.push(`${where}：data-page-name 是「${pageName}」，应该是「${view.pageName}」`);
@@ -428,6 +450,7 @@ async function checkNotFound() {
   if (doc.elements.some((e) => 'data-lang-switch' in e.attrs)) problems.push(`${where}：404 的语言按钮不跳转，不能带 data-lang-switch`);
   checkShell(doc, where, view.variants[0].appName);
   checkInlineScripts(doc, where);
+  for (const p of checkNoShareTags(doc.elements.filter((e) => e.tag === 'meta'))) problems.push(`${where}：${p}（404 不加分享卡片，DESIGN 3.18）`);
   const sitemaps = (await walk(DIST)).filter((f) => /sitemap.*\.xml$/.test(f));
   for (const f of sitemaps) if ((await readFile(f, 'utf8')).includes('404')) problems.push(`${path.relative(ROOT, f)}：站点地图里不能有 404 页`);
   console.log(`   404：${view.variants.map((v) => v.htmlLang).join('、')} 各一块`);
@@ -500,6 +523,8 @@ async function checkImages() {
   const bytesByWidth = new Map();
   /** 每个输出图片：文件名、宽度、格式、多大（按照片合计用） @type {{ name: string, width: number, format: string, bytes: number }[]} */
   const outputs = [];
+  /** 分享图（DESIGN 3.18）：另外查，不算进按宽度合计和每张照片的预算 @type {{ name: string, bytes: number }[]} */
+  const shares = [];
   let clean = 0;
   let total = 0;
 
@@ -512,13 +537,24 @@ async function checkImages() {
     const width = meta.width ?? 0;
     // sharp 把 AVIF 报成 heif，用编码方式区分
     const format = meta.format === 'heif' && meta.compression === 'av1' ? 'avif' : (meta.format ?? 'unknown');
+    const name = path.basename(file);
     const s = stats.get(format) ?? { count: 0, bytes: 0, widths: [] };
     s.count += 1;
     s.bytes += buffer.length;
     s.widths.push(width);
     stats.set(format, s);
+    if (SHARE_NAME.test(name)) {
+      for (const p of checkShareImage({ name, bytes: buffer.length, width, height: meta.height ?? 0, format })) problems.push(`${path.relative(ROOT, file)}：${p}`);
+      if (path.relative(DIST, file).split(path.sep).join('/') !== `${SHARE_DIR}/${name}`) problems.push(`${path.relative(ROOT, file)}：分享图应该在 dist/${SHARE_DIR}/ 里`);
+      else if (!sharedImages.has(name)) problems.push(`${path.relative(ROOT, file)}：没有页面用这张分享图（多出来的；母版图文件夹里有不在网站上的照片？）`);
+      shares.push({ name, bytes: buffer.length });
+      continue;
+    }
     bytesByWidth.set(width, (bytesByWidth.get(width) ?? 0) + buffer.length);
-    outputs.push({ name: path.basename(file), width, format, bytes: buffer.length });
+    outputs.push({ name, width, format, bytes: buffer.length });
+  }
+  for (const [name, where] of sharedImages) {
+    if (!shares.some((s) => s.name === name)) problems.push(`${where}：分享图 ${SHARE_DIR}/${name} 不在 dist/ 里（构建以后由 src/build/share-images.js 出图，看构建的输出有没有「分享图」那一行）`);
   }
 
   // HTML 里内嵌的占位图
@@ -541,7 +577,7 @@ async function checkImages() {
   for (const file of masters) {
     const ext = path.extname(file);
     const stem = path.basename(file, ext);
-    const copy = distNames.find((n) => n.startsWith(`${stem}.`) && n.endsWith(ext) && n.split('.').length === stem.split('.').length + 2);
+    const copy = distNames.find((n) => n.startsWith(`${stem}.`) && n.endsWith(ext) && n.split('.').length === stem.split('.').length + 2 && !SHARE_NAME.test(n));
     if (copy) problems.push(`dist/_astro/${copy}：母版图 ${path.basename(file)} 本身进了 dist/（不该再用它的网址，5.3）`);
   }
   let masterBytes = 0;
@@ -575,6 +611,14 @@ async function checkImages() {
   problems.push(...photoSize.errors);
   warnings.push(...photoSize.warnings);
   console.log(`   每张照片（所有档位、两种格式）：${photoSize.summary}`);
+  if (shares.length) {
+    const largest = shares.reduce((a, b) => (b.bytes > a.bytes ? b : a));
+    const sum = shares.reduce((a, b) => a + b.bytes, 0);
+    console.log(
+      `   分享图：${shares.length} 张，共 ${mb(sum)}，平均 ${kb(sum / shares.length)}，最大 ${kb(largest.bytes)}（${largest.name.split('.')[0]}）；` +
+        `每张 ${SHARE_IMAGE.width}×${SHARE_IMAGE.height} JPEG、≤ ${kb(SHARE_IMAGE.maxBytes)}，不算进上面每张照片的预算`,
+    );
+  }
 
   console.log('5. 输出图片统计（dist）：');
   console.log('   格式   数量   总体积      平均     宽度');
