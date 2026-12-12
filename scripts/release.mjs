@@ -28,6 +28,7 @@ import { describeFailure } from './lib/crash.js';
 import { BUSY_EXIT, LOCK_OWNER_ENV, holdLock } from './lib/lock.js';
 import { DELETE_DECLINED_EXIT } from './lib/confirm-delete.js';
 import { explainLoadFailure, preflight } from './lib/preflight.js';
+import { commitMessage } from './lib/commit-message.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE_BRANCH = 'main';
@@ -57,29 +58,33 @@ function stop(message) {
 }
 
 /**
- * 根据这次改动的文件，写一句提交说明。
- * @param {string} nameStatus
- * @param {{ CATALOG_FILE: string, MASTER_DIR: string }} paths
+ * 上一次提交里的发布数据（提交说明拿它和这次的比）。第一次发布、读不出来、格式不对时没有：全部算新增
+ * @param {typeof import('../src/model/catalog-schema.js')} model
+ * @returns {import('../src/model/catalog-schema.js').Catalog | undefined}
  */
-function describeChanges(nameStatus, { CATALOG_FILE, MASTER_DIR }) {
-  const count = { A: 0, D: 0, M: 0 };
-  let text = false;
-  for (const line of nameStatus.split('\n').filter(Boolean)) {
-    const [status, ...rest] = line.split('\t');
-    const file = rest.at(-1) ?? '';
-    if (file === CATALOG_FILE) text = true;
-    else if (file.startsWith(`${MASTER_DIR}/`)) {
-      const kind = /** @type {'A' | 'D' | 'M'} */ (status[0] === 'R' ? 'M' : status[0]);
-      if (kind in count) count[kind] += 1;
-    }
+function committedCatalog(model) {
+  const r = spawnSync('git', ['show', `HEAD:${model.CATALOG_FILE}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0) return undefined;
+  try {
+    const parsed = model.CatalogSchema.safeParse(JSON.parse(r.stdout));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
   }
-  const parts = [
-    count.A && `新增 ${count.A} 张`,
-    count.M && `更新 ${count.M} 张`,
-    count.D && `删除 ${count.D} 张`,
-  ].filter(Boolean);
-  if (parts.length) return `内容更新：${parts.join('、')}照片`;
-  return text ? '内容更新：文字和排序' : '内容更新';
+}
+
+/**
+ * 这次的提交说明：和 sync 的汇总说法一致（见 lib/commit-message.js）
+ * @param {typeof import('../src/model/catalog-schema.js')} model
+ */
+function describeChanges(model) {
+  try {
+    const next = model.CatalogSchema.parse(JSON.parse(readFileSync(path.join(ROOT, model.CATALOG_FILE), 'utf8')));
+    return commitMessage(committedCatalog(model), next);
+  } catch {
+    // sync 刚检查过、写好的文件，一般不会走到这里；万一读不出来，也不因为一句说明停下
+    return '内容更新';
+  }
 }
 
 async function main() {
@@ -160,7 +165,7 @@ async function main() {
   const staged = git('diff', '--cached', '--name-status', '--', ...CONTENT_PATHS).out;
   const committedNow = Boolean(staged);
   if (staged) {
-    const message = describeChanges(staged, model);
+    const message = describeChanges(model);
     const committed = git('commit', '-m', message, '--', ...CONTENT_PATHS);
     if (!committed.ok) stop(`提交失败：${committed.err || committed.out}`);
     console.log(`✓ 已提交：${message}`);

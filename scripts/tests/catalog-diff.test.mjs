@@ -2,8 +2,8 @@
 /** 和上次发布的比（ARCHITECTURE.md 2.3）：新增、删除、换图，「文字有改动」的判断（质检问题 14）：npm test */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { diffCatalog, sortKeys } from '../lib/catalog/diff.js';
+import { CatalogSchema } from '../../src/model/catalog-schema.js';
 
 /** @param {string} id @param {object} [extra] */
 const photo = (id, extra = {}) => ({
@@ -99,10 +99,43 @@ describe('diffCatalog', () => {
       assert.equal(diffCatalog(base, reversed(base)).textChanged, false, '每一层都倒过来');
     });
 
-    it('现在的 catalog.json 和它字段倒过来的样子：没有改动', () => {
-      const real = JSON.parse(readFileSync(new URL('../../src/content/catalog.json', import.meta.url), 'utf8'));
-      assert.ok(real.photos.some((/** @type {any} */ p) => p.exif), '前提：有带拍摄参数的照片');
-      assert.deepEqual(diffCatalog(real, reversed(real)), { added: [], removed: [], updated: [], textChanged: false });
+    // 用固定的样例，不读仓库里的 catalog.json：npm test 不能跟着用户的照片内容变（M5 质检 D 轮问题 1）
+    it('每一层、每种字段都写全的样例，和它字段倒过来的样子、按格式读进来的样子：没有改动', () => {
+      const full = catalog(
+        [
+          {
+            id: 'a',
+            sourceHash: 'sha256:a',
+            title: { zh: '甲', en: 'A' },
+            caption: { zh: ['一', '二'], en: ['One', 'Two'] },
+            alt: { zh: '图', en: 'Alt' },
+            exif: { ...exif, lens: '23mm' },
+            date: '2026-07-12',
+            mainSeries: 's',
+            file: 'a.00000000.jpg',
+            width: 3,
+            height: 2,
+            placeholder: 'data:image/webp;base64,AA',
+            color: '#808080',
+            possiblyDamaged: false,
+            pipeline: 'v1',
+          },
+          photo('b'),
+          photo('c'),
+        ],
+        { intro: { zh: ['介绍'], en: ['Intro'] } },
+        {
+          site: { title: { zh: 'A', en: 'A' }, languages: ['zh', 'en'], tagline: { zh: '一句', en: 'Line' }, intro: { zh: ['开场'], en: ['Hello'] } },
+          home: { featured: ['a', 'c'], series: ['s'], hero: [{ series: 's', photo: 'a' }, { series: 's', photo: 'b' }] },
+          about: { text: { zh: ['关于'], en: ['About'] }, contacts: [{ label: { zh: '邮箱', en: 'Email' }, handle: 'someone', url: 'mailto:someone@example.invalid' }] },
+          links: [{ label: { zh: '链接', en: 'Link' }, url: 'https://example.invalid/' }],
+        },
+      );
+      const read = CatalogSchema.parse(reversed(full)); // sync 读上次的 catalog.json 就是这样读的
+      const none = { added: [], removed: [], updated: [], textChanged: false };
+      assert.deepEqual(diffCatalog(full, reversed(full)), none);
+      assert.deepEqual(diffCatalog(read, full), none);
+      assert.deepEqual(diffCatalog(full, read), none);
     });
 
     it('数组换了先后：照旧算改动（系列里的照片、精选、轮播、说明的段落、语言）', () => {

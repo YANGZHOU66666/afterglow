@@ -167,6 +167,20 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     assert.match(r.output, /按 --no-push 的要求，没有推送/);
     assert.equal(git(remote, 'rev-parse', 'main'), remoteBefore);
   });
+
+  it('M5 质检 D 轮问题 2：换了一张照片的图（文件名不变）：sync 说「更新 1 张」，提交说明也是「更新 1 张照片」', async () => {
+    // 杂点图：和原来的纯色图完全不像，git 认不出是同一张（不会当成改名）
+    const noisy = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 60 } } }).jpeg().toBuffer();
+    await writeFile(path.join(originals, 'test-series', '03-a.jpg'), noisy);
+    const r = npmRun(['release', '--', '--no-push']);
+    assert.equal(r.status, 0, r.output);
+    assert.match(r.output, /✓ 同步完成：1 个系列，7 张照片。这次更新 1 张。\n/);
+    assert.match(r.output, /✓ 已提交：内容更新：更新 1 张照片\n/);
+    assert.equal(git(repo, 'log', '-1', '--format=%s'), '内容更新：更新 1 张照片');
+    const files = git(repo, 'show', '--name-status', '--format=', 'HEAD');
+    assert.match(files, /^A\tsrc\/assets\/photos\/03-a\.[0-9a-f]{8}\.jpg$/m, '前提：git 看到的是加了一个文件……');
+    assert.match(files, /^D\tsrc\/assets\/photos\/03-a\.[0-9a-f]{8}\.jpg$/m, '……删了一个文件');
+  });
   /** 从输出里取出「这样再运行一次：」后面的命令 @param {string} output */
   const suggested = (output) => {
     const m = output.match(/这样再运行一次：(npm run .+)$/m);

@@ -103,6 +103,8 @@ const PLANTED = 'afterglow-check';
 
 /** 每一步、整个检查最多多久（M2 质检问题 5：曾经卡住 39 分钟，说不出卡在哪）。超时就报出卡在哪一步，退出码 1 */
 const STEP_LIMIT_MS = 90_000;
+/** 大图上手指滑动的一条触摸事件最多等多久，过了就取消、重滑一次（runLightbox 的 swipe，M5 质检 D 轮问题 3） */
+const TOUCH_WAIT_MS = 10_000;
 const TOTAL_LIMIT_MS = 15 * 60_000;
 /** 现在在哪一步：page() 的 state.step、begin() 一改就记下来，看门的计时器和出错时读它 */
 const progress = { step: '启动', at: Date.now() };
@@ -207,13 +209,20 @@ async function page(b, base, { noFrames, section }) {
     await fn();
     await settle(from);
   };
-  /** 打开一个网址：等 load，再等字体、图片 @param {string} p @param {number} [wait] */
+  /**
+   * 打开一个网址：等 load，再等字体、图片。
+   * 打开的时候步名是「打开 …」，打开完换回原来那一步：后面的点击、滑动卡住时，报的是真正在做的那一步，
+   * 不是「打开 …」（M5 质检 D 轮问题 3）。原来是准备（begin）或者另一次打开时不换回：打开就是这时候要做的事
+   * @param {string} p @param {number} [wait]
+   */
   const open = async (p, wait = 800) => {
+    const doing = state.step;
     state.step = `${section}：打开 ${p}`;
     const loaded = new Promise((resolve) => b.on((d) => d.method === 'Page.loadEventFired' && resolve(undefined)));
     await b.send('Page.navigate', { url: base + p });
     await Promise.race([loaded, sleep(5000)]);
     await sleep(wait);
+    if (!/：(准备（|打开 )/.test(doing)) state.step = doing;
   };
   return { errors, state, ev, click, doStep, open, viewport };
 }
@@ -1096,11 +1105,44 @@ async function runLightbox(chrome, base, raw) {
     await ev(`history.${p}()`);
     await arrive(from);
   };
-  /** 手指滑 @param {number} x @param {number} y @param {number} dx @param {number} dy */
+  /** 等页面空闲：画完两帧、没有还在跑的（有尽头的）动画。最多等 3 秒：不画帧时定时器照样到点 */
+  const settled = () =>
+    ev(`new Promise((done) => {
+      const until = Date.now() + 3000;
+      const timer = setTimeout(() => done(false), 3000);
+      const busy = () => document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity);
+      const check = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (busy() && Date.now() < until) return check();
+        clearTimeout(timer);
+        done(true);
+      }));
+      check();
+    })`);
+  /** 一下滑动的触摸事件，每一条最多等 TOUCH_WAIT_MS @param {number} x @param {number} y @param {number} dx @param {number} dy */
+  const touches = async (x, y, dx, dy) => {
+    const o = { timeout: TOUCH_WAIT_MS };
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }, o);
+    for (let k = 1; k <= 4; k++) await b.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * k) / 4, y: y + (dy * k) / 4 }] }, o);
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, o);
+  };
+  /**
+   * 手指滑：先等页面空闲再滑。
+   * Chrome 偶尔一直不回应某一条触摸事件（M5 质检 D 轮问题 3：测试构建上跑 3 次卡 2 次）：
+   * 等 TOUCH_WAIT_MS 没回应就取消这一下（touchCancel），等页面空闲后整个重滑一次，记进备注；重滑还不回应，照旧报错退出。
+   * 判断一条没变：滑完以后照样要查换没换张、点了关没关
+   * @param {number} x @param {number} y @param {number} dx @param {number} dy
+   */
   const swipe = async (x, y, dx, dy) => {
-    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (let k = 1; k <= 4; k++) await b.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * k) / 4, y: y + (dy * k) / 4 }] });
-    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await settled();
+    try {
+      await touches(x, y, dx, dy);
+    } catch (error) {
+      if (!String(/** @type {Error} */ (error)?.message).startsWith('Chrome 没有回应 Input.dispatchTouchEvent')) throw error;
+      notes.push(`${state.step}：Chrome ${TOUCH_WAIT_MS / 1000} 秒没回应触摸事件，取消这一下以后重滑了一次`);
+      await b.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }, { timeout: TOUCH_WAIT_MS }).catch(() => {});
+      await settled();
+      await touches(x, y, dx, dy);
+    }
   };
   /** @param {string} label @param {boolean} ok @param {string} detail */
   const expect = (label, ok, detail) => {
@@ -1483,27 +1525,32 @@ async function runLightbox(chrome, base, raw) {
 
     // ── 手机：左右滑动、刚滑过的点击不算 ──
     if (seriesList && seriesList.cells.length > 2) {
-      state.step = '单张大图：手机滑动';
+      state.step = '单张大图：手机滑动（打开系列页、点第一张）';
       await viewport(390, 844);
       await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       try {
         await open(seriesList.path);
         await tap(CELL(0));
         const mid = await ev(`(() => { const r = document.querySelector('[data-lb] [data-lb-ph]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+        state.step = '单张大图：手机滑动（第 1 下：往左滑）';
         await swipe(mid[0], mid[1], -120, 10);
         await sleep(500);
         expect('手机滑动', (await lb())?.pos === `2 / ${seriesList.cells.length}`, '往左滑应该换到下一张');
+        state.step = '单张大图：手机滑动（第 2 下：短的）';
         await swipe(mid[0], mid[1], -30, 0);
         await sleep(500);
+        state.step = '单张大图：手机滑动（第 3 下：偏竖的）';
         await swipe(mid[0], mid[1], -60, 80);
         await sleep(500);
         expect('手机滑动', (await lb())?.pos === `2 / ${seriesList.cells.length}`, '短的、偏竖的滑动不该切换');
+        state.step = '单张大图：手机滑动（第 4 下：往右滑，紧接着点照片）';
         await swipe(mid[0], mid[1], 120, 0);
         for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: mid[0], y: mid[1], button: 'left', clickCount: 1 });
         await sleep(300);
         const s = await lb();
         expect('手机滑动', s?.pos === `1 / ${seriesList.cells.length}` && s?.open === true, '往右滑回到第一张；刚滑过的点击不该关上大图');
         await sleep(500);
+        state.step = '单张大图：手机滑动（过一会儿再点照片）';
         await tap(`document.querySelector('[data-lb] [data-lb-ph]')`);
         expect('手机滑动', (await lb())?.shown === false, '过一会儿再点应该关上');
       } finally {
