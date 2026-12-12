@@ -24,7 +24,7 @@ describe('scanHtml 的 <a> 看得见的文字（质检 M1 问题 9：链接文�
 
 describe('scanHtml 的 region（质检 M1 问题 6：内容都要在某个地标里）', () => {
   it('header、main、footer、nav、aside 和 role="dialog" 里面的算；外面的不算；role 优先于标签', () => {
-    const { texts } = scanHtml('<body><header>顶</header><div role="dialog"><p>目录</p></div><main><p>正文</p></main><div class="page-end"><a>返回</a></div><footer role="presentation">脚</footer></body>');
+    const { texts } = scanHtml('<body><header>顶</header><div role="dialog"><p>目录</p></div><main><p>正文</p></main><div class="extra"><a>返回</a></div><footer role="presentation">脚</footer></body>');
     assert.deepEqual(Object.fromEntries(texts.map((t) => [t.text, t.region])), { 顶: true, 目录: true, 正文: true, 返回: false, 脚: false });
   });
 });

@@ -7,7 +7,7 @@
  * 一、控制台不能有错误（组长 2026-12-10：切换语言后报 Uncaught (in promise) InvalidStateError）：
  * - 照片淡入的脚本在运行：加载完的照片都有 .on（质检 M1 问题 4）；
  * - 语言按钮来回切换：全部系列、关于、首页、系列页；鼠标点和键盘按都有；
- * - 普通链接：目录 → 全部照片、页尾的「返回」；
+ * - 普通链接：目录 → 全部照片、左下角的「返回」；
  * - 404：打开不存在的网址，语言按钮原地换块，来回两次；
  * - 「浏览器放弃的过渡」那种拒绝不进控制台，别的拒绝照常报（守卫只认过渡的）；
  * - 慢网、不用缓存、CPU 慢 4 倍时切换语言，每次都要有淡入（质检 M1 问题 1：开关在外部样式里时，这样每次都没有淡入）。
@@ -61,15 +61,22 @@
  * 八、首页第 2 轮（r2：DESIGN 3.5、3.6、3.8，用户 2026-12-11），详见 runR2：
  * - 「精选」「系列」标题的大小、字重、颜色、行高、和张数基线对齐、箭头居中，跳到精选时离顶栏 16px；全部照片的「按拍摄时间」不变；
  * - 「查看全部」卡片：不放图，和别的卡片一样高、上边对齐，圆圈右上、字左下，悬停、键盘焦点、读屏，1280、390、320 宽 × 中英文；
- * - 跟着走的「返回」：4 种页面 × 2 种宽度，滚过页头那个时一格一格看（两个不同时出现），位置、样子、滚到底停在原处、页面短时不出现；
- *   Tab 顺序、焦点在它上面不消失、Tab 到的照片不被挡住；来源页是这一页自己时写「返回首页」（中英文）、单张大图页的「关闭」去所在列表；切换语言到达时不淡入；
- *   减少动态效果直接出现；没有脚本时不显示。
+ * - 「返回」（r3 第二步，DESIGN 3.8 第二次改：只留左下角一个，一直显示）：4 种页面 × 2 种宽度，整页只有一个、在 <main> 最前面、不带 data-key，
+ *   顶上、中间、滚到底都贴着左下角、点得到，滚到底离页脚那一行 20px，标题上面的留白；Tab 顺序（字标 → 语言 → 目录 → 返回 → 内容）、
+ *   Tab 到它页面不动、Tab 到的照片不被挡住；目录、大图打开时点不到、Tab 不到；名字太长时省略号（back.js 写进 span.t）；
+ *   来源页是这一页自己时写「返回首页」（中英文）、单张大图页的「关闭」去所在列表；568×320 切换语言时屏幕上的照片不动；
+ *   没有脚本时一样显示；首页、404、单张大图页没有，404 的页头不变。
  *
  * 九、单张大图第 2 轮（r2：M3 质检问题 1–4 的改法，DESIGN 3.11、2.8，组长 2026-12-11），详见 runM3q：
  * - 手机横屏 4 种尺寸 × 最宽的全景、最接近 16:9 的照片：照片尺寸、顶上一行、按钮、--capH 不量、照片区上下滚和淡出、换张滚回顶上、
  *   sizes、上下滑不换张；单张大图页有没有脚本都整页往下滚；
  * - 手机竖着：上一张下一张在底部、提示夹在中间、两段各自不折行，说明不压到按钮，打开时只念前一句；单张大图页有脚本时也一样；
  * - 顶上一行：范围名折成两行不截断，360 宽以下「关闭」只留 ✕；「来自」折成两行时箭头跟着最后一个字。
+ *
+ * 十、r2 质检的 3 条小调整（r3 第一步，DESIGN 3.11、2.8、第 5 节，组长 2026-12-11），详见 runR3q：
+ * - 横屏顶上一行放不下时范围名让位、提示不缩：手机横屏 7 种、电脑矮窗口 3 种尺寸 × 单张大图页、大图 × 中英文 × 真系列名、加长的名字；
+ * - 横屏排法下 ↑ ↓ Page Up / Page Down Home End 滚照片区（焦点在照片区外时），正常排法下什么也不发生；
+ * - 提示用哪句：触屏用手机那句，电脑用电脑那句（分两段），打开时的读屏播报跟着走。
  *
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
@@ -245,13 +252,8 @@ async function runConsole(chrome, base, { noFrames }) {
       await sleep(600);
       await click(`.drawer a[href$="/all/"]`);
     });
-    // 页尾的「返回」是跟着走的胶囊（DESIGN 3.8）：页头那个滑走以后才出现、点得到。先滚到底，等它出现再点
-    await doStep('普通链接：页尾的「返回」', async () => {
-      await ev('scrollTo(0, document.documentElement.scrollHeight)');
-      for (let i = 0; i < 20 && !noFrames && !(await ev(`!!document.querySelector('.page-end.on')`)); i++) await sleep(100);
-      if (!noFrames && !(await ev(`!!document.querySelector('.page-end.on')`))) errors.push(`${state.step}：滚到底以后跟着走的「返回」没有出现`);
-      await click('.page-end a');
-    });
+    // 「返回」一直浮在左下角（DESIGN 3.8）：直接点
+    await doStep('普通链接：左下角的「返回」', () => click('.back-pill a'));
     // 404：语言按钮原地换块
     await open(MISSING);
     for (let i = 1; i <= 2; i++) {
@@ -1668,7 +1670,7 @@ async function runLightbox(chrome, base, raw) {
 
 /** clamp(min, vw 的百分之几, max) 在这个宽度下是多少 @param {number} min @param {number} vw @param {number} max @param {number} width */
 const clampAt = (min, vw, max, width) => Math.min(max, Math.max(min, (vw / 100) * width));
-/** 首页的区块标题、「查看全部」卡片、跟着走的「返回」现在的样子（八） */
+/** 首页的区块标题、「查看全部」卡片现在的样子（八） */
 const R2_HOME = `(() => {
   const cs = (e) => getComputedStyle(e);
   const r1 = (n) => Math.round(n * 10) / 10;
@@ -1699,21 +1701,27 @@ const R2_HOME = `(() => {
   }
   return { heads, byDate: by && { fs: cs(by).fontSize, fw: cs(by).fontWeight, color: cs(by).color }, cards, all, sw: document.documentElement.scrollWidth, iw: innerWidth };
 })()`;
-/** 跟着走的「返回」现在怎样（八）。pad：这一页的 --pad */
+/** 左下角的「返回」现在怎样（八；r3 第二步，DESIGN 3.8 第二次改）。没有这个胶囊时是 null */
 const PILL_STATE = `(() => {
   const q = (s) => document.querySelector(s), r1 = (n) => Math.round(n * 10) / 10;
-  const end = q('.page-end'), a = end?.querySelector('a'), head = q('.back-top a');
-  if (!end || !a || !head) return null;
-  const bar = q('.top').getBoundingClientRect().height, ce = getComputedStyle(end), cs = getComputedStyle(a), r = a.getBoundingClientRect(), h = head.getBoundingClientRect(), f = q('footer').getBoundingClientRect();
+  const box = q('.back-pill'), a = box?.querySelector('a'), t = a?.querySelector('.t');
+  if (!box || !a) return null;
+  const main = q('main'), cb = getComputedStyle(box), cs = getComputedStyle(a), r = a.getBoundingClientRect(), head = q('main .head'), foot = q('footer');
   const hit = document.elementFromPoint(Math.max(1, r.left + r.width / 2), Math.min(innerHeight - 1, r.top + r.height / 2));
-  // 已经停在原处：和不 sticky 时的位置一样
-  const t1 = end.getBoundingClientRect().top; end.style.position = 'static'; const t2 = end.getBoundingClientRect().top; end.style.removeProperty('position');
-  return { docked: Math.abs(t1 - t2) < 0.5, still: r1(t1 - t2), on: end.classList.contains('on'), vis: ce.visibility, op: parseFloat(ce.opacity), display: ce.display, hit: !!hit && a.contains(hit),
-    left: r1(r.left), toBottom: r1(innerHeight - r.bottom), top: r1(r.top), h: r1(r.height), radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopColor,
-    bg: cs.backgroundColor, blur: cs.backdropFilter, fs: cs.fontSize, color: cs.color, text: a.textContent, headText: head.textContent, href: new URL(a.href).pathname, headHref: new URL(head.href).pathname,
-    headBottom: r1(h.bottom), headVisible: h.bottom > bar + 0.5, headEdge: Math.abs(h.bottom - bar) < 1.5, bar, footGap: r1(f.top - r.bottom), footMargin: getComputedStyle(q('footer')).marginTop,
-    need: r1(h.bottom + scrollY - bar), max: document.documentElement.scrollHeight - innerHeight, y: scrollY, sp: getComputedStyle(document.documentElement).scrollPaddingBottom,
-    durations: ce.transitionDuration, active: document.activeElement === a };
+  // 页脚那一行的下边：页脚里每一项（点击区 44px 高）最靠下的那个
+  const row = Math.max(...[...foot.children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().bottom));
+  return { n: document.querySelectorAll('a[data-back]').length, backTop: !!q('.back-top'), first: main.firstElementChild === box,
+    keys: box.matches('[data-key]') || !!box.querySelector('[data-key]'), js: document.documentElement.classList.contains('js'),
+    pos: cb.position, vis: cb.visibility + ' ' + cs.visibility, op: parseFloat(cb.opacity), durations: cb.transitionDuration + ', ' + cs.transitionDuration,
+    hit: !!hit && a.contains(hit), hitWhat: hit ? hit.tagName.toLowerCase() + (hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ')[0] : '') : null,
+    inert: main.inert, left: r1(r.left), toBottom: r1(innerHeight - r.bottom), top: r1(r.top), w: r1(r.width), h: r1(r.height),
+    radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopColor, bg: cs.backgroundColor, blur: cs.backdropFilter, fs: cs.fontSize, color: cs.color,
+    text: (t ?? a).textContent, shape: a.childNodes.length === 1 && a.firstChild === t && t.matches('span.t'),
+    clipped: t ? t.scrollWidth > t.clientWidth + 0.5 : null, ell: t ? getComputedStyle(t).textOverflow : null, href: new URL(a.href).pathname,
+    footGap: r1(r.top - row), footMargin: parseFloat(getComputedStyle(foot).marginTop), footPad: getComputedStyle(foot).paddingBottom,
+    headPad: head ? parseFloat(getComputedStyle(head).paddingTop) : null, max: document.documentElement.scrollHeight - innerHeight, docH: document.documentElement.scrollHeight,
+    y: scrollY, sp: getComputedStyle(document.documentElement).scrollPaddingBottom, active: document.activeElement === a,
+    ring: cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineOffset };
 })()`;
 
 /**
@@ -1722,16 +1730,20 @@ const PILL_STATE = `(() => {
  *   全部照片的「按拍摄时间」不变；
  * - 「查看全部」卡片：不放图，深灰整块，和别的卡片一样高、上边对齐，圆圈在右上、字在左下（离边都是内边距），悬停变亮，读屏不念圆圈；
  *   1280、390、320 宽，中英文，没有横向滚动；
- * - 跟着走的「返回」：全部照片、最长的系列页、全部系列、关于 × 1280、390 宽：
- *   一开始不出现（点不到）；页头那个整个滑到顶栏下面才出现，露出一点就消失，两个不同时看得见（一格一格滚着看）；
- *   出现时的位置和样子（左边 --pad、离底 20px、44px 胶囊、顶栏的玻璃）；滚到底停在原来页尾「返回」的位置（和不 sticky 时一样，到页脚的距离对）；
- *   页面短的不出现；
- * - Tab 顺序：最后一张照片 → 胶囊 → 页脚；焦点在胶囊上时往回滚也不消失；被 Tab 到的照片不让胶囊挡住（scroll-padding-bottom）；
- * - 来源页就是这一页自己（DESIGN 3.8、3.11）：两个「返回」写「返回首页」/ Back to Home、去这种语言的首页；单张大图页的「关闭」去所在列表、不后退；
+ * - 「返回」（r3 第二步，DESIGN 3.8 第二次改：只留左下角一个，一直显示）：全部照片、最长的系列页、全部系列、关于 × 1280、390 宽：
+ *   整页只有一个，页头没有；在 <main> 最前面，不带 data-key；构建时写「返回首页」，字在 span.t 里；
+ *   样子（44px 胶囊、圆角 22px、顶栏的玻璃、16px --sub-on），没有透明度、过渡；顶上、中间、滚到底都是 position: fixed、左边 --pad、离底 20px、点得到，
+ *   页面高度不变；滚到底时页脚那一行的下边到胶囊 20px（页脚下内边距 84px、上边距 --gap）；scroll-padding-bottom 84px；
+ *   标题上面的留白 clamp(72px, 9vw, 136px)；
+ * - Tab 顺序：字标 → 语言 → 目录 → 返回 → 内容，Tab 到它时页面不动、焦点框看得见；在长页中间 Shift+Tab 回到它，页面也不动；
+ *   最后一个链接的下一个是页脚；被 Tab 到的照片不让胶囊挡住（scroll-padding-bottom）；
+ * - 目录、大图打开时：<main> 是 inert，胶囊中间点到的不是它，连按 Tab 焦点一直在大图里；
+ * - 名字太长（英文最长的系列名，320、390 宽）：back.js 写进 span.t（结构不被冲掉），放不下时最宽是屏幕减两边 --pad、省略号；
+ * - 来源页就是这一页自己（DESIGN 3.8、3.11）：「返回」写「返回首页」/ Back to Home、去这种语言的首页；单张大图页的「关闭」去所在列表、不后退；
  * - 网站自己重载以后（大图开着时刷新、再点「关闭」，系列页是 location.reload() 出来的）：从首页、从全部系列进来各一次，
- *   两处「返回」写的是真正的上一页，点了回到那里；
- * - 切换语言到达时已经在中间，胶囊直接出现、不淡入；
- * - 减少动态效果：过渡时间 0，直接出现；没有脚本：页尾那个不显示，页脚上边距回到 --gap。
+ *   「返回」写的是真正的上一页，点了回到那里；
+ * - 568×320 全部照片在中间切换语言：屏幕上的照片位置不变（胶囊不带 data-key，不会被挑成参照），胶囊一到就在；
+ * - 没有脚本：一样显示在左下角、写「返回首页」，滚到底不盖页脚；首页、单张大图页没有胶囊，页脚下内边距还是 40px；404 页头上内边距不变。
  * @param {string} chrome @param {string} base @param {string} longest 照片最多的系列 id
  */
 async function runR2(chrome, base, longest) {
@@ -1749,14 +1761,15 @@ async function runR2(chrome, base, longest) {
   begin('首页第 2 轮', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false, section: '首页第 2 轮' });
-  // 胶囊有没有跑淡入淡出（切换语言到达时应该直接出现）
-  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `addEventListener('transitionrun', (e) => { if (e.target instanceof Element && e.target.matches('.page-end')) (window.__agPillRuns ||= []).push(e.propertyName); }, true);` });
+  // 胶囊有没有跑过渡（它没有过渡，切换语言到达时也应该一到就在）
+  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `addEventListener('transitionrun', (e) => { if (e.target instanceof Element && e.target.closest('.back-pill')) (window.__agPillRuns ||= []).push(e.propertyName); }, true);` });
   /** @param {string} key @param {number} vk @param {number} [modifiers] */
   const press = async (key, vk, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: vk, modifiers });
     await sleep(250);
   };
-  const pill = async () => /** @type {any} */ (await ev(PILL_STATE));
+  // 页面上没有胶囊时是 { missing: true }：下面的检查照常报错，不中断
+  const pill = async () => /** @type {any} */ ((await ev(PILL_STATE)) ?? { missing: true });
   const INK = 'rgb(237, 237, 235)';
   try {
     // ── 首页：区块标题、「查看全部」卡片 ──
@@ -1835,95 +1848,97 @@ async function runR2(chrome, base, longest) {
     const by = (await ev(R2_HOME)).byDate;
     expect('全部照片「按拍摄时间」', by && by.fs === '13px' && by.fw === '400' && by.color === 'rgb(142, 143, 146)', `应该还是 13px、400、--sub，实际 ${JSON.stringify(by)}`);
 
-    // ── 跟着走的「返回」──
+    // ── 左下角的「返回」（r3 第二步，DESIGN 3.8 第二次改：只留左下角一个，一直显示）──
     const pages = [`${BASE_PATH}/all/`, `${BASE_PATH}/${longest}/`, `${BASE_PATH}/series/`, `${BASE_PATH}/about/`];
-    /** @type {{ path: string, width: number }[]} */
-    const short = [];
+    const HOME_ZH = UI.zh.backTo(UI.zh.home);
+    /** @type {any} */
+    let s = null;
     for (const width of [1280, 390]) {
       const pad = clampAt(20, 5, 72, width);
+      const gap = width <= 720 ? 72 : clampAt(80, 11, 168, width);
+      const headPad = clampAt(72, 9, 136, width);
       for (const p of pages) {
         const at = `「返回」${p} ${width} 宽`;
         await viewport(width);
         await open(p, 700);
         state.step = `首页第 2 轮：${at}`;
-        let s = await pill();
-        if (!s) {
-          problems.push(`${at}：页面上没有两个「返回」`);
+        s = await pill();
+        if (s.missing) {
+          problems.push(`${at}：页面上没有左下角的「返回」（.back-pill）`);
           continue;
         }
-        expect(`${at} 刚打开`, !s.on && s.vis === 'hidden' && s.op === 0 && !s.hit && s.headVisible, `页头那个看得见时胶囊不该出现、点不到，实际 .on=${s.on}、${s.vis}、透明度 ${s.op}、点到它=${s.hit}`);
-        expect(`${at} scroll-padding-bottom`, s.sp === '84px', `应该 84px，实际 ${s.sp}`);
-        if (s.max <= s.need + 8) {
-          // 页面短：页头那个一直看得见，胶囊一直不出现
-          short.push({ path: p, width });
-          await ev('scrollTo(0, document.documentElement.scrollHeight)');
-          await sleep(400);
-          s = await pill();
-          expect(`${at}（页面短）滚到底`, !s.on && s.vis === 'hidden' && s.headVisible, `页头那个还看得见，胶囊不该出现，实际 .on=${s.on}、${s.vis}`);
-          notes.push(`${at}：页面短（最多滚 ${s.max}px，页头那个要滚 ${s.need}px 才藏起来），胶囊一直不出现`);
-          continue;
-        }
-        // 一格一格滚过页头那个：它看得见时胶囊不在，它整个到了顶栏下面胶囊就在，两个不同时看得见
-        const from = Math.max(0, Math.floor(s.need) - 40);
-        for (let y = from; y <= Math.min(s.max, s.need + 40); y += 8) {
+        expect(`${at} 只有一个`, s.n === 1 && !s.backTop, `整页应该只有一个「返回」、页头没有，实际 ${s.n} 个，页头的 .back-top ${s.backTop ? '还在' : '没有'}`);
+        expect(`${at} 在 <main> 最前面`, s.first, '应该是 <main> 的第一个子元素（Tab、读屏一进内容就碰到它）');
+        expect(`${at} 不带 data-key`, !s.keys, '胶囊和它里面都不该有 data-key（切换语言时会被挑成参照，DESIGN 3.8）');
+        expect(`${at} 文字`, s.text === HOME_ZH && s.href === `${BASE_PATH}/` && s.shape,
+          `直接打开时应该写「${HOME_ZH}」、去 ${BASE_PATH}/、字在 span.t 里，实际「${s.text}」${s.href}、结构${s.shape ? '对' : '不对'}`);
+        expect(`${at} 样子`, s.pos === 'fixed' && s.h === 44 && s.radius === '22px' && s.border === '1px rgba(255, 255, 255, 0.12)' && s.bg === 'rgba(11, 11, 12, 0.7)' && /blur\(20px\)/.test(s.blur) && s.fs === '16px' && s.color === 'rgb(205, 206, 208)',
+          `应该 position: fixed、44px 胶囊、圆角 22px、1px .12 描边、顶栏的玻璃、16px --sub-on，实际 ${s.pos}、${s.h}px、${s.radius}、${s.border}、${s.bg}、${s.blur}、${s.fs}、${s.color}`);
+        expect(`${at} 一直显示`, s.vis === 'visible visible' && s.op === 1 && s.durations.split(',').every((/** @type {string} */ d) => parseFloat(d) === 0),
+          `应该看得见、没有透明度和过渡，实际 ${s.vis}、透明度 ${s.op}、过渡 ${s.durations}`);
+        expect(`${at} 标题上面的留白`, near(s.headPad, headPad), `页头上内边距应该 ${headPad}px（clamp(72px, 9vw, 136px)），实际 ${s.headPad}px`);
+        expect(`${at} 页脚和 scroll-padding`, near(s.footMargin, gap) && s.footPad === '84px' && s.sp === '84px',
+          `页脚上边距应该 ${gap}px（--gap）、下内边距 84px，scroll-padding-bottom 84px，实际 ${s.footMargin}px、${s.footPad}、${s.sp}`);
+        // 顶上、中间、滚到底：一直贴着左下角、点得到；不停靠，页面高度不变
+        const docH = s.docH;
+        /** @type {[string, number][]} */
+        const stops = [['顶上', 0], ['中间', Math.round(s.max / 2)], ['滚到底', s.max]];
+        for (const [where, y] of stops) {
           await ev(`scrollTo(0, ${y})`);
-          await sleep(140);
+          await sleep(250);
           const t = await pill();
-          if (t.headEdge) continue;
-          expect(`${at} 滚到 ${y}`, t.headVisible ? !t.on : t.on, `页头那个${t.headVisible ? '看得见' : '到了顶栏下面'}（下边 ${t.headBottom}px，顶栏 ${t.bar}px），胶囊 .on=${t.on}`);
+          expect(`${at} ${where}`, t.pos === 'fixed' && near(t.left, pad) && near(t.toBottom, 20) && t.hit && t.docH === docH,
+            `应该左边 ${pad}px、离底 20px、点得到，页面高 ${docH}px；实际左边 ${t.left}px、离底 ${t.toBottom}px、中间点到的是 ${t.hitWhat}、页面高 ${t.docH}px`);
+          if (where === '滚到底') expect(`${at} 滚到底不盖页脚`, near(t.footGap, 20), `页脚那一行的下边到胶囊上边应该 20px，实际 ${t.footGap}px`);
         }
-        // 出现以后：位置和样子。页面不太长时，页头那个藏起来时已经快到底，胶囊一出现就停在原处：换刚藏起来的位置再量，还是停着就只记下来
-        const need = s.need;
-        for (const y of [Math.min(s.max, Math.ceil(need) + 60), Math.min(s.max, Math.ceil(need) + 2)]) {
-          await ev(`scrollTo(0, ${y})`);
-          await sleep(450);
-          s = await pill();
-          if (!s.docked) break;
-        }
-        expect(`${at} 出现`, s.on && s.vis === 'visible' && s.op === 1 && s.hit, `应该看得见、点得到，实际 .on=${s.on}、${s.vis}、透明度 ${s.op}、点到它=${s.hit}`);
-        if (s.docked) notes.push(`${at}：页头那个藏起来时已经快到底，胶囊一出现就停在原处（离底 ${s.toBottom}px），没有跟着走的那一段`);
-        else expect(`${at} 位置`, near(s.left, pad) && near(s.toBottom, 20), `应该左边 ${pad}px、离底 20px，实际左边 ${s.left}px、离底 ${s.toBottom}px`);
-        expect(`${at} 样子`, s.h === 44 && s.radius === '22px' && s.border === '1px rgba(255, 255, 255, 0.12)' && s.bg === 'rgba(11, 11, 12, 0.7)' && /blur\(20px\)/.test(s.blur) && s.fs === '16px' && s.color === 'rgb(205, 206, 208)',
-          `应该 44px 胶囊、圆角 22px、1px .12 描边、顶栏的玻璃、16px --sub-on，实际 ${s.h}px、${s.radius}、${s.border}、${s.bg}、${s.blur}、${s.fs}、${s.color}`);
-        expect(`${at} 文字`, s.text === s.headText, `两个的文字应该一样，页头「${s.headText}」，胶囊「${s.text}」`);
-        // 滚到底：停在原来页尾「返回」的位置（和不 sticky 时一样），到页脚的距离对
-        await ev('scrollTo(0, document.documentElement.scrollHeight)');
-        await sleep(450);
-        s = await pill();
-        const footGap = clampAt(28, 4, 48, width);
-        expect(`${at} 滚到底`, s.on && s.docked && near(s.footGap, footGap), `应该停在原来的位置（和不 sticky 时差 ${s.still}px）、离页脚 ${footGap}px（实际 ${s.footGap}px）`);
-        // 回到顶上：消失
-        await ev('scrollTo(0, 0)');
-        await sleep(450);
-        s = await pill();
-        expect(`${at} 回到顶上`, !s.on && s.vis === 'hidden' && !s.hit, `应该消失、点不到，实际 .on=${s.on}、${s.vis}、点到它=${s.hit}`);
+        if (s.max < 100) notes.push(`${at}：页面只能滚 ${s.max}px，胶囊一样一直在`);
       }
     }
 
-    // ── Tab 顺序、焦点在胶囊上不消失、被 Tab 到的照片不让胶囊挡住 ──
-    await viewport(1280, 800);
+    // ── Tab 顺序：字标 → 语言 → 目录 → 返回 → 内容；Tab 到它时页面不动，焦点框看得见（DESIGN 3.8「键盘和读屏」）──
+    const FOCUS = `(() => { const e = document.activeElement; if (!e || e === document.body) return 'body'; if (e.closest('.back-pill')) return 'back';
+      if (e.closest('header.top')) return e.matches('a.mark') ? 'mark' : e.matches('a.lang') ? 'lang' : e.matches('.menu-btn') ? 'menu' : 'top';
+      return e.closest('main') ? 'main' : e.closest('footer') ? 'footer' : e.tagName.toLowerCase(); })()`;
+    for (const p of [`${BASE_PATH}/about/`, `${BASE_PATH}/all/`]) {
+      await viewport(1280, 800);
+      await open(p, 700);
+      state.step = `首页第 2 轮：Tab 顺序（${p}）`;
+      /** @type {string[]} */
+      const order = [];
+      for (let i = 0; i < 5; i++) {
+        await press('Tab', 9);
+        order.push(await ev(FOCUS));
+        if (i === 3) {
+          s = await pill();
+          expect(`Tab 第 4 下（${p}）`, s.active && s.y === 0 && s.ring === 'solid 1px 3px',
+            `应该到「返回」、页面不动、焦点框 1px 实线离 3px，实际焦点 ${order[3]}、页面滚到 ${s.y}px、焦点框 ${s.ring}`);
+        }
+      }
+      expect(`Tab 顺序（${p}）`, order.join(' → ') === 'mark → lang → menu → back → main', `应该 字标 → 语言 → 目录 → 返回 → 内容，实际 ${order.join(' → ')}`);
+      await press('Tab', 9, 8);
+      expect(`Shift+Tab 回到「返回」（${p}）`, (await pill()).active, `实际焦点在 ${await ev(FOCUS)}`);
+    }
+    // 长页中间：从内容 Shift+Tab 回到「返回」，页面不动（它一直在屏幕上）
     await open(`${BASE_PATH}/all/`, 700);
-    state.step = '首页第 2 轮：Tab 顺序';
-    const LAST = `[...document.querySelectorAll('main a, main button')].filter((e) => !e.closest('.page-end') && e.getClientRects().length).at(-1)`;
+    state.step = '首页第 2 轮：长页中间 Shift+Tab 到「返回」';
+    s = await pill();
+    const mid = Math.round(s.max / 2);
+    await ev(`scrollTo(0, ${mid})`);
+    await sleep(250);
+    await ev(`[...document.querySelectorAll('main a, main button')].find((e) => !e.closest('.back-pill') && e.getClientRects().length).focus({ preventScroll: true })`);
+    await press('Tab', 9, 8);
+    s = await pill();
+    expect('长页中间 Shift+Tab', s.active && Math.abs(s.y - mid) <= 1, `焦点应该到「返回」、页面还在 ${mid}px，实际焦点 ${await ev(FOCUS)}、页面在 ${s.y}px`);
+    // 最后一个链接的下一个是页脚（胶囊不在页尾了）；被 Tab 到的照片不让胶囊挡住
+    const LAST = `[...document.querySelectorAll('main a, main button')].filter((e) => !e.closest('.back-pill') && e.getClientRects().length).at(-1)`;
     await ev('scrollTo(0, document.documentElement.scrollHeight)');
     await sleep(400);
     await ev(`${LAST}.focus({ preventScroll: true })`);
     await sleep(200);
     await press('Tab', 9);
-    let s = await pill();
-    expect('Tab：最后一个链接的下一个', s.active && s.on && s.vis === 'visible', `应该是胶囊（看得见），实际焦点在 ${await ev('document.activeElement?.outerHTML.slice(0, 80)')}`);
-    await press('Tab', 9);
-    expect('Tab：胶囊的下一个', await ev(`!!document.activeElement?.closest('footer')`), `应该到页脚，实际焦点在 ${await ev('document.activeElement?.outerHTML.slice(0, 80)')}`);
-    await press('Tab', 9, 8);
-    expect('Shift+Tab：回到胶囊', (await pill()).active, `实际焦点在 ${await ev('document.activeElement?.outerHTML.slice(0, 80)')}`);
+    expect('Tab：最后一个链接的下一个', await ev(`!!document.activeElement?.closest('footer')`), `应该到页脚，实际焦点在 ${await ev('document.activeElement?.outerHTML.slice(0, 80)')}`);
     await ev('scrollTo(0, 0)');
-    await sleep(500);
-    s = await pill();
-    expect('焦点在胶囊上时回到顶上', s.headVisible && s.vis === 'visible' && s.op === 1, `焦点在它上面时不该消失，实际 ${s.vis}、透明度 ${s.op}`);
-    await ev('document.activeElement.blur()');
-    await sleep(500);
-    s = await pill();
-    expect('焦点离开以后', !s.on && s.vis === 'hidden', `应该照规则消失，实际 .on=${s.on}、${s.vis}`);
+    await sleep(300);
     // 从顶上一张张往下 Tab：被聚焦的照片底下留出胶囊的位置（84px）
     const covered = await ev(`(async () => {
       const cells = [...document.querySelectorAll('main a[data-cell]')];
@@ -1938,16 +1953,63 @@ async function runR2(chrome, base, longest) {
       const r = await ev(`(() => { const r = document.activeElement.getBoundingClientRect(); return [Math.round(r.bottom), innerHeight, Math.round(r.height), document.activeElement.matches('a[data-cell]')]; })()`);
       expect('Tab 到屏幕外的照片', r[3] && (r[0] <= r[1] - 84 + 1 || r[2] > r[1] - 64 - 84), `照片下边应该离屏幕底至少 84px（留给胶囊），实际照片下边 ${r[0]}px、屏幕 ${r[1]}px`);
     }
-    // 页面短的：Tab 跳过胶囊
-    if (short.length) {
-      const sp = short[0];
-      await viewport(sp.width);
-      await open(sp.path, 600);
-      state.step = `首页第 2 轮：页面短时的 Tab（${sp.path} ${sp.width} 宽）`;
-      await ev(`${LAST}.focus()`);
-      await sleep(300);
+
+    // ── 目录、大图打开时：<main> 是 inert，胶囊点不到、Tab 不到（DESIGN 3.8「打开目录或大图时」）──
+    await viewport(390);
+    await open(`${BASE_PATH}/all/`, 700);
+    state.step = '首页第 2 轮：打开大图时的「返回」';
+    await ev(`${CELL(0)}.click()`);
+    await sleep(800);
+    s = await pill();
+    /** @type {boolean[]} */
+    const inLb = [];
+    for (let i = 0; i < 5; i++) {
       await press('Tab', 9);
-      expect(`页面短（${sp.path} ${sp.width} 宽）的 Tab`, await ev(`!!document.activeElement?.closest('footer')`), `应该跳过胶囊直接到页脚，实际焦点在 ${await ev('document.activeElement?.outerHTML.slice(0, 80)')}`);
+      inLb.push(await ev(`!!document.activeElement?.closest('.lb')`));
+    }
+    expect('打开大图时', s.inert && !s.hit && inLb.every(Boolean),
+      `<main> 应该 inert、胶囊中间点到的是大图、连按 5 下 Tab 焦点都在大图里，实际 inert=${s.inert}、点到 ${s.hitWhat}、Tab ${inLb.map((x) => (x ? '大图' : '外面')).join(' ')}`);
+    await press('Escape', 27);
+    await sleep(500);
+    state.step = '首页第 2 轮：打开目录时的「返回」';
+    await click('.menu-btn');
+    await sleep(700);
+    s = await pill();
+    expect('打开目录时', s.inert && !s.hit, `<main> 应该 inert、胶囊中间点到的是遮罩，实际 inert=${s.inert}、点到 ${s.hitWhat}`);
+    await press('Escape', 27);
+    await sleep(600);
+    s = await pill();
+    expect('关上目录以后', !s.inert && s.hit, `应该又点得到，实际 inert=${s.inert}、点到 ${s.hitWhat}`);
+
+    // ── 名字太长（DESIGN 3.8「名字太长」）：英文最长的系列名；back.js 写进 span.t，放不下时最宽是屏幕减两边 --pad、省略号 ──
+    await viewport(1280, 800);
+    await open(`${BASE_PATH}/en/all/`, 600);
+    const longName = /** @type {[string, string] | undefined} */ (await ev(`(() => { const m = new Map(); for (const a of document.querySelectorAll('a[data-cell][data-from-href]')) m.set(a.dataset.fromHref, a.dataset.fromTitle ?? ''); return [...m].sort((x, y) => y[1].length - x[1].length)[0]; })()`));
+    if (!longName) problems.push('名字太长：英文全部照片上找不到系列');
+    else {
+      for (const width of [320, 390]) {
+        const pad = clampAt(20, 5, 72, width), room = width - 2 * pad;
+        const at = `名字太长 ${width} 宽`;
+        await viewport(width, width === 320 ? 568 : undefined);
+        await open(longName[0], 600);
+        const name = await ev('document.documentElement.dataset.pageName');
+        await doStep(`首页第 2 轮：${at}，从 ${name} 去全部照片`, async () => {
+          await click('.menu-btn');
+          await sleep(600);
+          await click('.drawer a[href$="/en/all/"]');
+        });
+        s = await pill();
+        const want = UI.en.backTo(name);
+        expect(`${at}：back.js 换的字`, s?.text === want && s.shape, `应该写「${want}」、字还在 span.t 里，实际「${s?.text}」、结构${s?.shape ? '对' : '不对（span.t 被冲掉了）'}`);
+        expect(`${at}：宽度`, s.clipped ? near(s.w, room, 1) && s.ell === 'ellipsis' : s.w <= room + 0.5,
+          `${s.clipped ? `放不下时应该 ${room}px 宽、省略号` : `应该不超过 ${room}px`}，实际 ${s.w}px、${s.ell}`);
+        notes.push(`「返回」${width} 宽「${want}」：${s.w}px${s.clipped ? '，省略号' : ''}`);
+        // 再加长：一定放不下
+        await ev(`(() => { const t = document.querySelector('.back-pill .t'); if (t) t.textContent = ${JSON.stringify(`${want} and Some Longer Words Than That`)}; })()`);
+        s = await pill();
+        expect(`${at}：加长以后`, s.clipped && near(s.w, room, 1) && near(s.h, 44) && s.ell === 'ellipsis',
+          `应该 ${room}px 宽、44px 高、省略号，实际 ${s.w}×${s.h}px、${s.clipped ? '截断' : '没截断'}、${s.ell}`);
+      }
     }
 
     // ── 来源页就是这一页自己：写「返回首页」 ──
@@ -1955,7 +2017,7 @@ async function runR2(chrome, base, longest) {
     await open(`${BASE_PATH}/series/`, 500);
     await doStep('首页第 2 轮：从全部系列点进系列页', () => click(`.grid a[href$="/${longest}/"]`));
     s = await pill();
-    expect('从全部系列进来', s?.headText === UI.zh.backTo(UI.zh.allSeries) && s?.text === s?.headText, `两个都应该写「${UI.zh.backTo(UI.zh.allSeries)}」，实际页头「${s?.headText}」、胶囊「${s?.text}」`);
+    expect('从全部系列进来', s?.text === UI.zh.backTo(UI.zh.allSeries) && s?.shape, `应该写「${UI.zh.backTo(UI.zh.allSeries)}」、字在 span.t 里，实际「${s?.text}」、结构${s?.shape ? '对' : '不对'}`);
     // 来源页和这一页的完整路径相同（在这一页上又打开了这一页）：按从外面打开处理，写「返回首页」、去这种语言的首页（DESIGN 3.8，2026-12-11）
     for (const locale of /** @type {const} */ (['zh', 'en'])) {
       const home = `${BASE_PATH}/${locale === 'en' ? 'en/' : ''}`;
@@ -1966,8 +2028,8 @@ async function runR2(chrome, base, longest) {
       s = await pill();
       const referrer = await ev('document.referrer');
       const want = UI[locale].backTo(UI[locale].home);
-      expect(`来源页就是这一页自己（${locale}）`, referrer.endsWith(`${home}all/`) && s?.headText === want && s?.text === want && s?.headHref === home && s?.href === home,
-        `来源页 ${referrer}，两个都应该写「${want}」、去 ${home}，实际页头「${s?.headText}」${s?.headHref}、胶囊「${s?.text}」${s?.href}`);
+      expect(`来源页就是这一页自己（${locale}）`, referrer.endsWith(`${home}all/`) && s?.text === want && s?.href === home,
+        `来源页 ${referrer}，应该写「${want}」、去 ${home}，实际「${s?.text}」${s?.href}`);
     }
     // 单张大图页的「关闭」也一样（DESIGN 3.11）：来源页就是这一页自己时不算从本站来，直接去所在列表，不后退
     await open(`${BASE_PATH}/${longest}/`, 500);
@@ -1988,7 +2050,7 @@ async function runR2(chrome, base, longest) {
     }
 
     // ── 网站自己重载以后认得出真正的上一页（质检 M3「补充」，组长 2026-12-11）：A → 系列页 → 打开第 4 张 → 刷新（变成单张大图页）
-    //    → 点「关闭」：后退回系列页时 photo-page.js 调了 location.reload()，系列页的来源页是它自己。两处「返回」要写 A 的名字、点了回到 A ──
+    //    → 点「关闭」：后退回系列页时 photo-page.js 调了 location.reload()，系列页的来源页是它自己。「返回」要写 A 的名字、点了回到 A ──
     for (const entry of [`${BASE_PATH}/`, `${BASE_PATH}/series/`]) {
       const label = `重载后的「返回」（从 ${entry} 进来）`;
       await open(entry, 600);
@@ -2013,51 +2075,77 @@ async function runR2(chrome, base, longest) {
       const back = await ev(`({ path: location.pathname, referrer: document.referrer, type: performance.getEntriesByType('navigation')[0]?.type, texts: [...document.querySelectorAll('a[data-back]')].map((a) => a.textContent) })`);
       const want = UI.zh.backTo(entryName);
       expect(`${label}：回到系列页`, back.path === seriesPath, `应该回到 ${seriesPath}，实际 ${back.path}`);
-      expect(`${label}：「返回」的字`, back.texts.length === 2 && back.texts.every((/** @type {string} */ t) => t === want),
-        `系列页是重载出来的（${back.type}，来源页 ${back.referrer}），两处「返回」都应该写「${want}」，实际 ${back.texts.map((/** @type {string} */ t) => `「${t}」`).join('、')}`);
-      await doStep(`首页第 2 轮：${label}，点「返回」`, () => click('.back-top a[data-back]'));
+      expect(`${label}：「返回」的字`, back.texts.length === 1 && back.texts[0] === want,
+        `系列页是重载出来的（${back.type}，来源页 ${back.referrer}），应该只有一个「返回」、写「${want}」，实际 ${back.texts.map((/** @type {string} */ t) => `「${t}」`).join('、')}`);
+      await doStep(`首页第 2 轮：${label}，点「返回」`, () => click('.back-pill a'));
       await sleep(500);
       const at = await ev('location.pathname');
       expect(`${label}：点「返回」`, at === entry, `应该回到 ${entry}，实际 ${at}`);
     }
 
-    // ── 切换语言到达时已经在中间：胶囊直接出现，不淡入 ──
-    await open(`${BASE_PATH}/all/`, 700);
-    s = await pill();
-    await ev(`scrollTo(0, ${Math.min(s.max, Math.ceil(s.need) + 60)})`);
-    await sleep(500);
-    await doStep('首页第 2 轮：在中间切换语言', () => click('a.lang'));
-    s = await pill();
-    const runs = await ev('window.__agPillRuns || []');
-    if (s?.headVisible) expect('切换语言到达时（页头那个看得见）', !s.on, `胶囊不该出现，实际 .on=${s.on}`);
-    else expect('切换语言到达时', s?.on && s.vis === 'visible' && !runs.includes('opacity'), `页头那个在顶栏下面，胶囊应该一到就看得见、不淡入，实际 .on=${s?.on}、${s?.vis}，跑了过渡 ${runs.join('、') || '无'}`);
+    // ── 568×320 全部照片在中间切换语言：屏幕上（露出一部分也算）的照片不动（胶囊不带 data-key，不会被挑成参照；DESIGN 3.8），胶囊一到就在 ──
+    await viewport(568, 320);
+    for (const want of [1306, 700, 2000]) {
+      await open(`${BASE_PATH}/all/`, 700);
+      const before = await ev(`(() => {
+        scrollTo(0, Math.min(${want}, document.documentElement.scrollHeight - innerHeight));
+        return new Promise((ok) => setTimeout(() => {
+          const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar'));
+          const on = [...document.querySelectorAll('[data-key^="p:"]')].map((e) => [e.getAttribute('data-key'), e.getBoundingClientRect()]).filter(([, r]) => r.bottom > bar && r.top < innerHeight);
+          ok({ y: Math.round(scrollY), keys: on.map(([k]) => k), tops: on.map(([, r]) => r.top) });
+        }, 300));
+      })()`);
+      const at = `568×320 在 ${before.y}px 切换语言`;
+      await doStep(`首页第 2 轮：${at}`, () => click('a.lang'));
+      const after = /** @type {(number | null)[]} */ (await ev(`${JSON.stringify(before.keys)}.map((k) => { const e = document.querySelector('[data-key="' + k + '"]'); return e ? e.getBoundingClientRect().top : null; })`));
+      const off = after.map((t, i) => (t === null ? null : Math.round((t - before.tops[i]) * 10) / 10));
+      expect(at, off.length > 0 && off.every((d) => d !== null && Math.abs(d) <= 1), `屏幕上的 ${off.length} 张照片应该不动，实际偏了 ${off.join('、')}px`);
+      s = await pill();
+      const runs = await ev('window.__agPillRuns || []');
+      expect(`${at}：胶囊`, s?.vis === 'visible visible' && s.hit && near(s.toBottom, 20) && !runs.length,
+        `应该一到就在左下角、点得到、不跑过渡，实际 ${s?.vis}、点到 ${s?.hitWhat}、离底 ${s?.toBottom}px、过渡 ${runs.join('、') || '无'}`);
+    }
 
-    // ── 减少动态效果：过渡时间 0，直接出现 ──
-    await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    await open(`${BASE_PATH}/all/`, 700);
-    state.step = '首页第 2 轮：减少动态效果';
-    s = await pill();
-    expect('减少动态效果：过渡时间', s.durations.split(',').every((/** @type {string} */ d) => parseFloat(d) === 0), `应该都是 0，实际 ${s.durations}`);
-    await ev(`scrollTo(0, ${Math.ceil(s.need) + 60})`);
-    await sleep(80);
-    s = await pill();
-    expect('减少动态效果：出现', s.on && s.vis === 'visible' && s.op === 1, `应该直接出现，80ms 后 ${s.vis}、透明度 ${s.op}`);
-    await b.send('Emulation.setEmulatedMedia', { features: [] });
-    await open(`${BASE_PATH}/all/`, 700);
-    s = await pill();
-    expect('正常时的过渡', /^0\.25s/.test(s.durations), `透明度应该 .25s 淡入淡出，实际 ${s.durations}`);
+    // ── 首页、单张大图页、404 没有胶囊（首页页脚下内边距还是 40px）；404 的页头上内边距不变（DESIGN 3.8「标题离顶栏」）──
+    for (const width of [1280, 390]) {
+      await viewport(width);
+      /** @type {[string, string][]} */
+      const others = [['首页', `${BASE_PATH}/`], ['单张大图页', photoPage], ['404', MISSING]];
+      for (const [what, p] of others) {
+        if (!p) continue;
+        await open(p, 500);
+        state.step = `首页第 2 轮：${what} ${width} 宽`;
+        const o = await ev(`(() => { const h = document.querySelector('main .head'), f = document.querySelector('footer');
+          return { pill: document.querySelectorAll('.back-pill, a[data-back]').length, foot: f ? getComputedStyle(f).paddingBottom : null,
+            head: h ? parseFloat(getComputedStyle(h).paddingTop) : null, sp: getComputedStyle(document.documentElement).scrollPaddingBottom }; })()`);
+        const nf = clampAt(48, 8, 120, width);
+        expect(`${what} ${width} 宽`, o.pill === 0 && o.sp !== '84px' && (what !== '首页' || o.foot === '40px') && (what !== '404' || near(o.head, nf)),
+          `不该有「返回」${what === '首页' ? '、页脚下内边距 40px' : ''}${what === '404' ? `、页头上内边距 ${nf}px` : ''}，实际 ${JSON.stringify(o)}`);
+      }
+    }
 
-    // ── 没有脚本：页尾那个不显示，页脚上边距回到 --gap ──
+    // ── 没有脚本：一样显示在左下角、写「返回首页」，滚到底不盖页脚 ──
     await b.send('Emulation.setScriptExecutionDisabled', { value: true });
     for (const width of [1280, 390]) {
+      const pad = clampAt(20, 5, 72, width);
+      const gap = width <= 720 ? 72 : clampAt(80, 11, 168, width);
       for (const p of [`${BASE_PATH}/all/`, `${BASE_PATH}/about/`]) {
+        const at = `没有脚本 ${p} ${width} 宽`;
         await viewport(width);
         await open(p, 600);
-        state.step = `首页第 2 轮：没有脚本（${p} ${width} 宽）`;
-        const nj = await ev(`(() => { const e = document.querySelector('.page-end'); const f = getComputedStyle(document.querySelector('footer')).marginTop; const shown = [...document.querySelectorAll('a.back-in')].filter((a) => a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden'); return { js: document.documentElement.classList.contains('js'), display: e && getComputedStyle(e).display, foot: parseFloat(f), shown: shown.length, text: shown[0]?.textContent }; })()`);
-        const gap = width <= 720 ? 72 : clampAt(80, 11, 168, width);
-        expect(`没有脚本 ${p} ${width} 宽`, !nj.js && nj.display === 'none' && near(nj.foot, gap, 0.2) && nj.shown === 1 && nj.text === UI.zh.backTo(UI.zh.home),
-          `应该只有页头一个「返回首页」、页尾那个不显示、页脚上边距 ${gap}px，实际 ${JSON.stringify(nj)}`);
+        state.step = `首页第 2 轮：${at}`;
+        s = await pill();
+        if (s.missing) {
+          problems.push(`${at}：页面上没有左下角的「返回」`);
+          continue;
+        }
+        expect(at, !s.js && s.n === 1 && s.pos === 'fixed' && near(s.left, pad) && near(s.toBottom, 20) && s.hit && s.vis === 'visible visible' && s.text === HOME_ZH && s.href === `${BASE_PATH}/`
+          && s.sp === '84px' && near(s.footMargin, gap, 0.2) && s.footPad === '84px' && near(s.headPad, clampAt(72, 9, 136, width)),
+          `应该和有脚本时一样在左下角、写「${HOME_ZH}」，页脚上边距 ${gap}px、下内边距 84px，scroll-padding-bottom 84px；实际 ${JSON.stringify({ js: s.js, n: s.n, pos: s.pos, left: s.left, toBottom: s.toBottom, hit: s.hitWhat, vis: s.vis, text: s.text, sp: s.sp, foot: [s.footMargin, s.footPad], headPad: s.headPad })}`);
+        await ev('scrollTo(0, document.documentElement.scrollHeight)');
+        await sleep(300);
+        s = await pill();
+        expect(`${at} 滚到底`, near(s.toBottom, 20) && near(s.footGap, 20), `应该还离底 20px、页脚那一行到胶囊 20px，实际 ${s.toBottom}px、${s.footGap}px`);
       }
     }
     await b.send('Emulation.setScriptExecutionDisabled', { value: false });
@@ -2319,6 +2407,250 @@ async function runM3q(chrome, base) {
   return { problems, notes, checked };
 }
 
+/**
+ * 十、r2 质检的 3 条小调整（DESIGN 3.11「顶部一行」「手机横屏」「键盘」、2.8、第 5 节，组长 2026-12-11），r3 第一步：
+ * - 顶上一行放不下时范围名让位、提示不缩（r2 质检问题 1）：手机横屏 7 种尺寸（触屏）、电脑矮窗口 3 种尺寸 × 单张大图页、开着的大图 × 中英文，
+ *   范围名换成每个真系列名和故意加长的名字：提示最窄是自己的字宽（min-content），字不出格子，离右边下一样东西（语言按钮 12px、「关闭」的字 22px）不叠；
+ *   两半各自一行，提示最多两行、在顶上一行里；范围名最多两行（line-clamp 2），「n / N」跟在右边不缩不折行；间隔 12 / 10px；没有横向滚动；
+ *   真系列名在 568 宽以上的手机、800 宽以上的电脑窗口不截断；
+ * - 横屏排法下键盘滚照片区（r2 质检问题 2）：电脑 1280×480、手机 667×375，焦点在大图本身、「关闭」、上一张 / 下一张上时，
+ *   ↓ 40px、End 到底、Home 回 0、Page Down 照片区高度的 87.5%、Page Up，按了不换张、大图不关；换张后滚回顶上，End 照样能滚；
+ *   焦点在照片区里（「来自」链接）时不拦（浏览器自己滚）；电脑正常排法（1280×800）时照片区不滚、后面的页面也不动；
+ * - 提示用哪句（遗留 3）：触屏用手机那句，电脑（矮窗口和正常窗口）用电脑那句，文字和 ui.js 一样、分两段；打开时电脑念整句、手机只念前一句。
+ * @param {string} chrome @param {string} base
+ */
+async function runR3q(chrome, base) {
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {string[]} */
+  const notes = [];
+  let checked = 0;
+  /** @param {string} label @param {boolean} ok @param {string} detail */
+  const expect = (label, ok, detail) => {
+    checked += 1;
+    if (!ok) problems.push(`${label}：${detail}`);
+  };
+  const near = (/** @type {number} */ a, /** @type {number} */ b, tol = 1) => Math.abs(a - b) <= tol;
+  begin('r2 质检的 3 条小调整', '打开 Chrome');
+  const b = await openBrowser(chrome, { noFrames: false });
+  const { errors, state, ev, open } = await page(b, base, { noFrames: false, section: 'r2 质检的 3 条小调整' });
+  /** 屏幕：touch 是手机（触屏、hover: none），不是就是电脑窗口（hover: hover） @param {number} width @param {number} height @param {boolean} touch */
+  const screen = async (width, height, touch) => {
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+    await b.send('Emulation.setDeviceMetricsOverride', touch
+      ? { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } }
+      : { width, height, deviceScaleFactor: 1, mobile: false });
+  };
+  const KEYS = /** @type {Record<string, number>} */ ({ ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, PageUp: 33, PageDown: 34, Home: 36, End: 35, Escape: 27 });
+  /** 按一个键，返回这一下有没有被页面拦下（defaultPrevented） @param {string} key */
+  const press = async (key) => {
+    await ev(`window.__agKey = null`);
+    for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: KEYS[key] });
+    await sleep(key === 'ArrowLeft' || key === 'ArrowRight' ? 400 : 150);
+    return /** @type {boolean | null} */ (await ev('window.__agKey'));
+  };
+  // 记下最后一次按键有没有被拦下：挂在 window 上，在大图（document 上）之后才轮到
+  const WATCH_KEYS = `window.__agWatch || (window.__agWatch = addEventListener('keydown', (e) => { window.__agKey = e.defaultPrevented; }) || 1)`;
+  const CELLS = `[...document.querySelectorAll('[data-lightbox] a[data-cell]')].filter((c) => c.getClientRects().length)`;
+  /** @param {number} i */
+  const openCell = async (i) => {
+    await ev(`${CELLS}[${i}].click()`);
+    await sleep(800);
+  };
+  const close = async () => {
+    await press('Escape');
+    await sleep(350);
+  };
+  const LONG = {
+    zh: ['纽约 · 深秋，格林威治村和华盛顿广场的下午', '纽约 · 深秋，格林威治村和华盛顿广场的下午，还有河边的长椅和满地的落叶'],
+    en: ['Shanghai · Summer Nights and Some Longer Words', 'Shanghai · Summer Nights and Some Longer Words and More, Then Even More Words'],
+  };
+  /**
+   * 顶上一行：范围名依次换成每个名字，每次量一遍（开着的大图或者单张大图页）
+   * @param {string[]} names
+   */
+  const TOP = (names) => `(() => {
+    const root = document.querySelector('[data-photo-page], [data-lb]:not([hidden])');
+    if (!root) return null;
+    const q = (s) => root.querySelector(s), r = (e) => e.getBoundingClientRect();
+    const top = q('.lb-top'), n = q('.lb-n'), a = q('.lb-scope'), sc = a.querySelector(':scope > span') ?? a, text = q('[data-lb-scope]') ?? sc;
+    const hint = q('.lb-hint'), pos = q('.lb-i'), lang = q('.lb-top > .lang'), cl = q('.lb-close'), clText = cl.querySelector('.lbl');
+    const orig = text.textContent, out = [];
+    for (const name of [orig, ...${JSON.stringify(names)}]) {
+      text.textContent = name;
+      const halves = [...hint.querySelectorAll('.k > span, .sw > span')].filter((s) => s.getClientRects().length);
+      const hr = r(hint), tr = r(top), lh = parseFloat(getComputedStyle(sc).lineHeight), hlh = parseFloat(getComputedStyle(hint).lineHeight);
+      const textL = Math.min(...halves.map((s) => r(s).left)), textR = Math.max(...halves.map((s) => r(s).right));
+      const rightL = lang ? r(lang).left : r(clText).left;
+      out.push({ name, lines: Math.round(r(sc).height / lh), cut: sc.scrollHeight > sc.clientHeight + 1 || sc.scrollWidth > sc.clientWidth + 1, clamp: getComputedStyle(sc).webkitLineClamp,
+        scopeR: r(a).right, posL: r(pos).left, posH: r(pos).height, posShrunk: pos.scrollWidth > pos.clientWidth + 1,
+        inHint: textL >= hr.left - 0.5 && textR <= hr.right + 0.5, gap: rightL - textR, halves: halves.map((s) => Math.round(r(s).height / hlh)),
+        hintLines: Math.round(hr.height / hlh), hintIn: hr.top >= tr.top - 0.5 && hr.bottom <= tr.bottom + 0.5, minW: getComputedStyle(hint).minWidth,
+        hscroll: document.documentElement.scrollWidth > innerWidth });
+    }
+    text.textContent = orig;
+    const vis = (s) => getComputedStyle(q(s)).display !== 'none';
+    return { out, gaps: [getComputedStyle(top).columnGap, getComputedStyle(n).columnGap], k: vis('.lb-hint .k'), sw: vis('.lb-hint .sw'),
+      words: [...q(vis('.lb-hint .k') ? '.lb-hint .k' : '.lb-hint .sw').children].map((s) => s.textContent), lang: !!lang,
+      live: document.querySelector('[data-lb-live]')?.textContent ?? null };
+  })()`;
+  try {
+    // 真系列名（中英文）、全部照片里第一张的单张大图页、第一张的标题（读屏播报用）
+    /** @type {Record<string, { names: string[], href: string, title: string, count: number }>} */
+    const real = {};
+    for (const locale of /** @type {const} */ (['zh', 'en'])) {
+      await screen(1280, 800, false);
+      await open(`${BASE_PATH}/${locale === 'en' ? 'en/' : ''}all/`, 400);
+      real[locale] = await ev(`(() => { const c = ${CELLS}; return { names: [...new Set(c.map((a) => a.dataset.fromTitle).filter(Boolean))], href: c[0].getAttribute('href'), title: c[0].dataset.title ?? '', count: c.length }; })()`);
+    }
+
+    // ── 一、顶上一行：范围名让位，提示不缩；提示用哪句 ──
+    const sizes = /** @type {[number, number, boolean][]} */ ([
+      [480, 320, true], [568, 320, true], [640, 360, true], [667, 375, true], [740, 360, true], [844, 390, true], [932, 430, true],
+      [1280, 480, false], [800, 450, false], [640, 360, false],
+    ]);
+    for (const [w, h, touch] of sizes) {
+      for (const where of /** @type {const} */ (['单张大图页', '大图'])) {
+        for (const locale of /** @type {const} */ (['zh', 'en'])) {
+          const at = `${touch ? '手机横屏' : '电脑窗口'} ${w}×${h} ${where} ${locale}`;
+          await screen(w, h, touch);
+          if (where === '单张大图页') await open(real[locale].href, 500);
+          else {
+            await open(`${BASE_PATH}/${locale === 'en' ? 'en/' : ''}all/`, 400);
+            await openCell(0);
+          }
+          state.step = `r2 质检的 3 条小调整：${at}`;
+          const names = [...real[locale].names, ...LONG[locale]];
+          const m = await ev(TOP(names));
+          if (!m) {
+            problems.push(`${at}：大图没有打开`);
+            continue;
+          }
+          const words = touch ? [UI[locale].browseHintSwipe, UI[locale].browseHintTap] : [UI[locale].browseHintKeys, UI[locale].browseHintClick];
+          expect(`${at} 提示用哪句`, m.k === !touch && m.sw === touch && m.words.join('|') === words.join('|'),
+            `应该用${touch ? '手机' : '电脑'}那句「${words.join(' ')}」，分两段；实际电脑那句显示 ${m.k}、手机那句显示 ${m.sw}，「${m.words.join('|')}」`);
+          expect(`${at} 间隔`, m.gaps.join() === '12px,10px', `顶上一行 12px、范围名和「n / N」10px，实际 ${m.gaps.join(' / ')}`);
+          if (where === '大图') {
+            const t = real[locale].title;
+            const want = (touch ? UI[locale].photoOpenedTouch : UI[locale].photoOpened)(1, real[locale].count, t ? UI[locale].titleSep + t : '');
+            expect(`${at} 读屏`, m.live === want, `打开时应该念「${want}」，实际「${m.live}」`);
+          }
+          const minGap = m.lang ? 12 : 22;
+          /** @type {string[]} */
+          const wrapped = [];
+          for (const x of m.out) {
+            const isReal = !LONG[locale].includes(x.name);
+            const label = `${at}「${x.name}」`;
+            expect(`${label} 提示`, x.minW === 'min-content' && x.inHint && x.gap >= minGap - 0.5 && x.halves.every((/** @type {number} */ k) => k === 1) && x.hintLines <= 2 && x.hintIn,
+              `提示最窄是自己的字宽、字不出格子、离右边${m.lang ? '语言按钮' : '「关闭」的字'}至少 ${minGap}px、两半各自一行、最多两行、在顶上一行里；实际 min-width ${x.minW}，字在格子里 ${x.inHint}，离 ${x.gap.toFixed(1)}px，每半 ${x.halves.join('/')} 行，共 ${x.hintLines} 行，在顶上一行里 ${x.hintIn}`);
+            expect(`${label} 范围名`, x.lines <= 2 && x.clamp === '2' && x.scopeR <= x.posL + 0.5 && x.posH < 25 && !x.posShrunk && !x.hscroll,
+              `范围名最多两行（line-clamp 2）、「n / N」跟在右边不缩不折行、没有横向滚动；实际 ${x.lines} 行，clamp ${x.clamp}，范围名右 ${x.scopeR.toFixed(1)}、「n / N」左 ${x.posL.toFixed(1)}、高 ${x.posH}，缩了 ${x.posShrunk}，横向滚动 ${x.hscroll}`);
+            if (isReal && ((touch && w >= 568) || w >= 800)) expect(`${label} 不截断`, !x.cut, '真系列名不该截断（加省略号）');
+            if (isReal && (x.lines === 2 || x.cut)) wrapped.push(`「${x.name}」${x.lines} 行${x.cut ? '加省略号' : ''}`);
+          }
+          if (wrapped.length) notes.push(`顶上一行 ${at}：${wrapped.join('、')}`);
+          if (where === '大图') await close();
+        }
+      }
+    }
+
+    // ── 二、横屏排法下键盘滚照片区 ──
+    for (const [w, h, touch] of /** @type {[number, number, boolean][]} */ ([[1280, 480, false], [667, 375, true]])) {
+      const at = `键盘 ${touch ? '手机横屏' : '电脑窗口'} ${w}×${h}`;
+      await screen(w, h, touch);
+      await open(`${BASE_PATH}/all/`, 400);
+      state.step = `r2 质检的 3 条小调整：${at}`;
+      await ev(WATCH_KEYS);
+      // 找一张说明藏得够多的（照片区能滚 41px 以上，↓ 一次 40px 看得出来）
+      const SCROLL = `(() => { const m = document.querySelector('[data-lb] .lb-main'); return { top: m.scrollTop, max: m.scrollHeight - m.clientHeight, ch: m.clientHeight, pos: document.querySelector('[data-lb] .lb-i').textContent, open: !document.querySelector('[data-lb]').hidden, focus: document.activeElement?.className ?? '' }; })()`;
+      const count = await ev(`${CELLS}.length`);
+      let i = 0;
+      let s = null;
+      for (; i < count; i++) {
+        await openCell(i);
+        s = await ev(SCROLL);
+        if (s.max > 41) break;
+        await close();
+      }
+      if (!s || s.max <= 41) {
+        problems.push(`${at}：找不到说明藏起来 41px 以上的照片`);
+        continue;
+      }
+      expect(`${at} 焦点`, s.focus.split(' ').includes('lb'), `打开后焦点应该在大图本身，实际在「${s.focus}」`);
+      /** 按一个键，量滚到哪 @param {string} key */
+      const step = async (key) => {
+        const prevented = await press(key);
+        return { prevented, ...(await ev(SCROLL)) };
+      };
+      const pos0 = s.pos;
+      // 每个键从上一次停的位置（prev）滚到哪：↑ ↓ 40px，Page Up / Page Down 照片区高度的 87.5%，Home / End 到顶 / 到底
+      const want = /** @type {[string, (x: any, prev: number) => number][]} */ ([
+        ['ArrowDown', (x, p) => Math.min(x.max, p + 40)], ['End', (x) => x.max], ['Home', () => 0], ['PageDown', (x, p) => Math.min(x.max, p + 0.875 * x.ch)],
+        ['ArrowUp', (_, p) => Math.max(0, p - 40)], ['End', (x) => x.max], ['PageUp', (x, p) => Math.max(0, p - 0.875 * x.ch)], ['Home', () => 0],
+      ]);
+      let prev = s.top;
+      for (const [key, f] of want) {
+        const x = await step(key);
+        const goal = f(x, prev);
+        expect(`${at} 焦点在大图上按 ${key}`, x.prevented === true && near(x.top, goal, 1.5) && x.pos === pos0 && x.open,
+          `照片区应该从 ${prev} 滚到 ${goal.toFixed(1)}（能滚 ${x.max}px，高 ${x.ch}px），不换张、不关；实际 ${x.top}，拦下 ${x.prevented}，「${pos0}」→「${x.pos}」，开着 ${x.open}`);
+        prev = x.top;
+      }
+      notes.push(`${at}：第 ${i + 1} 张，说明藏了 ${s.max}px`);
+      // 焦点在「关闭」、上一张 / 下一张上：一样滚
+      for (const sel of ['.lb-close', '.lb-prev', '.lb-next']) {
+        await ev(`document.querySelector('[data-lb] ${sel}').focus()`);
+        const x = await step('End');
+        const y = await step('Home');
+        expect(`${at} 焦点在 ${sel} 上按 End、Home`, near(x.top, x.max, 1.5) && y.top === 0 && y.pos === pos0 && y.open, `End 应该到底 ${x.max}、Home 回 0，实际 ${x.top}、${y.top}，「${y.pos}」，开着 ${y.open}`);
+      }
+      // 换张：照片区回到顶上，再按 End 照样能滚
+      await ev(`document.querySelector('[data-lb]').focus()`);
+      await step('End');
+      const sw = await step(i > 0 ? 'ArrowLeft' : 'ArrowRight');
+      const back = await step(i > 0 ? 'ArrowRight' : 'ArrowLeft');
+      const end = await step('End');
+      expect(`${at} 换张`, sw.top === 0 && back.top === 0 && back.pos === pos0 && near(end.top, end.max, 1.5) && end.max > 0,
+        `换张后照片区应该回到顶上，再按 End 到底；实际换张后 ${sw.top}、换回来 ${back.top}（「${back.pos}」），End ${end.top} / ${end.max}`);
+      // 焦点在照片区里（「来自」链接）：不拦，浏览器自己滚
+      const hasFrom = await ev(`(() => { const a = document.querySelector('[data-lb] [data-lb-from]'); if (!a || a.closest('[hidden]')) return false; document.querySelector('[data-lb] .lb-main').scrollTop = 0; a.focus({ preventScroll: true }); return document.activeElement === a; })()`);
+      if (hasFrom) {
+        const x = await step('End');
+        expect(`${at} 焦点在「来自」上`, x.prevented === false && x.open, `焦点在照片区里时不该拦（浏览器自己滚），实际拦下 ${x.prevented}，开着 ${x.open}`);
+        notes.push(`${at}：焦点在「来自」上按 End，浏览器自己把照片区滚到 ${x.top} / ${x.max}`);
+      } else problems.push(`${at}：这张照片没有「来自」链接，测不了焦点在照片区里`);
+      await close();
+    }
+    // 电脑正常排法：照片区不能滚，按了什么也不发生，后面的页面也不动
+    {
+      const at = '键盘 电脑正常排法 1280×800';
+      await screen(1280, 800, false);
+      await open(`${BASE_PATH}/all/`, 400);
+      state.step = `r2 质检的 3 条小调整：${at}`;
+      await ev(`scrollTo(0, 300)`);
+      await ev(WATCH_KEYS);
+      const y0 = await ev('scrollY');
+      await ev(`${CELLS}.find((c) => c.getBoundingClientRect().top > 0).click()`);
+      await sleep(800);
+      for (const key of ['ArrowDown', 'End', 'PageDown']) await press(key);
+      const x = await ev(`(() => { const m = document.querySelector('[data-lb] .lb-main'); return { top: m.scrollTop, max: m.scrollHeight - m.clientHeight, open: !document.querySelector('[data-lb]').hidden }; })()`);
+      expect(at, x.top === 0 && x.max <= 0 && x.open, `照片区不该能滚、不滚，大图不关；实际 scrollTop ${x.top}，能滚 ${x.max}px，开着 ${x.open}`);
+      await close();
+      const y1 = await ev('scrollY');
+      expect(`${at} 后面的页面`, y1 === y0, `关上后页面应该还在 ${y0}，实际 ${y1}`);
+      // 电脑正常窗口：电脑那句一行，两段并排
+      await open(real.en.href, 500);
+      const k = await ev(`(() => { const h = document.querySelector('.lb-hint'), k = h.querySelector('.k'); const rs = [...k.children].map((s) => s.getBoundingClientRect()); return { vis: getComputedStyle(k).display !== 'none', words: [...k.children].map((s) => s.textContent), oneLine: Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)) === 1 && rs.length === 2 && Math.abs(rs[0].top - rs[1].top) < 1 }; })()`);
+      expect('电脑 1280×800 单张大图页 en 提示', k.vis && k.oneLine && k.words.join('|') === [UI.en.browseHintKeys, UI.en.browseHintClick].join('|'),
+        `应该是电脑那句、一行（两段并排），实际显示 ${k.vis}，一行 ${k.oneLine}，「${k.words.join('|')}」`);
+    }
+  } finally {
+    await b.close();
+  }
+  problems.push(...errors.map((e) => `控制台 · ${e}`));
+  return { problems, notes, checked };
+}
+
 async function main() {
   console.log('── 浏览器里点一遍、量一遍 ──');
   if (!existsSync(path.join(DIST, 'index.html'))) {
@@ -2376,13 +2708,17 @@ async function main() {
     problems.push(...lightbox.problems.map((p) => `单张大图 · ${p}`));
     notes = [...notes, ...lightbox.notes];
     const r2 = await runR2(chrome, server.url, series[0].id);
-    console.log(`首页第 2 轮：查了 ${r2.checked} 项（「精选」「系列」标题、「查看全部」卡片 × 3 种宽度 × 中英文；跟着走的「返回」× 4 页 × 2 种宽度、Tab、来源页是自己、切换语言、减少动态效果、没有脚本），${r2.problems.length ? `${r2.problems.length} 个问题` : '都对'}`);
+    console.log(`首页第 2 轮：查了 ${r2.checked} 项（「精选」「系列」标题、「查看全部」卡片 × 3 种宽度 × 中英文；左下角的「返回」× 4 页 × 2 种宽度、Tab、目录和大图打开时、名字太长、来源页是自己、切换语言、没有脚本），${r2.problems.length ? `${r2.problems.length} 个问题` : '都对'}`);
     problems.push(...r2.problems.map((p) => `首页第 2 轮 · ${p}`));
     notes = [...notes, ...r2.notes];
     const m3q = await runM3q(chrome, server.url);
     console.log(`单张大图第 2 轮：查了 ${m3q.checked} 项（手机横屏 4 种尺寸 × 全景、16:9，单张大图页有没有脚本；竖着的按钮、提示、读屏；顶上一行 × 2 种宽度；「来自」两行），${m3q.problems.length ? `${m3q.problems.length} 个问题` : '都对'}`);
     problems.push(...m3q.problems.map((p) => `单张大图第 2 轮 · ${p}`));
     notes = [...notes, ...m3q.notes.filter((n) => !n.startsWith('顶上一行') || /2 行/.test(n))];
+    const r3q = await runR3q(chrome, server.url);
+    console.log(`r2 质检的 3 条小调整：查了 ${r3q.checked} 项（顶上一行 × 手机横屏 7 种、电脑矮窗口 3 种尺寸 × 单张大图页、大图 × 中英文 × 真名字、加长的名字；键盘滚照片区；提示用哪句），${r3q.problems.length ? `${r3q.problems.length} 个问题` : '都对'}`);
+    problems.push(...r3q.problems.map((p) => `r2 质检的 3 条小调整 · ${p}`));
+    notes = [...notes, ...r3q.notes];
   } finally {
     clearInterval(watchdog);
     server.close();

@@ -8,7 +8,7 @@
  * - data-live-open、data-live-switch：打开、切换时的读屏播报，{n} {m} 是第几张、一共几张，{t} 是「冒号 + 标题」（没有标题时是空的）；
  *   data-live-open-touch：手机上（提示显示的是 .sw 那段）打开时的，不念方向键那句（M3 质检问题 2）；
  * - 范围名外面多一层 .lb-scope：手机上它是 44px 高的一格，里面的文字最多折成两行（DESIGN 3.11「顶部一行」，M3 质检问题 3）；
- * - 手机的提示分成两段（.sw 里两个 span），各自不折行，放不下时在「·」后面折行（M3 质检问题 2）；
+ * - 提示分成两段（电脑那句 .k、手机那句 .sw 里各两个 span），各自不折行，放不下时在「·」后面折行（M3 质检问题 2、r2 质检）；
  * - data-title-sep：拼 {t} 用的冒号；data-from-template：「来自 {name}」。
  * 拍摄参数两行（DESIGN 3.11「拍摄参数」）：每一项一个元素，「·」由样式挂在每一项左边的空隙里，排在行首时被裁掉，读屏不念。
  */
@@ -39,7 +39,7 @@ const { ui, slots } = chrome;
 >
   <div class="lb-top">
     <span class="lb-n"><span class="lb-scope"><span data-lb-scope></span></span><span class="lb-i" data-lb-pos></span></span>
-    <span class="lb-hint"><span class="k">{ui.browseHintKeys}</span><span class="sw"><span>{ui.browseHintSwipe}</span> <span>{ui.browseHintTap}</span></span></span>
+    <span class="lb-hint"><span class="k"><span>{ui.browseHintKeys}</span> <span>{ui.browseHintClick}</span></span><span class="sw"><span>{ui.browseHintSwipe}</span> <span>{ui.browseHintTap}</span></span></span>
     <button class="lb-close" type="button"><span class="x" aria-hidden="true"></span><span class="lbl"><span class="t">{ui.close}</span>{slots.close.map((w) => <span class="sz" lang={w.lang} aria-hidden="true">{w.text}</span>)}</span></button>
   </div>
   <div class="lb-main" data-lb-main>

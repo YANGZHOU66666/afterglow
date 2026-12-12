@@ -1,7 +1,7 @@
 ---
 /**
- * 全部照片（每一页，F12，DESIGN 3.9；原型 v8 all-photos.html）：页头（返回、标题、说明），
- * 「按拍摄时间」和张数，每年一组等高行，翻页（锚点 #by-date，8.5），页尾的返回、页脚。
+ * 全部照片（每一页，F12，DESIGN 3.9；原型 v8 all-photos.html）：左下角的「返回」（Base 放），页头（标题、说明），
+ * 「按拍摄时间」和张数，每年一组等高行，翻页（锚点 #by-date，8.5）、页脚。
  */
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
@@ -22,7 +22,7 @@ const { ui } = chrome;
 ---
 <Base meta={view} chrome={chrome}>
   <RowsRuntime slot="head" />
-  <PageHead title={{ text: ui.allPhotos }} intro={{ paragraphs: [ui.allPhotosLede] }} back={view.back} ui={ui} />
+  <PageHead title={{ text: ui.allPhotos }} intro={{ paragraphs: [ui.allPhotosLede] }} />
   <Section title={ui.byDate} headingId={view.pager.anchor} count={view.count} paged flush data-key="by-date" data-lightbox={ui.allPhotos}>
     {view.years.map((group) => <YearGroup group={group} ui={ui} />)}
     <Pager pager={view.pager} label={ui.allPhotosPages} ui={ui} />

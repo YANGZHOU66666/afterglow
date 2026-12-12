@@ -33,7 +33,7 @@ const steps = [
 <main class="lb page" data-photo-page data-photo-home={view.home}>
   <div class="lb-top">
     <span class="lb-n"><a class="lb-scope" href={view.scope.href} lang={view.scope.title.lang}><span>{view.scope.title.text}</span></a><span class="lb-i">{view.position}</span></span>
-    <span class="lb-hint"><span class="k">{ui.browseHintKeys}</span><span class="sw"><span>{ui.browseHintSwipe}</span> <span>{ui.browseHintTap}</span></span></span>
+    <span class="lb-hint"><span class="k"><span>{ui.browseHintKeys}</span> <span>{ui.browseHintClick}</span></span><span class="sw"><span>{ui.browseHintSwipe}</span> <span>{ui.browseHintTap}</span></span></span>
     {view.langSwitch && <LangSwitch view={view.langSwitch} />}
     <a class="lb-close" href={view.scope.href} data-photo-close><span class="x" aria-hidden="true"></span><span class="lbl"><span class="t">{ui.close}</span>{slots.close.map((w) => <span class="sz" lang={w.lang} aria-hidden="true">{w.text}</span>)}</span></a>
   </div>
