@@ -191,7 +191,8 @@ export function cellAlt(site, locale, id) {
 
 /**
  * 首图轮播的 alt：还是原来的「图片描述 → 标题 → 所在列表名 第 N 张」（组长 2026-12-09 定）。
- * DESIGN 3.4 的新规则只管照片格子；首图怎么念等 M4 做首页时定。
+ * 最后一档和单张大图页没有标题时的页面标题同一句（`photoInList`；英文 "Photo 7 in Shanghai · Summer Nights"，DESIGN 3.18，组长 2026-12-11）。
+ * DESIGN 3.4 的新规则只管照片格子；首图怎么念等 M4 做首页时定。分享卡片的替代文字也用它。
  * @param {Site} site @param {Locale} locale @param {string} id
  * @returns {TextView}
  */
@@ -200,7 +201,7 @@ export function heroAlt(site, locale, id) {
   const alt = p.alt ? pickText(p.alt, locale) : p.title ? pickText(p.title, locale) : undefined;
   if (alt) return alt;
   const list = contextList(site, locale, id);
-  return { text: UI[locale].nthInList(list.title.text, list.ids.indexOf(id) + 1), ...(list.title.lang ? { lang: list.title.lang } : {}) };
+  return { text: UI[locale].photoInList(list.title.text, list.ids.indexOf(id) + 1), ...(list.title.lang ? { lang: list.title.lang } : {}) };
 }
 
 /**

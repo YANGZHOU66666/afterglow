@@ -321,10 +321,12 @@ describe('照片的格子', () => {
     assert.equal(lastGrapheme(''), '');
   });
 
-  it('首图的 alt 还是原来的「描述 → 标题 → 所在列表名 第 N 张」（新规则只管格子，首图 M4 再定）', () => {
+  it('首图的 alt 还是原来的「描述 → 标题 → 所在列表名 第 N 张」（新规则只管格子，首图 M4 再定）；最后一档和没有标题时的页面标题同一句（DESIGN 3.18）', () => {
     const noText = exampleSite((cfg) => delete cfg.photos['09-nyc-seagull']);
     assert.equal(heroAlt(noText, 'zh', '09-nyc-seagull').text, '纽约 · 深秋 第 4 张');
-    assert.equal(heroAlt(site, 'en', FEATURED_ONLY).text, `Selected photo ${site.catalog.home.featured.indexOf(FEATURED_ONLY) + 1}`);
+    assert.equal(heroAlt(noText, 'en', '09-nyc-seagull').text, 'Photo 4 in New York · Late Autumn');
+    for (const l of BOTH) assert.equal(heroAlt(noText, l, '09-nyc-seagull').text, photoPage(noText, l, '09-nyc-seagull').pageName, `${l}：和页面标题一样`);
+    assert.equal(heroAlt(site, 'en', FEATURED_ONLY).text, `Photo ${site.catalog.home.featured.indexOf(FEATURED_ONLY) + 1} in Selected`);
     const page = views.homePages(site, 'zh')[0];
     assert.deepEqual(page.hero.slides[0].photo.alt, heroAlt(site, 'zh', page.hero.slides[0].photo.id));
   });
@@ -716,6 +718,8 @@ describe('分享卡片（DESIGN 3.18，F8，M5）', () => {
       delete cfg.photos['16-shanghai-bund-night-panorama'].title;
     });
     assert.equal(photoPage(bare, 'zh', '16-shanghai-bund-night-panorama').ogImage?.alt, '上海 · 夏夜 第 6 张');
+    assert.equal(photoPage(bare, 'en', '16-shanghai-bund-night-panorama').ogImage?.alt, 'Photo 6 in Shanghai · Summer Nights', '英文和页面标题同一句');
+    assert.equal(photoPage(bare, 'en', '16-shanghai-bund-night-panorama').pageName, 'Photo 6 in Shanghai · Summer Nights');
   });
 
   it('没有首屏轮播时，全站图退到精选第一张', () => {
@@ -747,6 +751,12 @@ describe('分享卡片（DESIGN 3.18，F8，M5）', () => {
       });
       assert.equal(photoDescription(ended, 'zh', id), '旧金山！');
       assert.equal(photoDescription(ended, 'en', id), 'San Francisco?');
+      const quoted = edit((p) => {
+        delete p.caption;
+        p.alt = { zh: '招牌上写着『卖诗』', en: 'A sign reading “Poems.”' };
+      });
+      assert.equal(photoDescription(quoted, 'zh', id), '招牌上写着『卖诗』。', '中文结尾是右引号：要补');
+      assert.equal(photoDescription(quoted, 'en', id), 'A sign reading “Poems.”', '英文句末标点后面跟右引号：不补');
     });
 
     it('英文页上图片描述只有中文：用中文，补中文的句号', () => {

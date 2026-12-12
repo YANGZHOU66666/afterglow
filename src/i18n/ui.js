@@ -44,8 +44,11 @@ const zh = {
   allSeriesDescription: (/** @type {string[]} */ names) => `${names.length} 个系列：${names.join('、')}。`,
   /** 系列没写介绍时的描述 */
   seriesDescription: (/** @type {number} */ n) => `这个系列有 ${n} 张照片。`,
-  /** 一句话末尾补句号（照片的图片描述当描述用时）；已经有句末标点的不补 */
-  sentence: (/** @type {string} */ text) => (/[。！？…」』）.!?]$/.test(text) ? text : `${text}。`),
+  /**
+   * 一句话末尾补句号（照片的图片描述当描述用时，DESIGN 3.18）：结尾已经是 。！？… 时不补；
+   * 其他都补，包括结尾是右引号、右括号、英文字母（「招牌上写着『卖诗』」→「……『卖诗』。」）
+   */
+  sentence: (/** @type {string} */ text) => (/[。！？…]$/.test(text) ? text : `${text}。`),
   byDate: '按拍摄时间',
   continued: '接上一页',
   dateUnknown: '时间未知',
@@ -73,7 +76,6 @@ const zh = {
   allPhotosPages: '全部照片翻页',
   /** 照片 */
   fromSeries: (/** @type {string} */ title) => `来自 ${title}`,
-  nthInList: (/** @type {string} */ list, /** @type {number} */ n) => `${list} 第 ${n} 张`,
   /**
    * 精选、全部照片的格子：补在说明最后、只给读屏的位置（DESIGN 3.4）。after：前面有看得到的字，要加逗号；没有时不加，英文首字母大写
    * @param {'series' | 'featured'} list 所在列表：主系列，或者精选（照片不在任何系列里） @param {number} n @param {boolean} after
@@ -94,7 +96,10 @@ const zh = {
   browseHintTap: '点任意处关闭',
   titleSep: '：',
   photoOf: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}`,
-  /** 单张大图页上没有标题的照片：h1（只给读屏）和标签页标题（DESIGN 3.11、第 5 节） */
+  /**
+   * 单张大图页上没有标题的照片：h1（只给读屏）和标签页标题（DESIGN 3.11、第 5 节）。
+   * 没有图片描述、也没有标题时，首屏轮播和分享卡片的替代文字也用这一句（DESIGN 3.18）
+   */
   photoInList: (/** @type {string} */ list, /** @type {number} */ n) => `${list} 第 ${n} 张`,
   photoOpened: (/** @type {number | string} */ n, /** @type {number | string} */ m, t = '') => `第 ${n} 张，共 ${m} 张${t}。按左右方向键切换，按 Esc 关闭。`,
   /** 手机上（提示显示「左右滑动切换」时）打开：不念方向键那句（3.11「打开」，M3 质检问题 2） */
@@ -143,7 +148,8 @@ const en = {
   allPhotosLede: 'Photos from every series together, newest first.',
   allSeriesDescription: (names) => `${names.length} series: ${names.join(', ')}.`,
   seriesDescription: (n) => (n === 1 ? '1 photo in this series.' : `${n} photos in this series.`),
-  sentence: (text) => (/[.!?…"')\]]$/.test(text) ? text : `${text}.`),
+  // 结尾是 . ! ? … 时不补，后面还可以跟一个右引号或右括号，直引号、弯引号一样（…"Poems." 不补；the Smiths' 要补）
+  sentence: (text) => (/[.!?…]["'”’)\]]?$/.test(text) ? text : `${text}.`),
   byDate: 'By date taken',
   continued: 'continued',
   dateUnknown: 'Date unknown',
@@ -165,7 +171,6 @@ const en = {
   featuredPages: 'Pages of Selected',
   allPhotosPages: 'Pages of All Photos',
   fromSeries: (title) => `From ${title}`,
-  nthInList: (list, n) => `${list} photo ${n}`,
   cellPosition: (list, n, after) => `${after ? ', photo' : 'Photo'} ${n} in ${list === 'series' ? 'the series' : 'Selected'}`,
   previousPhoto: 'Previous photo',
   nextPhoto: 'Next photo',
