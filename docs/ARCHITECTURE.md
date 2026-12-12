@@ -263,7 +263,7 @@ flowchart LR
 | `lib/confirm-delete.js` | 双击「更新网站」时删除保险怎么问：列出要删的照片，输入 y 才继续 | `deletePrompt`、`askYes` | `node:readline` | — | 假输入：只有 y、yes 算同意 |
 | `lib/crash.js` | 命令最外层的错误：意外的错误先说中文，技术信息放后面；故意停下的（`Halt`）原样显示 | `describeFailure`、`Halt` | 无 | — | 快照；命令行端到端 |
 | `sync.mjs` | 命令：把上面几步串起来，打印结果 | CLI | 上面全部 | — | 端到端（临时目录） |
-| `release.mjs` | 命令：同步 → 构建 → 检查 → 提交 → 推送；提交说明用 `commit-message` | CLI | `sync`、`commit-message`、git | 配置的写法 | 沿用 M0 的端到端测试 |
+| `release.mjs` | 命令：同步 → 构建 → 检查 → 提交 → 推送；提交说明用 `commit-message` | CLI | `sync`、`commit-message`、git | 配置的写法 | 沿用 M0 的端到端测试。临时仓库只复制代码，不复制仓库里的 `catalog.json` 和母版图，「上次发布」用 8 张样例照片：用户网站上有几张、是什么照片都不影响测试（少于 5 张时删除保险不拦，原来的测试就对不上，M5 质检 E 轮） |
 | `config-check.mjs`（新） | 命令：只检查配置和照片对不对得上、哪里缺英文、`$schema` 找不找得到，不处理图片，几秒出结果 | CLI | `readConfig`、`scan`、`planCatalog` | — | 端到端 |
 | `schema.mjs`（新） | 命令：由 zod schema 生成 `schema/afterglow.schema.json` | CLI | `config-schema` | — | 生成结果和仓库里的一致（忘了重新生成就失败） |
 | `verify-dist.mjs` | 构建结果检查（第 12 节） | CLI | L0 `routes`、L1 | 原图 | 沿用 + 新用例 |

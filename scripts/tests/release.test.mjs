@@ -3,6 +3,8 @@
  * 一键发布的端到端测试（质检问题 5）：npm test
  *
  * 把当前代码复制到临时目录，建一个一次性的 git 仓库，再建一个本机的「假 GitHub」（裸仓库）当远程。
+ * 只复制代码：仓库里用户的照片（catalog.json 和母版图）不复制，「上次发布」用自己准备的 8 张样例照片，
+ * 所以用户网站上有几张照片、是什么照片，都不影响这个测试（M5 质检 E 轮第 7 项：少于 5 张时删除保险不拦，测试就对不上）。
  * 原图目录里放照片和 afterglow.json。然后照用户最容易写错的方式运行 npm run release --no-push --allow-delete
  *（少写了中间的 --），确认：没有推送、照常提交、删除保险照常生效、提示里有完整命令。
  * 不碰真实的仓库、originals/ 和网络。没有 git 或 npm 的电脑上跳过。
@@ -18,6 +20,7 @@ import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { config, jpeg, writeConfig } from './helpers.mjs';
 import { BUSY_EXIT } from '../lib/lock.js';
+import { CATALOG_FILE, MASTER_DIR } from '../../src/model/catalog-schema.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const has = (/** @type {string} */ cmd) => spawnSync(cmd, ['--version'], { encoding: 'utf8' }).status === 0;
@@ -55,11 +58,25 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     remote = path.join(tmp, 'github.git');
     originals = path.join(tmp, 'originals');
 
-    // 当前代码（包括还没提交的改动）复制一份，依赖直接链接过去
-    // 已经删掉、但还没提交删除的文件也会列出来：只复制还在的
-    const files = git(ROOT, 'ls-files', '-co', '--exclude-standard').split('\n').filter((f) => f && existsSync(path.join(ROOT, f)));
+    // 当前代码（包括还没提交的改动）复制一份，依赖直接链接过去。用户的照片不复制（catalog.json 和母版图）
+    // 已经删掉、但还没提交删除的文件也会列出来：只复制还在的。中文文件名不转义，不然会被当成不存在
+    const isContent = (/** @type {string} */ f) => f === CATALOG_FILE || f.startsWith(`${MASTER_DIR}/`);
+    const files = git(ROOT, '-c', 'core.quotePath=false', 'ls-files', '-co', '--exclude-standard')
+      .split('\n')
+      .filter((f) => f && !isContent(f) && existsSync(path.join(ROOT, f)));
     for (const f of files) await cp(path.join(ROOT, f), path.join(repo, f));
     await symlink(path.join(ROOT, 'node_modules'), path.join(repo, 'node_modules'));
+
+    // 「上次发布」：8 张样例照片，照第一次发布的样子 sync 一次（没有 catalog.json）
+    const seed = path.join(tmp, 'seed');
+    const seedIds = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
+    await mkdir(path.join(seed, 'sample'), { recursive: true });
+    for (const [i, id] of seedIds.entries()) await writeFile(path.join(seed, 'sample', `${id}.jpg`), await jpeg(`#3060${i}0`, { width: 300, height: 200 }));
+    await writeConfig(seed, config({ sample: seedIds }));
+    const seeded = npmRun(['sync', '--', '--no-build'], { env: { AFTERGLOW_ORIGINALS: seed } });
+    assert.equal(seeded.status, 0, seeded.output);
+    assert.match(seeded.output, /✓ 同步完成：1 个系列，8 张照片。/, seeded.output);
+
     git(repo, 'init', '-q', '-b', 'main');
     git(repo, 'config', 'user.name', 'Test');
     git(repo, 'config', 'user.email', 'test@example.invalid');
@@ -69,7 +86,7 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
     git(repo, 'remote', 'add', 'origin', remote);
     git(repo, 'push', '-q', '-u', 'origin', 'main');
 
-    // 原图目录有 6 张照片、和仓库里原来的示例照片完全不同：原来的 17 张都会被删掉，触发删除保险
+    // 原图目录有 6 张照片、和「上次发布」的样例照片完全不同：原来的 8 张都会被删掉，触发删除保险
     await mkdir(path.join(originals, 'test-series'), { recursive: true });
     for (const n of [1, 2, 3, 4, 5, 6]) await writeFile(path.join(originals, 'test-series', `0${n}-a.jpg`), await jpeg(`#a0503${n}`, { width: 300, height: 200 }));
     // 没写进配置的照片（草稿）：不发布
@@ -112,7 +129,7 @@ describe('npm run release（少写了 -- 的情况）', { skip, timeout: 600_000
   it('双击「更新网站」时删除保险在窗口里问：列出要删哪几张；不回答 y 就什么都不改（独立审查第 8 条）', () => {
     const r = npmRun(['release', '--', '--no-push'], { env: { AFTERGLOW_ASK_DELETE: '1' }, input: 'n\n' });
     assert.equal(r.status, 3, `选了不删：不算出错，但退出码不是 0\n${r.output}`);
-    assert.match(r.output, /这次会从网站上删掉 \d+ 张照片（原来共 \d+ 张）：\n {2}- /);
+    assert.match(r.output, /这次会从网站上删掉 8 张照片（原来共 8 张）：\n {2}- s1\n {2}- s2\n/);
     assert.match(r.output, /确定要从网站上删掉这些照片吗？输入 y 回车就删；直接回车就不删，这次什么都不改：/);
     assert.deepEqual(r.output.split('\n').filter((l) => l.includes('✗')), ['✗ 没有删除，这次什么都没改，也没有发布。'], '只说这一句');
     assert.doesNotMatch(r.output, /同步或检查没通过|按上面的提示/);
