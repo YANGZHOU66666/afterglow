@@ -81,6 +81,7 @@
  * 按了键、点了、跳了页以后读网页的样子：反复读，读到满足条件为止，最多 4 秒（WAIT_MS），到时候还不对才报错。
  * 原来是固定等几百毫秒就读，机器忙时偶发报错（组长 2026-12-17）。测「过一会儿」「到点」本身的（轮播 7 秒自动换、淡入的 4 秒保险、
  * 刚滑过的点击）和「什么也不该发生」的（短的、偏竖的滑动，点变灰的按钮）照旧到点就读：那里时间本身就是要测的，或者没有可等的结果。
+ * 关大图时网站哪里坏了（没关上、地址没回到列表），不在每次关的时候白等到上限，见 lbCloser。
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
  * 正常结束、出错、超时三种退出，都关掉 Chrome、删掉它的临时资料夹（系统临时目录里的 afterglow-chrome-*，问题 7）。
@@ -1087,6 +1088,58 @@ const LB_IDLE = `(() => { const lb = document.querySelector('[data-lb]');
     && !document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity); })()`;
 /** 大图关好了：整层藏起来，地址也回到了列表。关闭时 history.back() 的 popstate 到之前，点格子不会打开，下一次打开以前等它 */
 const LB_SHUT = `(() => { const lb = document.querySelector('[data-lb]'); return !lb || (lb.hidden && !location.pathname.includes('/p/')); })()`;
+/** 大图还完全开着：没藏起来，is-open 也还在 */
+const LB_FULLY_OPEN = `(() => { const lb = document.querySelector('[data-lb]'); return !!lb && !lb.hidden && lb.classList.contains('is-open'); })()`;
+/** 大图的层已经藏起来了（或者没有大图） */
+const LB_HIDDEN = `(() => { const lb = document.querySelector('[data-lb]'); return !lb || lb.hidden; })()`;
+/** 大图的层已经藏起来了，地址却还在照片的网址上：关上了，但没回到列表 */
+const LB_HIDDEN_AT_PHOTO = `(() => { const lb = document.querySelector('[data-lb]'); return !!lb && lb.hidden && location.pathname.includes('/p/'); })()`;
+/**
+ * 关大图（按了 Esc、点了照片）以后用：等它关好再往下走，下一次打开以前要等。网站哪里坏了也不在这里每次白等到上限
+ * （不然一段里关一两百次大图，每次 4 秒，整个检查会超时，攒下的错误也打不出来）：
+ * - 没起作用（命令返回以后再看 0.1 秒，is-open 还在）：网站处理按键、点击时当场去掉 is-open，按键、点击的命令要等页面处理完才返回，
+ *   这时 is-open 还在，说明这一下根本没起作用，再等也没用，立刻往下走；
+ * - 真正在关的：先等层藏起来，再等地址回到列表。网站在关的那一下就调 history.back()，层要 260 毫秒后才藏起来，
+ *   正常时地址早就回来了。这一段里有过一次等到上限，后面藏起来只等 1 秒，地址只读一次；
+ * - 往下走以前用后退把它关上、回到列表（网站在 popstate 时按地址关上）：不然大图一直开着、地址一直在照片上，
+ *   后面每一次「打开第 i 张」都点不开、都要白等到上限。
+ * 每种没关好的情况一段记一条错误（写一共几处）；具体是哪一种关法坏了，由各处「应该关上」「地址应该回到」的检查报
+ * @param {(expr: string) => Promise<any>} ev @param {string[]} problems
+ */
+function lbCloser(ev, problems) {
+  /** @type {Record<string, { n: number, at: number }>} */
+  const seen = {};
+  /** 记一条错误，同一种只记一条、更新几处 @param {string} kind @param {(n: number) => string} say */
+  const note = (kind, say) => {
+    const x = (seen[kind] ??= { n: 0, at: -1 });
+    x.n++;
+    if (x.at < 0) x.at = problems.push(say(x.n)) - 1;
+    else problems[x.at] = say(x.n);
+  };
+  let missed = false;
+  /** 读到 expr 为真为止：这一段里有过一次等到上限，后面只等 short @param {string} expr @param {number} short */
+  const wait = async (expr, short) => {
+    const ok = await until(() => ev(expr), Boolean, missed ? short : WAIT_MS);
+    if (!ok) missed = true;
+    return ok;
+  };
+  /** 等关好：层藏起来、地址回到列表 */
+  const shut = async () => (await wait(LB_HIDDEN, 1000)) && (await wait(LB_SHUT, 0));
+  return async () => {
+    if ((await until(() => ev(LB_FULLY_OPEN), (v) => v === false, 100)) === true) {
+      note('open', (n) => `按 Esc（或点照片）关大图没有起作用，大图还开着：有 ${n} 处（都用后退关上了，后面的检查接着做）`);
+      await ev('history.back()');
+      await shut();
+      return;
+    }
+    if (await shut()) return;
+    if (await until(() => ev(LB_HIDDEN_AT_PHOTO), () => true, 0)) {
+      note('path', (n) => `关上大图以后地址没回到列表，还在照片的网址上：有 ${n} 处（都用后退回到了列表，后面的检查接着做）`);
+      await ev('history.back()');
+      await shut();
+    } else note('hide', (n) => `关大图以后大图的层一直没藏起来：有 ${n} 处`);
+  };
+}
 /** 目录开着、滑出来的动画做完了（点里面的链接以前等它） */
 const DRAWER_IDLE = `!!document.querySelector('.drawer.is-open') && !document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity)`;
 
@@ -1129,8 +1182,10 @@ async function runLightbox(chrome, base, raw) {
     await until(() => ev(LB_IDLE), Boolean);
     return lb();
   };
-  /** 等大图关好（整层藏起来、地址回到列表） */
+  /** 等大图关好（整层藏起来、地址回到列表）。浏览器后退以后用：popstate 是过一会儿才到的，命令返回时大图可能还开着 */
   const lbShut = () => until(() => ev(LB_SHUT), Boolean);
+  /** 按了 Esc、点了照片以后用：真正在关的才等，没起作用的立刻往下走（见 lbCloser） */
+  const lbClose = lbCloser(ev, problems);
   /** 等这一页的大图脚本接管了格子 */
   const lbReady = () => until(() => ev(LB_READY), Boolean);
   /** 点开第 n 格（等脚本接管了再点），等大图开好 @param {number} n */
@@ -1322,7 +1377,7 @@ async function runLightbox(chrome, base, raw) {
         await lbIdle();
         await tap(`document.querySelector('[data-lb] [data-lb-ph]')`);
         expect(label, (await lbUntil((x) => x.shown === false))?.shown === false, '点照片应该关上大图');
-        await lbShut();
+        await lbClose();
         await openAt(0);
         await tap(`document.querySelector('[data-lb] .lb-close')`);
         s = await lbUntil((x) => x.shown === false && x.path === list.path);
@@ -1408,7 +1463,7 @@ async function runLightbox(chrome, base, raw) {
         expect('后退 4', after?.open === true && after.path === before?.path, `原来的大图应该还开着、地址不变，实际 ${after?.open ? '开着' : '关了'}、${after?.path}`);
         await b.sendTo('Target.setDiscoverTargets', { discover: false });
         await press('Escape', 27);
-        await lbShut();
+        await lbClose();
       }
     }
 
@@ -1547,7 +1602,7 @@ async function runLightbox(chrome, base, raw) {
         expect(`${where}顶部一行`, top.cut && top.i && top.close && top.lang && top.over, `320 宽、范围名很长时，应该只有范围名折成两行、第二行末尾加省略号，「n / N」、语言按钮、「关闭」完整不折行、不超出屏幕：${JSON.stringify(top)}`);
         if (where === '大图') {
           await press('Escape', 27);
-          await lbShut();
+          await lbClose();
         }
       }
       await viewport(1280, 800);
@@ -1674,7 +1729,7 @@ async function runLightbox(chrome, base, raw) {
               expect(label, s.ph.top >= s.bar - 0.5 && s.ph.bottom <= s.cap.top + 0.5 && s.ph.left >= -0.5 && s.ph.right <= s.vw + 0.5, '照片超出了照片区（盖到顶部一行、说明，或者超出屏幕）');
             }
             await press('Escape', 27);
-            await lbShut();
+            await lbClose();
           }
         }
       }
@@ -1720,7 +1775,7 @@ async function runLightbox(chrome, base, raw) {
           }
           expect(label, s.cap.right <= s.vw + 0.5 && s.lbWidth <= s.vw, '说明超出了屏幕');
           await press('Escape', 27);
-          await lbShut();
+          await lbClose();
         }
       }
     }
@@ -1770,7 +1825,7 @@ async function runLightbox(chrome, base, raw) {
           if (want) tallCaptions++;
           expect(`说明的高度 ${list.cells[i].href}`, got === want, `系列页上开着的大图留给说明 ${got || '默认的'}，单张大图页 ${want || '默认的'}，应该一样`);
           await press('Escape', 27);
-          await lbShut();
+          await lbClose();
         }
       }
     }
@@ -1795,7 +1850,7 @@ async function runLightbox(chrome, base, raw) {
         const need = Math.round((s?.img?.shown ?? 0) * dpr);
         expect(`清晰度 ${width} 宽 ×${dpr} 第 ${i + 1} 张`, !!s?.img && (s.img.natural >= need * 0.98 || s.img.natural >= s.img.max), `下载了 ${s?.img?.natural} 宽的一档，显示 ${Math.round(s?.img?.shown ?? 0)} × ${dpr} = ${need}（最大一档 ${s?.img?.max}）`);
         await press('Escape', 27);
-        await lbShut();
+        await lbClose();
       }
     }
   } finally {
@@ -2111,7 +2166,7 @@ async function runR2(chrome, base, longest) {
     expect('打开大图时', s.inert && !s.hit && inLb.every(Boolean),
       `<main> 应该 inert、胶囊中间点到的是大图、连按 5 下 Tab 焦点都在大图里，实际 inert=${s.inert}、点到 ${s.hitWhat}、Tab ${inLb.map((x) => (x ? '大图' : '外面')).join(' ')}`);
     await press('Escape', 27);
-    await until(() => ev(LB_SHUT), Boolean);
+    await lbCloser(ev, problems)();
     state.step = '首页第 2 轮：打开目录时的「返回」';
     await click('.menu-btn');
     s = await pillUntil((x) => x.inert && !x.hit);
@@ -2344,10 +2399,11 @@ async function runM3q(chrome, base) {
     await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await sleep(500);
   };
-  /** 按 Esc 关上大图，等它关好（下一次打开以前） */
+  const lbClose = lbCloser(ev, problems);
+  /** 按 Esc 关上大图，等它关好（下一次打开以前；没起作用的立刻往下走，见 lbCloser） */
   const escape = async () => {
     for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await until(() => ev(LB_SHUT), Boolean);
+    await lbClose();
   };
   const CELLS = `[...document.querySelectorAll('[data-lightbox] a[data-cell]')]`;
   /** 全部照片里的格子：第几个、宽高比 */
@@ -2607,10 +2663,11 @@ async function runR3q(chrome, base) {
     await ev(`${CELLS}[${i}].click()`);
     await until(() => ev(LB_IDLE), Boolean);
   };
-  /** 按 Esc 关上大图，等它关好 */
+  const lbClose = lbCloser(ev, problems);
+  /** 按 Esc 关上大图，等它关好（没起作用的立刻往下走，见 lbCloser） */
   const close = async () => {
     await press('Escape');
-    await until(() => ev(LB_SHUT), Boolean);
+    await lbClose();
   };
   const LONG = {
     zh: ['纽约 · 深秋，格林威治村和华盛顿广场的下午', '纽约 · 深秋，格林威治村和华盛顿广场的下午，还有河边的长椅和满地的落叶'],
