@@ -81,6 +81,7 @@
  * 按了键、点了、跳了页以后读网页的样子：反复读，读到满足条件为止，最多 4 秒（WAIT_MS），到时候还不对才报错。
  * 原来是固定等几百毫秒就读，机器忙时偶发报错（组长 2026-12-17）。测「过一会儿」「到点」本身的（轮播 7 秒自动换、淡入的 4 秒保险、
  * 刚滑过的点击）和「什么也不该发生」的（短的、偏竖的滑动，点变灰的按钮）照旧到点就读：那里时间本身就是要测的，或者没有可等的结果。
+ * 其中轮播 7 秒自动换、保险后的「出现了」各只多给 1 秒（质检 2026-12-18：给满 4 秒时，换张间隔改成 10 秒、保险改成 8 秒也查不出来）。
  * 关大图时网站哪里坏了（没关上、地址没回到列表），不在每次关的时候白等到上限，见 lbCloser。
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
@@ -636,15 +637,16 @@ async function runFade(chrome, base, target) {
     await b.send('Fetch.enable', { patterns: [{ urlPattern: '*/_astro/Document.astro_astro_type_script*' }] });
     await b.send('Page.navigate', { url });
     const OPACITY = `(() => ({ on: document.documentElement.classList.contains('fade-on'), shown: [...document.querySelectorAll('a.cell img')].filter((i) => i.complete).map((i) => getComputedStyle(i).opacity) }))()`;
-    // 第 3 秒还透明是要测的（保险 4 秒后才起作用），照旧到点就读；第 5 秒以后读到都出现了为止（机器忙时动画晚一点做完）
+    // 保险的时间本身是要测的：第 3 秒还透明（4 秒后才起作用），照旧到点读一次；第 5 秒查都出现了，只多给 1 秒
+    // （机器忙时动画晚一点做完也能过，保险的时间改长了照样报错）
     await sleep(3000);
     const early = await ev(OPACITY);
     await sleep(2000);
-    const late = await until(() => ev(OPACITY), (v) => v?.shown.length > 0 && v.shown.every((/** @type {string} */ o) => o === '1'));
+    const late = await until(() => ev(OPACITY), (v) => v?.shown.length > 0 && v.shown.every((/** @type {string} */ o) => o === '1'), 1000);
     await b.send('Fetch.disable');
     if (early.on || late?.on) problems.push('淡入：拦下了淡入脚本，<html> 上却有 fade-on（拦错了脚本？）');
     else if (!early.shown.length || early.shown.some((/** @type {string} */ o) => o !== '0')) problems.push(`淡入：脚本下载失败时，第 3 秒的透明度应该还是 0（保险 4 秒后才起作用），实际 ${early.shown.join('、') || '没有加载完的照片'}`);
-    else if (!late?.shown.length || late.shown.some((/** @type {string} */ o) => o !== '1')) problems.push(`淡入：脚本下载失败时，第 5 秒以后照片应该都出现了，实际透明度 ${late?.shown.join('、')}`);
+    else if (!late?.shown.length || late.shown.some((/** @type {string} */ o) => o !== '1')) problems.push(`淡入：脚本下载失败时，第 5 秒（最晚第 6 秒）照片应该都出现了，实际透明度 ${late?.shown.join('、')}`);
   } finally {
     await b.close();
   }
@@ -784,10 +786,13 @@ async function runHome(chrome, base, raw) {
   const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false, section: '首页' });
   await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FIRST_FRAME });
   const hero = async () => /** @type {any} */ (await ev(HERO_STATE));
-  /** @param {string} label @param {number} i */
-  const expectSlide = async (label, i) => {
-    // 读到停在这一张为止（最多 WAIT_MS）：机器忙时点了、按了、滑了以后轮播晚一点才换过去
-    const h = await until(hero, (x) => slideIs(x, i));
+  /**
+   * 点了、按了、滑了、跳了页以后：读到停在这一张为止（最多 WAIT_MS），机器忙时轮播晚一点才换过去。
+   * 测「到点」本身的另给 ms：轮播 7 秒自动换只多给 1 秒（换张间隔改长了照样报错），「还没换」「不算」的给 0（到点读一次）
+   * @param {string} label @param {number} i @param {number} [ms]
+   */
+  const expectSlide = async (label, i, ms = WAIT_MS) => {
+    const h = await until(hero, (x) => slideIs(x, i), ms);
     if (!slideIs(h, i)) problems.push(`${label}：应该停在第 ${i + 1} 张，实际 ${slideText(h)}`);
     return h;
   };
@@ -846,9 +851,9 @@ async function runHome(chrome, base, raw) {
     state.step = '首页：自动播放（等 7.5 秒）';
     await dot(0);
     await sleep(6000);
-    await expectSlide('点了第 1 个圆点 6 秒后（重新计时，还没到 7 秒）', 0);
+    await expectSlide('点了第 1 个圆点 6 秒后（重新计时，还没到 7 秒）', 0, 0);
     await sleep(1500);
-    h = await expectSlide('点了第 1 个圆点 7.5 秒后', 1);
+    h = await expectSlide('点了第 1 个圆点 7.5 秒后', 1, 1000);
     if (h && h.live !== h.lives[0]) problems.push(`自动换到下一张不该播报：播报区是「${h.live}」，应该还是点圆点时的「${h.lives[0]}」`);
 
     // 暂停：按钮变成「开始自动播放」，7 秒后不换；再按又放
@@ -858,7 +863,7 @@ async function runHome(chrome, base, raw) {
     h = await hero();
     if (h?.play?.state !== 'paused' || h.play.label !== h.play.playLabel) problems.push(`按了暂停：按钮应该是 paused「${h?.play?.playLabel}」，实际 ${h?.play?.state}「${h?.play?.label}」`);
     await sleep(7500);
-    await expectSlide('暂停 7.5 秒后', 1);
+    await expectSlide('暂停 7.5 秒后', 1, 0);
 
     // 切换语言：轮播第 4 张、暂停，卡片滑到最右；新页面第一次画之前就是这样
     state.step = '首页：准备切换语言';
@@ -883,7 +888,7 @@ async function runHome(chrome, base, raw) {
     if (first?.slide !== 1 || first.play !== 'playing') problems.push(`切换语言（在放第 2 张）：新页面第一次画时应该是第 2 张、在放，实际第 ${(first?.slide ?? -2) + 1} 张、${first?.play}`);
     state.step = '首页：切换语言后接着放（等 7.5 秒）';
     await sleep(7500);
-    await expectSlide('切换语言 7.5 秒后', 2);
+    await expectSlide('切换语言 7.5 秒后', 2, 1000);
 
     // 卡片的箭头：放不下时出现，两头变灰，一次翻放得下的整卡（扣掉 40px）
     state.step = '首页：卡片箭头';
@@ -950,9 +955,9 @@ async function runHome(chrome, base, raw) {
     await swipe(100, 300, 120, 6);
     await expectSlide('手机：往右滑 120px', 0);
     await swipe(300, 300, -30, 0);
-    await expectSlide('手机：只滑了 30px（不算）', 0);
+    await expectSlide('手机：只滑了 30px（不算）', 0, 0);
     await swipe(300, 200, -60, 60);
-    await expectSlide('手机：斜着滑（横 60、竖 60，不算）', 0);
+    await expectSlide('手机：斜着滑（横 60、竖 60，不算）', 0, 0);
     await b.send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
     await viewport(1280, 800);
 
