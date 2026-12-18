@@ -78,6 +78,9 @@
  * - 横屏排法下 ↑ ↓ Page Up / Page Down Home End 滚照片区（焦点在照片区外时），正常排法下什么也不发生；
  * - 提示用哪句：触屏用手机那句，电脑用电脑那句（分两段），打开时的读屏播报跟着走。
  *
+ * 按了键、点了、跳了页以后读网页的样子：反复读，读到满足条件为止，最多 4 秒（WAIT_MS），到时候还不对才报错。
+ * 原来是固定等几百毫秒就读，机器忙时偶发报错（组长 2026-12-17）。测「过一会儿」「到点」本身的（轮播 7 秒自动换、淡入的 4 秒保险、
+ * 刚滑过的点击）和「什么也不该发生」的（短的、偏竖的滑动，点变灰的按钮）照旧到点就读：那里时间本身就是要测的，或者没有可等的结果。
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
  * 正常结束、出错、超时三种退出，都关掉 Chrome、删掉它的临时资料夹（系统临时目录里的 afterglow-chrome-*，问题 7）。
@@ -106,6 +109,34 @@ const STEP_LIMIT_MS = 90_000;
 /** 大图上手指滑动的一条触摸事件最多等多久，过了就取消、重滑一次（runLightbox 的 swipe，M5 质检 D 轮问题 3） */
 const TOUCH_WAIT_MS = 10_000;
 const TOTAL_LIMIT_MS = 15 * 60_000;
+/**
+ * 按了键、点了、跳了页以后读网页的样子：反复读，读到满足条件为止，最多等这么久。
+ * 原来是固定等几百毫秒就读，机器忙的时候网页还没反应过来，偶发报错（组长 2026-12-17）
+ */
+const WAIT_MS = 4000;
+
+/**
+ * 反复读（每 50 毫秒一次），读到 ok 为止；到 ms 还不满足，返回最后一次读到的，由调用的地方照常报错。
+ * 读的时候出错（例如页面正在跳走）当作还没读到，接着读
+ * @template T @param {() => Promise<T>} read @param {(v: T) => unknown} ok @param {number} [ms]
+ * @returns {Promise<T | undefined>}
+ */
+async function until(read, ok, ms = WAIT_MS) {
+  const end = Date.now() + ms;
+  /** @type {T | undefined} */
+  let v;
+  for (;;) {
+    try {
+      v = await read();
+      if (ok(v)) return v;
+    } catch {
+      // 页面正在跳走、还没读完：接着读
+    }
+    if (Date.now() >= end) return v;
+    await sleep(50);
+  }
+}
+
 /** 现在在哪一步：page() 的 state.step、begin() 一改就记下来，看门的计时器和出错时读它 */
 const progress = { step: '启动', at: Date.now() };
 /** 已经在退出了（超时、Ctrl+C、结束信号）：之后那一步再冒出来的错误、再来的信号都不再处理 */
@@ -258,7 +289,8 @@ async function runConsole(chrome, base, { noFrames }) {
     // 普通链接：不做跨页过渡（脚本跳过），也不能报错
     await doStep('普通链接：目录 → 全部照片', async () => {
       await click('.menu-btn');
-      await sleep(600);
+      // 等目录滑出来、停稳了再点里面的链接（不画帧时动画不往前走，点的是 click()，不用等位置，最多等原来的 600 毫秒）
+      await until(() => ev(DRAWER_IDLE), Boolean, noFrames ? 600 : WAIT_MS);
       await click(`.drawer a[href$="/all/"]`);
     });
     // 「返回」一直浮在左下角（DESIGN 3.8）：直接点
@@ -442,10 +474,11 @@ async function runRows(chrome, base, series) {
   let checked = 0;
   /** 量当前页面上的等高行（或者一个指定的容器），交给 checkRowsLayout @param {string} label @param {string} [selector] */
   const measure = async (label, selector = '[data-rows]') => {
-    const all = await ev(MEASURE(selector));
+    // 刚打开、刚改了窗口宽度、刚后退回来时，脚本可能还没排完（机器忙时更慢）：读到都排对了为止（最多 WAIT_MS），按最后一次读到的报
+    const rows = (/** @type {any[]} */ a) => a.map((m) => checkRowsLayout({ ...m, label }));
+    const all = /** @type {any[]} */ ((await until(() => ev(MEASURE(selector)), (a) => Array.isArray(a) && a.length > 0 && rows(a).every((r) => !r.problems.length))) ?? []);
     if (!all.length) problems.push(`${label}：页面上没有等高行`);
-    for (const m of all) {
-      const r = checkRowsLayout({ ...m, label });
+    for (const r of rows(all)) {
       problems.push(...r.problems);
       notes.push(...r.notes);
       checked += 1;
@@ -580,20 +613,21 @@ async function runFade(chrome, base, target) {
     await b.send('Fetch.enable', { patterns: [{ urlPattern: `*/_astro/${target.photo}.*`, resourceType: 'Image' }] });
     await b.send('Page.navigate', { url });
     await sleep(5000);
-    const before = await ev(`(() => { const img = ${FIRST}; return { on: document.documentElement.classList.contains('fade-on'), complete: img.complete, opacity: getComputedStyle(img).opacity }; })()`);
-    if (!held.length || before.complete) problems.push('淡入：没扣住第一张照片的下载，测不了慢图');
-    else if (!before.on) problems.push('淡入：淡入脚本没运行（<html> 上没有 fade-on）');
+    // 第 5 秒：机器忙时淡入脚本可能还没跑完，读到它跑了为止（照片一直扣着没放，4 秒的保险该不该起作用照样看得出）
+    const before = await until(() => ev(`(() => { const img = ${FIRST}; return { on: document.documentElement.classList.contains('fade-on'), complete: img.complete, opacity: getComputedStyle(img).opacity }; })()`), (v) => v?.on);
+    if (!held.length || before?.complete) problems.push('淡入：没扣住第一张照片的下载，测不了慢图');
+    else if (!before?.on) problems.push('淡入：淡入脚本没运行（<html> 上没有 fade-on）');
     else if (before.opacity !== '0') problems.push(`淡入：第 5 秒照片还没下载完，透明度却已经是 ${before.opacity}（4 秒的保险不该起作用）`);
-    await ev(`(() => { const img = ${FIRST}; window.__agFade = []; img.addEventListener('load', () => { const t0 = performance.now(); const f = () => { window.__agFade.push(+getComputedStyle(img).opacity); if (performance.now() - t0 < 400) requestAnimationFrame(f); }; requestAnimationFrame(f); }, { once: true }); return 1; })()`);
-    await sleep(1000);
+    // 记下放行以后的透明度：第一个数在 load 里当场读（网站的 load 先加上 .on，这时过渡刚开始，应该还是 0），
+    // 以后每一帧读一次，读到 1 为止。原来只看 load 以后 400 毫秒里的几帧，机器忙时第一帧晚到，淡入已经做完了
+    await ev(`(() => { const img = ${FIRST}; window.__agFade = null; img.addEventListener('load', () => { const seen = [+getComputedStyle(img).opacity]; window.__agFade = seen; const f = () => { const o = +getComputedStyle(img).opacity; seen.push(o); if (o < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }, { once: true }); return 1; })()`);
     for (const requestId of held.splice(0)) await b.send('Fetch.continueRequest', { requestId });
-    await sleep(1500);
+    /** @type {number[] | undefined} */
+    const samples = await until(() => ev('window.__agFade'), (v) => Array.isArray(v) && v[v.length - 1] >= 1);
     await b.send('Fetch.disable');
-    /** @type {number[]} */
-    const samples = (await ev('window.__agFade')) ?? [];
-    if (!samples.length) problems.push('淡入：放行以后第一张照片没有加载完');
-    else if (!(samples[0] < 0.5 && samples[samples.length - 1] > samples[0])) {
-      problems.push(`淡入：6 秒才下载完的照片没有淡入，到了以后的透明度是 ${samples.slice(0, 4).map((x) => x.toFixed(2)).join('、')}……`);
+    if (!samples?.length) problems.push('淡入：放行以后第一张照片没有加载完');
+    else if (!(samples[0] < 0.5 && samples[samples.length - 1] >= 1)) {
+      problems.push(`淡入：6 秒才下载完的照片没有从透明淡入到不透明，到了以后的透明度是 ${samples.slice(0, 4).map((x) => x.toFixed(2)).join('、')}……${samples.length > 4 ? `最后 ${samples[samples.length - 1].toFixed(2)}` : ''}`);
     }
 
     state.step = '淡入：淡入脚本下载失败';
@@ -601,14 +635,15 @@ async function runFade(chrome, base, target) {
     await b.send('Fetch.enable', { patterns: [{ urlPattern: '*/_astro/Document.astro_astro_type_script*' }] });
     await b.send('Page.navigate', { url });
     const OPACITY = `(() => ({ on: document.documentElement.classList.contains('fade-on'), shown: [...document.querySelectorAll('a.cell img')].filter((i) => i.complete).map((i) => getComputedStyle(i).opacity) }))()`;
+    // 第 3 秒还透明是要测的（保险 4 秒后才起作用），照旧到点就读；第 5 秒以后读到都出现了为止（机器忙时动画晚一点做完）
     await sleep(3000);
     const early = await ev(OPACITY);
     await sleep(2000);
-    const late = await ev(OPACITY);
+    const late = await until(() => ev(OPACITY), (v) => v?.shown.length > 0 && v.shown.every((/** @type {string} */ o) => o === '1'));
     await b.send('Fetch.disable');
-    if (early.on || late.on) problems.push('淡入：拦下了淡入脚本，<html> 上却有 fade-on（拦错了脚本？）');
+    if (early.on || late?.on) problems.push('淡入：拦下了淡入脚本，<html> 上却有 fade-on（拦错了脚本？）');
     else if (!early.shown.length || early.shown.some((/** @type {string} */ o) => o !== '0')) problems.push(`淡入：脚本下载失败时，第 3 秒的透明度应该还是 0（保险 4 秒后才起作用），实际 ${early.shown.join('、') || '没有加载完的照片'}`);
-    else if (!late.shown.length || late.shown.some((/** @type {string} */ o) => o !== '1')) problems.push(`淡入：脚本下载失败时，第 5 秒照片应该都出现了，实际透明度 ${late.shown.join('、')}`);
+    else if (!late?.shown.length || late.shown.some((/** @type {string} */ o) => o !== '1')) problems.push(`淡入：脚本下载失败时，第 5 秒以后照片应该都出现了，实际透明度 ${late?.shown.join('、')}`);
   } finally {
     await b.close();
   }
@@ -750,7 +785,8 @@ async function runHome(chrome, base, raw) {
   const hero = async () => /** @type {any} */ (await ev(HERO_STATE));
   /** @param {string} label @param {number} i */
   const expectSlide = async (label, i) => {
-    const h = await hero();
+    // 读到停在这一张为止（最多 WAIT_MS）：机器忙时点了、按了、滑了以后轮播晚一点才换过去
+    const h = await until(hero, (x) => slideIs(x, i));
     if (!slideIs(h, i)) problems.push(`${label}：应该停在第 ${i + 1} 张，实际 ${slideText(h)}`);
     return h;
   };
@@ -785,11 +821,9 @@ async function runHome(chrome, base, raw) {
     // 顶栏：滚过首图变回玻璃，回到顶上又透明
     state.step = '首页：顶栏';
     await ev(`scrollTo(0, document.querySelector('[data-carousel]').getBoundingClientRect().bottom + scrollY + 200)`);
-    await sleep(300);
-    if ((await hero())?.over !== false) problems.push('顶栏：滚过首图以后应该变回玻璃');
+    if ((await until(hero, (x) => x?.over === false))?.over !== false) problems.push('顶栏：滚过首图以后应该变回玻璃');
     await ev('scrollTo(0, 0)');
-    await sleep(300);
-    if ((await hero())?.over !== true) problems.push('顶栏：回到顶上应该又是透明的');
+    if ((await until(hero, (x) => x?.over === true))?.over !== true) problems.push('顶栏：回到顶上应该又是透明的');
 
     // 圆点：点了换到那一张，播报「第 n 张，共 M 张：系列名，标题」
     state.step = '首页：点圆点';
@@ -861,15 +895,14 @@ async function runHome(chrome, base, raw) {
     } else {
       if (d.arrows === 'hidden' || d.arrows === 'none') problems.push('卡片箭头：放不下时应该有箭头');
       if (!d.prev || d.next) problems.push(`卡片箭头：在最左边时「往前」应该变灰、「往后」能按，实际 ${d.prev ? '灰' : '亮'} / ${d.next ? '灰' : '亮'}`);
-      await click('[data-step="1"]');
-      await sleep(1000);
-      const after = (await hero())?.deck;
       const want = Math.min(d.max, Math.max(1, Math.floor((d.width - 40) / d.pitch)) * d.pitch);
+      await click('[data-step="1"]');
+      // 卡片是平滑滚过去的：读到滚到位为止
+      const after = (await until(hero, (x) => Math.abs((x?.deck?.left ?? -99) - want) <= 2))?.deck;
       if (!after || Math.abs(after.left - want) > 2) problems.push(`卡片箭头：按「往后」应该滑到 ${want.toFixed(1)}px，实际 ${after?.left}`);
       if (after && after.left >= after.max - 2 && !after.next) problems.push('卡片箭头：到了最右边，「往后」应该变灰');
       await click('[data-step="-1"]');
-      await sleep(1000);
-      if (((await hero())?.deck?.left ?? -1) > 2) problems.push('卡片箭头：按「往前」应该回到最左边');
+      if (((await until(hero, (x) => (x?.deck?.left ?? 99) <= 2))?.deck?.left ?? -1) > 2) problems.push('卡片箭头：按「往前」应该回到最左边');
     }
 
     // 系统要求减少动态效果：默认暂停
@@ -1043,6 +1076,19 @@ const LB_STATE = `(() => {
 
 /** 第 n 个看得见的格子（从 0 数）在哪个页面范围里 @param {number} n */
 const CELL = (n) => `[...document.querySelectorAll('[data-lightbox] a[data-cell]')].filter((c) => c.getClientRects().length)[${n}]`;
+/** 这一页的大图脚本接管了格子（格子上有 aria-haspopup）：刚读完、脚本还没跑完时点格子，会当普通链接跳走 */
+const LB_READY = `document.readyState === 'complete' && [...document.querySelectorAll('[data-lightbox] a[data-cell]')].some((c) => c.getAttribute('aria-haspopup') === 'dialog')`;
+/**
+ * 大图开着、做完了打开的动画：is-open 已经加上，页面上没有还在跑的（有尽头的）动画、过渡。
+ * 量位置、点里面的按钮以前等它：照片还在从 .985 放大、按钮还在挪时点下去，会点到空处，算成「点任意处」关上了
+ */
+const LB_IDLE = `(() => { const lb = document.querySelector('[data-lb]');
+  return !!lb && !lb.hidden && lb.classList.contains('is-open')
+    && !document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity); })()`;
+/** 大图关好了：整层藏起来，地址也回到了列表。关闭时 history.back() 的 popstate 到之前，点格子不会打开，下一次打开以前等它 */
+const LB_SHUT = `(() => { const lb = document.querySelector('[data-lb]'); return !lb || (lb.hidden && !location.pathname.includes('/p/')); })()`;
+/** 目录开着、滑出来的动画做完了（点里面的链接以前等它） */
+const DRAWER_IDLE = `!!document.querySelector('.drawer.is-open') && !document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity)`;
 
 /**
  * 七、单张大图（M3）：
@@ -1076,8 +1122,25 @@ async function runLightbox(chrome, base, raw) {
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, open, viewport } = await page(b, base, { noFrames: false, section: '单张大图' });
   const lb = async () => /** @type {any} */ (await ev(LB_STATE));
+  /** 反复读大图，读到 ok 为止（最多 WAIT_MS），返回最后一次读到的 @param {(s: any) => unknown} ok */
+  const lbUntil = (ok) => until(lb, (s) => !!s && ok(s));
+  /** 等大图开着、动画做完再读（量位置、点里面的按钮以前） */
+  const lbIdle = async () => {
+    await until(() => ev(LB_IDLE), Boolean);
+    return lb();
+  };
+  /** 等大图关好（整层藏起来、地址回到列表） */
+  const lbShut = () => until(() => ev(LB_SHUT), Boolean);
+  /** 等这一页的大图脚本接管了格子 */
+  const lbReady = () => until(() => ev(LB_READY), Boolean);
+  /** 点开第 n 格（等脚本接管了再点），等大图开好 @param {number} n */
+  const openAt = async (n) => {
+    await lbReady();
+    await tap(CELL(n));
+    return lbIdle();
+  };
   const mac = process.platform === 'darwin';
-  /** @param {string} key @param {number} vk @param {number} [modifiers] */
+  /** 按完停一下再做下一个动作；要读结果的地方不靠这一下，用 lbUntil 等 @param {string} key @param {number} vk @param {number} [modifiers] */
   const press = async (key, vk, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: vk, modifiers });
     await sleep(450);
@@ -1197,39 +1260,41 @@ async function runLightbox(chrome, base, raw) {
         await viewport(1280, 800);
         await open(list.path);
         state.step = `单张大图：${label} 打开`;
-        const haspopup = await ev(`[...document.querySelectorAll('[data-lightbox] a[data-cell]')].every((c) => c.getAttribute('aria-haspopup') === 'dialog')`);
+        const haspopup = await until(() => ev(`[...document.querySelectorAll('[data-lightbox] a[data-cell]')].every((c) => c.getAttribute('aria-haspopup') === 'dialog')`), Boolean);
         expect(label, haspopup === true, '格子上应该有 aria-haspopup="dialog"（有脚本时）');
         const k = Math.min(1, list.cells.length - 1);
         await ev(`(() => { const c = ${CELL(k)}; c.scrollIntoView({ block: 'center' }); })()`);
         await sleep(300);
         const before = await ev('({ y: Math.round(scrollY), hist: history.length })');
+        const title = list.cells[k].title?.text;
+        const opened = UI[locale].photoOpened(k + 1, list.cells.length, title ? UI[locale].titleSep + title : '');
         await tap(CELL(k));
-        let s = await lb();
+        // 播报是打开 60 毫秒后才写进去的：读到这一句为止
+        let s = await lbUntil((x) => x.open && x.live === opened);
         sameAsView(`${label} 打开第 ${k + 1} 张`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
         expect(label, s?.hist === before.hist + 1, `打开应该多一条历史（${before.hist} → ${before.hist + 1}），实际 ${s?.hist}`);
         expect(label, s?.onLb === true, '打开后焦点应该在大图上');
         expect(label, s?.locked === true && s?.mainInert === true, '打开后页面应该锁住、后面的内容 inert');
-        const title = list.cells[k].title?.text;
-        const opened = UI[locale].photoOpened(k + 1, list.cells.length, title ? UI[locale].titleSep + title : '');
         expect(label, s?.live === opened, `打开时应该播报「${opened}」，实际「${s?.live}」`);
 
         // 切换：→、按钮、←；地址只换不加
         state.step = `单张大图：${label} 切换`;
         if (list.cells.length > k + 1) {
-          await press('ArrowRight', 39);
-          s = await lb();
-          sameAsView(`${label} 按 →`, s, { scope: list.scope, n: k + 2, total: list.cells.length, cell: list.cells[k + 1], locale });
-          expect(label, s?.hist === before.hist + 1, `切换不该加历史，实际 ${s?.hist}`);
           const t2 = list.cells[k + 1].title?.text;
           const switched = UI[locale].photoOf(k + 2, list.cells.length, t2 ? UI[locale].titleSep + t2 : '');
+          await press('ArrowRight', 39);
+          s = await lbUntil((x) => x.pos === `${k + 2} / ${list.cells.length}` && x.live === switched);
+          sameAsView(`${label} 按 →`, s, { scope: list.scope, n: k + 2, total: list.cells.length, cell: list.cells[k + 1], locale });
+          expect(label, s?.hist === before.hist + 1, `切换不该加历史，实际 ${s?.hist}`);
           expect(label, s?.live === switched, `切换后应该播报「${switched}」，实际「${s?.live}」`);
+          await lbIdle();
           await tap(`document.querySelector('[data-lb] [data-lb-step="-1"]')`);
-          s = await lb();
+          s = await lbUntil((x) => x.pos === `${k + 1} / ${list.cells.length}`);
           sameAsView(`${label} 点「上一张」`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
         }
         await press('ArrowLeft', 37);
         await press('ArrowLeft', 37);
-        s = await lb();
+        s = await lbUntil((x) => x.pos === `1 / ${list.cells.length}` && x.prev === 'true');
         expect(label, s?.pos === `1 / ${list.cells.length}` && s?.prev === 'true' && s?.open, `到第一张不循环、「上一张」变灰：位置「${s?.pos}」、aria-disabled=${s?.prev}`);
         // Tab 只在大图里转
         for (let i = 0; i < 5; i++) await press('Tab', 9);
@@ -1238,25 +1303,29 @@ async function runLightbox(chrome, base, raw) {
         // 关闭：Esc；回到原来的位置，焦点回到点开的那一格
         state.step = `单张大图：${label} 关闭`;
         await press('Escape', 27);
-        s = await lb();
+        s = await lbUntil((x) => x.shown === false && x.path === list.path);
         expect(label, s?.shown === false && s.path === list.path, `按 Esc 应该关上、回到 ${list.path}，实际 ${s?.shown ? '还开着' : '关了'}、${s?.path}`);
         expect(label, s?.y === before.y, `关上后滚动位置应该是 ${before.y}，实际 ${s?.y}`);
         expect(label, s?.activeKey === list.cells[k].key, `关上后焦点应该回到点开的那一格（${list.cells[k].key}），实际 ${s?.activeKey}`);
         expect(label, s?.locked === false && s?.mainInert === false, '关上后页面应该解锁、不再 inert');
         // 前进键：又打开那一张（关上前停在第 1 张）
         await go('forward');
-        s = await lb();
+        s = await lbUntil((x) => x.open && x.path === list.cells[0].href);
         expect(label, s?.open === true && s.path === list.cells[0].href, `关上后按前进应该又打开 ${list.cells[0].href}，实际 ${s?.open ? s.path : '没打开'}`);
         await go('back');
-        // 点左右按钮不关；点照片关上；「关闭」关上
-        await tap(CELL(0));
+        await lbShut();
+        // 点左右按钮不关（换到第 2 张时还开着）；点照片关上；「关闭」关上
+        await openAt(0);
         await tap(`document.querySelector('[data-lb] [data-lb-step="1"]')`);
-        expect(label, (await lb())?.open === true, '点「下一张」不该关上大图');
+        s = await lbUntil((x) => x.pos === `2 / ${list.cells.length}`);
+        expect(label, s?.open === true && s.pos === `2 / ${list.cells.length}`, `点「下一张」应该换到第 2 张、不关上大图，实际「${s?.pos}」、${s?.open ? '开着' : '关了'}`);
+        await lbIdle();
         await tap(`document.querySelector('[data-lb] [data-lb-ph]')`);
-        expect(label, (await lb())?.shown === false, '点照片应该关上大图');
-        await tap(CELL(0));
+        expect(label, (await lbUntil((x) => x.shown === false))?.shown === false, '点照片应该关上大图');
+        await lbShut();
+        await openAt(0);
         await tap(`document.querySelector('[data-lb] .lb-close')`);
-        s = await lb();
+        s = await lbUntil((x) => x.shown === false && x.path === list.path);
         expect(label, s?.shown === false && s.path === list.path, '点「关闭」应该关上大图、回到原来的地址');
       }
     }
@@ -1277,29 +1346,29 @@ async function runLightbox(chrome, base, raw) {
       await ev(`(() => { const c = ${CELL(k)}; c.scrollIntoView({ block: 'center' }); })()`);
       await sleep(300);
       const a = await ev('({ y: Math.round(scrollY), hist: history.length, name: document.documentElement.dataset.pageName })');
-      await tap(CELL(k));
-      await tap(`document.querySelector('[data-lb] [data-lb-from]')`);
-      await arrive(cell.href);
-      const there = await ev(`({ path: location.pathname, hist: history.length, back: document.querySelector('a[data-back]')?.textContent?.trim() })`);
-      expect(`后退 1（${label}）`, there.path === x && there.hist === a.hist + 1, `点「来自」应该到 ${x}，历史是 [A, X]（${a.hist + 1} 条），实际 ${there.path}、${there.hist} 条`);
       // 5：X 上的「返回」写 A 的名字
       const backText = UI.zh.backTo(a.name);
-      expect(`后退 5（${label}）`, there.back === backText, `X 上的「返回」应该是「${backText}」，实际「${there.back}」`);
+      await openAt(k);
+      await tap(`document.querySelector('[data-lb] [data-lb-from]')`);
+      await arrive(cell.href);
+      const there = await until(() => ev(`({ path: location.pathname, hist: history.length, back: document.querySelector('a[data-back]')?.textContent?.trim() })`), (t) => t?.path === x && t.back === backText);
+      expect(`后退 1（${label}）`, there?.path === x && there.hist === a.hist + 1, `点「来自」应该到 ${x}，历史是 [A, X]（${a.hist + 1} 条），实际 ${there?.path}、${there?.hist} 条`);
+      expect(`后退 5（${label}）`, there?.back === backText, `X 上的「返回」应该是「${backText}」，实际「${there?.back}」`);
       await go('back');
-      let s = await lb();
+      let s = await lbUntil((t) => t.path === list.path && t.shown === false && t.y === a.y);
       expect(`后退 1（${label}）`, s?.path === list.path && s?.shown === false && s?.y === a.y, `后退应该回到 ${list.path}、大图关着、滚动 ${a.y}，实际 ${s?.path}、${s?.shown ? '开着' : '关着'}、${s?.y}`);
       await go('back');
-      const left = await ev('location.pathname');
+      const left = await until(() => ev('location.pathname'), (p) => p === start);
       expect(`后退 2（${label}）`, left === start, `再后退应该离开 A 回到 ${start}，实际 ${left}（在 A 停了两次？）`);
       // 5（接着）：打开 → 「来自 X」→ 在 X 上点「返回」：回到 A
       state.step = `单张大图：后退 5（${label}）`;
       await go('forward');
-      await tap(CELL(k));
+      await openAt(k);
       await tap(`document.querySelector('[data-lb] [data-lb-from]')`);
       await arrive(cell.href);
       await tap(`document.querySelector('a[data-back]')`);
       await arrive(x);
-      s = await lb();
+      s = await lbUntil((t) => t.path === list.path && t.shown === false);
       expect(`后退 5（${label}）`, s?.path === list.path && s?.shown === false, `在 X 上点「返回」应该回到 ${list.path}、大图关着，实际 ${s?.path}、${s?.shown ? '开着' : '关着'}`);
     }
 
@@ -1316,13 +1385,11 @@ async function runLightbox(chrome, base, raw) {
           if (d.method === 'Target.targetCreated' && d.params.targetInfo.type === 'page' && d.params.targetInfo.url.includes(x)) created.push(d.params.targetInfo.targetId);
         });
         await open(featuredList.path);
-        await tap(CELL(k));
-        const before = await lb();
+        // 等大图开好再点「来自」：还在放大时「来自」还在挪，点下去会点到空处，大图被当成「点任意处」关上
+        const before = await openAt(k);
         await tap(`document.querySelector('[data-lb] [data-lb-from]')`, mac ? 4 : 2);
-        for (let i = 0; i < 30 && !created.length; i++) await sleep(100);
-        const after = await lb();
+        await until(async () => created.length, Boolean);
         expect('后退 4', created.length === 1, `按着 ${mac ? 'Cmd' : 'Ctrl'} 点「来自」应该在新标签页打开 ${x}，实际开了 ${created.length} 个`);
-        expect('后退 4', after?.open === true && after.path === before?.path, `原来的大图应该还开着、地址不变，实际 ${after?.open ? '开着' : '关了'}、${after?.path}`);
         if (created.length) {
           const att = await b.sendTo('Target.attachToTarget', { targetId: created[0], flatten: true });
           const sid = att.result?.sessionId;
@@ -1336,8 +1403,12 @@ async function runLightbox(chrome, base, raw) {
           expect('后退 4', text === want, `新标签页的「返回」应该是「${want}」，实际「${text}」`);
           await b.sendTo('Target.closeTarget', { targetId: created[0] });
         }
+        // 新标签页读完了再看原来的大图：要是错把这一下也当成普通点击，这时候早已关上、跳走了
+        const after = await lb();
+        expect('后退 4', after?.open === true && after.path === before?.path, `原来的大图应该还开着、地址不变，实际 ${after?.open ? '开着' : '关了'}、${after?.path}`);
         await b.sendTo('Target.setDiscoverTargets', { discover: false });
         await press('Escape', 27);
+        await lbShut();
       }
     }
 
@@ -1346,27 +1417,29 @@ async function runLightbox(chrome, base, raw) {
       state.step = '单张大图：后退 3（切换几张后后退）';
       await open(start);
       await open(seriesList.path);
-      await tap(CELL(0));
+      await openAt(0);
       for (let i = 0; i < 3; i++) await press('ArrowRight', 39);
+      await lbUntil((x) => x.pos === `4 / ${seriesList.cells.length}`);
       await go('back');
-      const s = await lb();
+      const s = await lbUntil((x) => x.path === seriesList.path && x.shown === false);
       expect('后退 3', s?.path === seriesList.path && s?.shown === false, `切换几张后后退应该直接关上、回到 ${seriesList.path}，实际 ${s?.path}、${s?.shown ? '开着' : '关着'}`);
       await go('back');
-      expect('后退 3', (await ev('location.pathname')) === start, '再后退应该离开 A');
+      expect('后退 3', (await until(() => ev('location.pathname'), (p) => p === start)) === start, '再后退应该离开 A');
 
       // 大图开着时刷新：是单张大图页；Esc 回到 A
       state.step = '单张大图：开着时刷新';
       await go('forward');
+      await lbReady();
       await tap(CELL(1));
+      await lbUntil((x) => x.open && x.path === seriesList.cells[1].href);
       await b.send('Page.reload');
       await arrive('');
-      const r = await ev(`({ path: location.pathname, page: !!document.querySelector('main[data-photo-page]') })`);
-      expect('刷新', r.page === true && r.path === seriesList.cells[1].href, `大图开着时刷新应该是单张大图页 ${seriesList.cells[1].href}，实际 ${r.path}（${r.page ? '是' : '不是'}单张大图页）`);
+      const r = await until(() => ev(`({ path: location.pathname, page: !!document.querySelector('main[data-photo-page]') })`), (v) => v?.page === true && v.path === seriesList.cells[1].href);
+      expect('刷新', r?.page === true && r.path === seriesList.cells[1].href, `大图开着时刷新应该是单张大图页 ${seriesList.cells[1].href}，实际 ${r?.path}（${r?.page ? '是' : '不是'}单张大图页）`);
       await press('Escape', 27);
-      await arrive(r.path);
-      // 后退到 A 是同一个文档里的后退（只换地址），单张大图页接着重新读 A：等 A 读出来
-      for (let i = 0; i < 40 && !(await ev(`document.readyState === 'complete' && !!document.querySelector('[data-lb]')`).catch(() => false)); i++) await sleep(100);
-      const back = await lb();
+      await arrive(r?.path ?? '');
+      // 后退到 A 是同一个文档里的后退（只换地址），单张大图页接着重新读 A：等 A 读出来、大图关着
+      const back = await lbUntil((x) => x.path === seriesList.path && x.shown === false);
       expect('刷新', back?.path === seriesList.path && back?.shown === false, `刷新后按 Esc 应该后退回 ${seriesList.path}，实际 ${back?.path}`);
     }
 
@@ -1379,17 +1452,17 @@ async function runLightbox(chrome, base, raw) {
       const h0 = await ev('history.length');
       await press('ArrowRight', 39);
       await arrive(first.href);
-      const p1 = await ev('({ path: location.pathname, hist: history.length })');
-      expect('单张大图页', p1.path === seriesList.cells[1].href && p1.hist === h0, `按 → 应该换到 ${seriesList.cells[1].href}、不加历史，实际 ${p1.path}、${h0} → ${p1.hist}`);
+      const p1 = await until(() => ev('({ path: location.pathname, hist: history.length })'), (v) => v?.path === seriesList.cells[1].href);
+      expect('单张大图页', p1?.path === seriesList.cells[1].href && p1.hist === h0, `按 → 应该换到 ${seriesList.cells[1].href}、不加历史，实际 ${p1?.path}、${h0} → ${p1?.hist}`);
       await tap(`document.querySelector('a[data-lang-switch]')`);
-      await arrive(p1.path);
-      const en = await ev('location.pathname');
+      await arrive(p1?.path ?? '');
       const enHref = views.photoPages(site, 'en').find((v) => v.id === seriesList.cells[1].id)?.canonical;
+      const en = await until(() => ev('location.pathname'), (v) => v === enHref);
       expect('单张大图页', en === enHref, `语言按钮应该去 ${enHref}，实际 ${en}`);
       await press('Escape', 27);
       await arrive(en);
       const listEn = lists('en').find((l) => l.name === '系列页')?.path;
-      expect('单张大图页', (await ev('location.pathname')) === listEn, `直接打开时按 Esc 应该去所在列表 ${listEn}`);
+      expect('单张大图页', (await until(() => ev('location.pathname'), (v) => v === listEn)) === listEn, `直接打开时按 Esc 应该去所在列表 ${listEn}`);
     }
 
     // ── 单张大图页的「关闭」（DESIGN 3.11、3.8）：从本站来的后退，从外面来的去所在列表；换到前后一张以后照旧 ──
@@ -1405,10 +1478,10 @@ async function runLightbox(chrome, base, raw) {
       await arrive(c0.href);
       await press('Escape', 27);
       await arrive(c1.href);
-      let at = await ev('location.pathname');
+      let at = await until(() => ev('location.pathname'), (v) => v === seriesList.path);
       expect('单张大图页「关闭」', at === seriesList.path, `从系列页过来、换到下一张以后按 Esc，应该后退回 ${seriesList.path}，实际 ${at}`);
       await go('back');
-      at = await ev('location.pathname');
+      at = await until(() => ev('location.pathname'), (v) => v === start);
       expect('单张大图页「关闭」', at === start, `是后退回去的，再后退应该到 ${start}，实际 ${at}（「关闭」加了一条历史？）`);
 
       state.step = '单张大图页：从外面来的「关闭」';
@@ -1419,29 +1492,33 @@ async function runLightbox(chrome, base, raw) {
       await arrive(c0.href);
       await tap(`document.querySelector('a[data-photo-close]')`);
       await arrive(c1.href);
-      at = await ev('({ path: location.pathname, ref: document.referrer })');
-      expect('单张大图页「关闭」', at.path === seriesList.path && at.ref.endsWith(c1.href), `从别的网站过来、换到下一张以后点「关闭」，应该去所在列表 ${seriesList.path}（不后退），实际 ${at.path}`);
+      at = await until(() => ev('({ path: location.pathname, ref: document.referrer })'), (v) => v?.path === seriesList.path && v.ref.endsWith(c1.href));
+      expect('单张大图页「关闭」', at?.path === seriesList.path && at.ref.endsWith(c1.href), `从别的网站过来、换到下一张以后点「关闭」，应该去所在列表 ${seriesList.path}（不后退），实际 ${at?.path}`);
 
       state.step = '单张大图页：到头的那一个';
       await open(c0.href);
       const off = await ev(`(() => { const a = document.querySelector('[data-photo-step="-1"]'); return a && { tag: a.tagName, href: a.hasAttribute('href'), role: a.getAttribute('role'), dis: a.getAttribute('aria-disabled'), label: a.getAttribute('aria-label'), o: getComputedStyle(a).opacity }; })()`);
       expect('单张大图页到头', off?.tag === 'A' && !off.href && off.role === 'link' && off.dis === 'true' && !!off.label && off.o === '0.25', `第一张的「上一张」应该是不带 href 的 a，role="link" aria-disabled="true"，留着 aria-label，透明度 .25，实际 ${JSON.stringify(off)}`);
+      // 这一下什么也不该发生：没有可等的结果，照旧点完停一下再看
       await tap(`document.querySelector('[data-photo-step="-1"]')`);
       expect('单张大图页到头', (await ev('location.pathname')) === c0.href, '点变灰的「上一张」不该跳走，也不算「点任意处关闭」');
 
       // 大图开着时刷新 → 切换语言 → 「关闭」：去另一种语言的所在列表（刚切换了语言的不算从本站来的）
       state.step = '单张大图页：刷新、切换语言后「关闭」';
       await open(seriesList.path);
+      await lbReady();
       await tap(CELL(1));
+      await lbUntil((x) => x.open && x.path === c1.href);
       await b.send('Page.reload');
       await arrive('');
+      await until(() => ev(`document.readyState === 'complete' && !!document.querySelector('main[data-photo-page]')`), Boolean);
       await tap(`document.querySelector('a[data-lang-switch]')`);
       await arrive(c1.href);
       await press('Escape', 27);
       const enPhoto = views.photoPages(site, 'en').find((v) => v.id === c1.id)?.canonical ?? '';
       await arrive(enPhoto);
       const listEn = lists('en').find((l) => l.name === '系列页')?.path;
-      at = await ev('location.pathname');
+      at = await until(() => ev('location.pathname'), (v) => v === listEn);
       expect('单张大图页「关闭」', at === listEn, `从大图刷新、切换语言以后按 Esc，应该去英文的所在列表 ${listEn}，实际 ${at}`);
 
       // 顶部一行放不下时只动范围名（单张大图页、开着的大图都是）：手机上折成两行，还放不下才在第二行末尾加省略号（M3 质检问题 3）
@@ -1455,7 +1532,7 @@ async function runLightbox(chrome, base, raw) {
         } else {
           await open(seriesList.path);
           await ev(`document.querySelector('[data-lightbox]').dataset.lightbox = ${JSON.stringify(long)}`);
-          await tap(CELL(1));
+          await openAt(1);
         }
         const top = await ev(`(() => {
           const root = document.querySelector('[data-photo-page], [data-lb]:not([hidden])');
@@ -1468,7 +1545,10 @@ async function runLightbox(chrome, base, raw) {
             close: r(cl).right <= innerWidth + 0.5 && r(cl).height <= 45, lang: !lang || (lang.scrollWidth <= lang.clientWidth + 1 && r(lang).height <= 45), over: document.documentElement.scrollWidth <= innerWidth };
         })()`);
         expect(`${where}顶部一行`, top.cut && top.i && top.close && top.lang && top.over, `320 宽、范围名很长时，应该只有范围名折成两行、第二行末尾加省略号，「n / N」、语言按钮、「关闭」完整不折行、不超出屏幕：${JSON.stringify(top)}`);
-        if (where === '大图') await press('Escape', 27);
+        if (where === '大图') {
+          await press('Escape', 27);
+          await lbShut();
+        }
       }
       await viewport(1280, 800);
     }
@@ -1530,12 +1610,12 @@ async function runLightbox(chrome, base, raw) {
       await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       try {
         await open(seriesList.path);
-        await tap(CELL(0));
+        await openAt(0);
         const mid = await ev(`(() => { const r = document.querySelector('[data-lb] [data-lb-ph]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
         state.step = '单张大图：手机滑动（第 1 下：往左滑）';
         await swipe(mid[0], mid[1], -120, 10);
-        await sleep(500);
-        expect('手机滑动', (await lb())?.pos === `2 / ${seriesList.cells.length}`, '往左滑应该换到下一张');
+        expect('手机滑动', (await lbUntil((x) => x.pos === `2 / ${seriesList.cells.length}`))?.pos === `2 / ${seriesList.cells.length}`, '往左滑应该换到下一张');
+        // 下面两下不该换张：没有可等的结果，照旧滑完停一下再看
         state.step = '单张大图：手机滑动（第 2 下：短的）';
         await swipe(mid[0], mid[1], -30, 0);
         await sleep(500);
@@ -1546,13 +1626,13 @@ async function runLightbox(chrome, base, raw) {
         state.step = '单张大图：手机滑动（第 4 下：往右滑，紧接着点照片）';
         await swipe(mid[0], mid[1], 120, 0);
         for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: mid[0], y: mid[1], button: 'left', clickCount: 1 });
-        await sleep(300);
-        const s = await lb();
+        const s = await lbUntil((x) => x.pos === `1 / ${seriesList.cells.length}`);
         expect('手机滑动', s?.pos === `1 / ${seriesList.cells.length}` && s?.open === true, '往右滑回到第一张；刚滑过的点击不该关上大图');
-        await sleep(500);
+        // 「过一会儿」本身就是要测的：滑过以后隔一会儿的点击才算
+        await sleep(800);
         state.step = '单张大图：手机滑动（过一会儿再点照片）';
         await tap(`document.querySelector('[data-lb] [data-lb-ph]')`);
-        expect('手机滑动', (await lb())?.shown === false, '过一会儿再点应该关上');
+        expect('手机滑动', (await lbUntil((x) => x.shown === false))?.shown === false, '过一会儿再点应该关上');
       } finally {
         await b.send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
       }
@@ -1575,14 +1655,15 @@ async function runLightbox(chrome, base, raw) {
         state.step = `单张大图：拍摄参数（${locale}，${width} 宽）`;
         await viewport(width, width === 320 ? 568 : width <= 720 ? 844 : 800);
         await open(list.path);
+        await lbReady();
         for (const i of picks) {
           for (const [name, make] of Object.entries(VARIANTS)) {
             const label = `拍摄参数「${name}」（${locale}，${width} 宽，第 ${i + 1} 张${list.cells[i].ratio < 1 ? '竖图' : '横图'}）`;
             const shot = make(UI[locale].shutterUnit);
             await ev(`(() => { const c = ${CELL(i)}; const s = ${JSON.stringify(shot)}; for (const k of ['exposure', 'gear']) { if (s[k]) c.dataset[k] = JSON.stringify(s[k]); else delete c.dataset[k]; } })()`);
             await ev(`${CELL(i)}.click()`);
-            await sleep(700);
-            const s = await lb();
+            await lbUntil((x) => x.open && x.pos === `${i + 1} / ${list.cells.length}`);
+            const s = await lbIdle();
             const cell = { ...list.cells[i], shot: Object.keys(shot).length ? shot : undefined };
             sameAsView(label, s, { scope: list.scope, n: i + 1, total: list.cells.length, cell, locale });
             if (s?.open) {
@@ -1593,6 +1674,7 @@ async function runLightbox(chrome, base, raw) {
               expect(label, s.ph.top >= s.bar - 0.5 && s.ph.bottom <= s.cap.top + 0.5 && s.ph.left >= -0.5 && s.ph.right <= s.vw + 0.5, '照片超出了照片区（盖到顶部一行、说明，或者超出屏幕）');
             }
             await press('Escape', 27);
+            await lbShut();
           }
         }
       }
@@ -1614,12 +1696,13 @@ async function runLightbox(chrome, base, raw) {
         state.step = `单张大图：标题行（${locale}，${width} 宽）`;
         await viewport(width, width === 320 ? 568 : width <= 720 ? 844 : 800);
         await open(list.path);
+        await lbReady();
         for (const [name, head] of Object.entries(HEADS)) {
           const label = `标题行「${name}」（${locale}，${width} 宽）`;
           await ev(`(() => { const c = ${CELL(0)}; const h = ${JSON.stringify(head)}; for (const k of ['title', 'date']) { if (h[k]) c.dataset[k] = h[k]; else delete c.dataset[k]; } delete c.dataset.titleLang; })()`);
           await ev(`${CELL(0)}.click()`);
-          await sleep(700);
-          const s = await lb();
+          await lbUntil((x) => x.open);
+          const s = await lbIdle();
           expect(label, s?.open === true, '大图没有打开');
           if (!s?.open) continue;
           const t = /** @type {{ title?: string, date?: string }} */ (head);
@@ -1637,6 +1720,7 @@ async function runLightbox(chrome, base, raw) {
           }
           expect(label, s.cap.right <= s.vw + 0.5 && s.lbWidth <= s.vw, '说明超出了屏幕');
           await press('Escape', 27);
+          await lbShut();
         }
       }
     }
@@ -1674,15 +1758,19 @@ async function runLightbox(chrome, base, raw) {
       for (const list of views.seriesPages(site, locale)) {
         state.step = `单张大图：说明的高度（${list.canonical}，1280 宽）`;
         await open(list.canonical);
+        await lbReady();
         for (let i = 0; i < list.cells.length; i++) {
           const want = pageCapH.get(list.cells[i].href);
           if (want === undefined) continue;
           await ev(`${CELL(i)}.click()`);
-          await sleep(400);
+          // --capH 是打开时量完说明写进去的：等大图开好再读
+          await lbUntil((x) => x.open && x.pos === `${i + 1} / ${list.cells.length}`);
+          await lbIdle();
           const got = await ev(`document.querySelector('[data-lb]').style.getPropertyValue('--capH')`);
           if (want) tallCaptions++;
           expect(`说明的高度 ${list.cells[i].href}`, got === want, `系列页上开着的大图留给说明 ${got || '默认的'}，单张大图页 ${want || '默认的'}，应该一样`);
           await press('Escape', 27);
+          await lbShut();
         }
       }
     }
@@ -1695,6 +1783,7 @@ async function runLightbox(chrome, base, raw) {
       state.step = `单张大图：清晰度（${width} 宽 ×${dpr}）`;
       await b.send('Emulation.setDeviceMetricsOverride', { width, height: width <= 720 ? 844 : 900, deviceScaleFactor: dpr, mobile: width <= 720 });
       await open(list.path);
+      await lbReady();
       for (let i = 0; i < Math.min(list.cells.length, 6); i++) {
         await ev(`${CELL(i)}.click()`);
         let s;
@@ -1706,6 +1795,7 @@ async function runLightbox(chrome, base, raw) {
         const need = Math.round((s?.img?.shown ?? 0) * dpr);
         expect(`清晰度 ${width} 宽 ×${dpr} 第 ${i + 1} 张`, !!s?.img && (s.img.natural >= need * 0.98 || s.img.natural >= s.img.max), `下载了 ${s?.img?.natural} 宽的一档，显示 ${Math.round(s?.img?.shown ?? 0)} × ${dpr} = ${need}（最大一档 ${s?.img?.max}）`);
         await press('Escape', 27);
+        await lbShut();
       }
     }
   } finally {
@@ -1817,6 +1907,8 @@ async function runR2(chrome, base, longest) {
   };
   // 页面上没有胶囊时是 { missing: true }：下面的检查照常报错，不中断
   const pill = async () => /** @type {any} */ ((await ev(PILL_STATE)) ?? { missing: true });
+  /** 反复读胶囊，读到 ok 为止（最多 WAIT_MS） @param {(s: any) => unknown} ok */
+  const pillUntil = async (ok) => /** @type {any} */ ((await until(pill, ok)) ?? { missing: true });
   const INK = 'rgb(237, 237, 235)';
   try {
     // ── 首页：区块标题、「查看全部」卡片 ──
@@ -1876,8 +1968,9 @@ async function runR2(chrome, base, longest) {
           // 悬停：底色变亮，圆圈描边 .5
           const [x, y] = await ev(`(() => { const a = document.querySelector('.all-card > a'); a.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
           await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-          await sleep(500);
-          const hover = await ev(`(() => { const a = document.querySelector('.all-card > a'); const arr = a.querySelector('.arr'); return [getComputedStyle(a).backgroundColor, arr ? getComputedStyle(arr).borderTopColor : '没有圆圈', a.matches(':hover')]; })()`);
+          // 变色有过渡：读到变好为止
+          const hover = (await until(() => ev(`(() => { const a = document.querySelector('.all-card > a'); const arr = a.querySelector('.arr'); return [getComputedStyle(a).backgroundColor, arr ? getComputedStyle(arr).borderTopColor : '没有圆圈', a.matches(':hover')]; })()`),
+            (v) => v?.[0] === 'rgb(27, 27, 30)' && v[1] === 'rgba(255, 255, 255, 0.5)')) ?? [];
           expect(`${at}「查看全部」悬停`, hover[0] === 'rgb(27, 27, 30)' && hover[1] === 'rgba(255, 255, 255, 0.5)', `应该底色 #1B1B1E、圆圈描边 .5，实际 ${hover.join('、')}`);
           await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
           // 键盘焦点：框向里 2px（卡片列表横向滚动，框在外面会被裁掉）
@@ -2005,8 +2098,9 @@ async function runR2(chrome, base, longest) {
     await viewport(390);
     await open(`${BASE_PATH}/all/`, 700);
     state.step = '首页第 2 轮：打开大图时的「返回」';
+    await until(() => ev(LB_READY), Boolean);
     await ev(`${CELL(0)}.click()`);
-    await sleep(800);
+    await until(() => ev(LB_IDLE), Boolean);
     s = await pill();
     /** @type {boolean[]} */
     const inLb = [];
@@ -2017,15 +2111,13 @@ async function runR2(chrome, base, longest) {
     expect('打开大图时', s.inert && !s.hit && inLb.every(Boolean),
       `<main> 应该 inert、胶囊中间点到的是大图、连按 5 下 Tab 焦点都在大图里，实际 inert=${s.inert}、点到 ${s.hitWhat}、Tab ${inLb.map((x) => (x ? '大图' : '外面')).join(' ')}`);
     await press('Escape', 27);
-    await sleep(500);
+    await until(() => ev(LB_SHUT), Boolean);
     state.step = '首页第 2 轮：打开目录时的「返回」';
     await click('.menu-btn');
-    await sleep(700);
-    s = await pill();
+    s = await pillUntil((x) => x.inert && !x.hit);
     expect('打开目录时', s.inert && !s.hit, `<main> 应该 inert、胶囊中间点到的是遮罩，实际 inert=${s.inert}、点到 ${s.hitWhat}`);
     await press('Escape', 27);
-    await sleep(600);
-    s = await pill();
+    s = await pillUntil((x) => !x.inert && x.hit);
     expect('关上目录以后', !s.inert && s.hit, `应该又点得到，实际 inert=${s.inert}、点到 ${s.hitWhat}`);
 
     // ── 名字太长（DESIGN 3.8「名字太长」）：英文最长的系列名；back.js 写进 span.t，放不下时最宽是屏幕减两边 --pad、省略号 ──
@@ -2042,11 +2134,12 @@ async function runR2(chrome, base, longest) {
         const name = await ev('document.documentElement.dataset.pageName');
         await doStep(`首页第 2 轮：${at}，从 ${name} 去全部照片`, async () => {
           await click('.menu-btn');
-          await sleep(600);
+          // 等目录滑出来、停稳了再点里面的链接
+          await until(() => ev(DRAWER_IDLE), Boolean);
           await click('.drawer a[href$="/en/all/"]');
         });
-        s = await pill();
         const want = UI.en.backTo(name);
+        s = await pillUntil((x) => x.text === want);
         expect(`${at}：back.js 换的字`, s?.text === want && s.shape, `应该写「${want}」、字还在 span.t 里，实际「${s?.text}」、结构${s?.shape ? '对' : '不对（span.t 被冲掉了）'}`);
         expect(`${at}：宽度`, s.clipped ? near(s.w, room, 1) && s.ell === 'ellipsis' : s.w <= room + 0.5,
           `${s.clipped ? `放不下时应该 ${room}px 宽、省略号` : `应该不超过 ${room}px`}，实际 ${s.w}px、${s.ell}`);
@@ -2063,7 +2156,7 @@ async function runR2(chrome, base, longest) {
     await viewport(1280, 800);
     await open(`${BASE_PATH}/series/`, 500);
     await doStep('首页第 2 轮：从全部系列点进系列页', () => click(`.grid a[href$="/${longest}/"]`));
-    s = await pill();
+    s = await pillUntil((x) => x.text === UI.zh.backTo(UI.zh.allSeries));
     expect('从全部系列进来', s?.text === UI.zh.backTo(UI.zh.allSeries) && s?.shape, `应该写「${UI.zh.backTo(UI.zh.allSeries)}」、字在 span.t 里，实际「${s?.text}」、结构${s?.shape ? '对' : '不对'}`);
     // 来源页和这一页的完整路径相同（在这一页上又打开了这一页）：按从外面打开处理，写「返回首页」、去这种语言的首页（DESIGN 3.8，2026-12-11）
     for (const locale of /** @type {const} */ (['zh', 'en'])) {
@@ -2071,10 +2164,11 @@ async function runR2(chrome, base, longest) {
       await open(`${home}all/`, 500);
       state.step = `首页第 2 轮：在全部照片上再打开全部照片（${locale}）`;
       await ev(`setTimeout(() => { location.href = location.href; }, 50); 1`);
-      await sleep(2500);
-      s = await pill();
-      const referrer = await ev('document.referrer');
       const want = UI[locale].backTo(UI[locale].home);
+      // 读到重新打开的这一页（来源页变成了它自己）、「返回」的字写好为止
+      const got = await until(async () => ({ pill: await pill(), referrer: /** @type {string} */ (await ev('document.referrer')) }), (v) => v.referrer.endsWith(`${home}all/`) && v.pill.text === want);
+      s = got?.pill ?? { missing: true };
+      const referrer = got?.referrer ?? '';
       expect(`来源页就是这一页自己（${locale}）`, referrer.endsWith(`${home}all/`) && s?.text === want && s?.href === home,
         `来源页 ${referrer}，应该写「${want}」、去 ${home}，实际「${s?.text}」${s?.href}`);
     }
@@ -2087,11 +2181,11 @@ async function runR2(chrome, base, longest) {
       await open(photoPage, 600);
       state.step = '首页第 2 轮：在单张大图页上再打开这一页';
       await ev(`setTimeout(() => { location.href = location.href; }, 50); 1`);
-      await sleep(2500);
-      const before = await ev(`({ referrer: document.referrer, close: document.querySelector('a[data-photo-close]')?.href ?? '' })`);
+      // 读到重新打开的这一页（来源页变成了它自己）为止
+      const before = (await until(() => ev(`({ referrer: document.referrer, close: document.querySelector('a[data-photo-close]')?.href ?? '' })`), (v) => v?.referrer.endsWith(photoPage) && !!v.close)) ?? { referrer: '', close: '' };
       await doStep('首页第 2 轮：单张大图页点「关闭」', () => click('a[data-photo-close]'));
-      const now = await ev('location.href');
       const path = (/** @type {string} */ u) => (u ? new URL(u).pathname : '');
+      const now = await until(() => ev('location.href'), (u) => !!before.close && path(u) === path(before.close));
       expect('单张大图页：来源页就是这一页自己时点「关闭」', before.referrer.endsWith(photoPage) && !!before.close && path(now) === path(before.close),
         `来源页 ${before.referrer}，应该去所在列表 ${path(before.close)}，实际到了 ${path(now)}`);
     }
@@ -2104,29 +2198,28 @@ async function runR2(chrome, base, longest) {
       const entryName = await ev('document.documentElement.dataset.pageName');
       await doStep(`首页第 2 轮：${label}，点进系列页`, () => click(`main a[href$="/${longest}/"]`));
       const seriesPath = await ev('location.pathname');
+      await until(() => ev(LB_READY), Boolean);
       await ev(`${CELL(3)}.click()`);
-      await sleep(700);
-      const photoPath = await ev('location.pathname');
+      const photoPath = await until(() => ev('location.pathname'), (p) => p !== seriesPath && String(p).includes('/p/'));
       state.step = `首页第 2 轮：${label}，大图开着时刷新`;
       const loaded = new Promise((r) => b.on((d) => d.method === 'Page.loadEventFired' && r(undefined)));
       await b.send('Page.reload', {});
       await Promise.race([loaded, sleep(5000)]);
-      await sleep(600);
-      const isPage = await ev(`!!document.querySelector('[data-photo-page]') && location.pathname`);
+      const isPage = await until(() => ev(`!!document.querySelector('[data-photo-page]') && location.pathname`), (v) => v === photoPath);
       if (isPage !== photoPath) {
         problems.push(`${label}：刷新以后应该是单张大图页 ${photoPath}，实际 ${isPage || '不是单张大图页'}`);
         continue;
       }
       await doStep(`首页第 2 轮：${label}，点「关闭」`, () => click('a[data-photo-close]'));
-      await sleep(1500);
-      const back = await ev(`({ path: location.pathname, referrer: document.referrer, type: performance.getEntriesByType('navigation')[0]?.type, texts: [...document.querySelectorAll('a[data-back]')].map((a) => a.textContent) })`);
       const want = UI.zh.backTo(entryName);
+      // 系列页是 location.reload() 重新读出来的：读到重载出来的那一页（不是重载以前那一页）、「返回」的字写好为止
+      const back = (await until(() => ev(`({ path: location.pathname, referrer: document.referrer, type: performance.getEntriesByType('navigation')[0]?.type, texts: [...document.querySelectorAll('a[data-back]')].map((a) => a.textContent) })`),
+        (v) => v?.type === 'reload' && v.path === seriesPath && v.texts.length === 1 && v.texts[0] === want)) ?? { path: '', referrer: '', type: '', texts: [] };
       expect(`${label}：回到系列页`, back.path === seriesPath, `应该回到 ${seriesPath}，实际 ${back.path}`);
       expect(`${label}：「返回」的字`, back.texts.length === 1 && back.texts[0] === want,
         `系列页是重载出来的（${back.type}，来源页 ${back.referrer}），应该只有一个「返回」、写「${want}」，实际 ${back.texts.map((/** @type {string} */ t) => `「${t}」`).join('、')}`);
       await doStep(`首页第 2 轮：${label}，点「返回」`, () => click('.back-pill a'));
-      await sleep(500);
-      const at = await ev('location.pathname');
+      const at = await until(() => ev('location.pathname'), (p) => p === entry);
       expect(`${label}：点「返回」`, at === entry, `应该回到 ${entry}，实际 ${at}`);
     }
 
@@ -2251,17 +2344,19 @@ async function runM3q(chrome, base) {
     await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await sleep(500);
   };
+  /** 按 Esc 关上大图，等它关好（下一次打开以前） */
   const escape = async () => {
     for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await sleep(500);
+    await until(() => ev(LB_SHUT), Boolean);
   };
   const CELLS = `[...document.querySelectorAll('[data-lightbox] a[data-cell]')]`;
   /** 全部照片里的格子：第几个、宽高比 */
   const ratios = async () => /** @type {number[]} */ (await ev(`${CELLS}.map((a) => parseFloat(a.style.getPropertyValue('--r')))`));
-  /** @param {number} i */
+  /** 点开第 i 格（等脚本接管了格子再点），等大图开好、动画做完再量 @param {number} i */
   const openCell = async (i) => {
+    await until(() => ev(LB_READY), Boolean);
     await ev(`${CELLS}[${i}].click()`);
-    await sleep(800);
+    await until(() => ev(LB_IDLE), Boolean);
   };
   /** 这一页上 --pad 是多少 */
   const PAD = `(() => { const i = document.body.appendChild(document.createElement('i')); i.style.cssText = 'position:absolute;width:var(--pad)'; const w = i.getBoundingClientRect().width; i.remove(); return w; })()`;
@@ -2319,7 +2414,7 @@ async function runM3q(chrome, base) {
         const mid = [w / 2, Math.min(h - 40, 48 + 8 + m.h / 2)];
         const pos0 = m.pos;
         await swipe(mid[0], mid[1], (i > 0 ? 1 : -1) * 140, 0);
-        const after = await ev(LB);
+        const after = await until(() => ev(LB), (x) => x?.pos !== pos0 && x.scroll[2] === 0);
         expect(`${at} 左右滑`, after?.pos !== pos0 && after?.scroll[2] === 0, `左右滑应该换张、照片区滚回顶上，实际「${pos0}」→「${after?.pos}」，scrollTop ${after?.scroll[2]}`);
         await swipe(mid[0], mid[1], 10, -90);
         expect(`${at} 上下滑`, (await ev(LB))?.pos === after?.pos, '上下滑不该换张');
@@ -2373,7 +2468,9 @@ async function runM3q(chrome, base) {
         expect(`${at} 说明不压到按钮`, m.capBottom <= Math.min(m.prev.top, m.next.top, m.hintTop) + 0.5, `说明底 ${m.capBottom.toFixed(1)}，按钮顶 ${Math.min(m.prev.top, m.next.top)}，提示顶 ${m.hintTop.toFixed(1)}`);
         const t = await ev(`${CELLS}[${i}].dataset.title ?? ''`);
         const want = UI[locale].photoOpenedTouch(i + 1, rs.length, t ? UI[locale].titleSep + t : '');
-        expect(`${at} 读屏`, m.live === want, `打开时应该只念「${want}」，实际「${m.live}」`);
+        // 播报是打开 60 毫秒后才写进去的：读到这一句为止
+        const live = await until(() => ev(`document.querySelector('[data-lb-live]')?.textContent ?? null`), (x) => x === want);
+        expect(`${at} 读屏`, live === want, `打开时应该只念「${want}」，实际「${live}」`);
         notes.push(`竖着 ${w}×${h} ${locale}：最窄的竖图（第 ${i + 1} 张）说明底离按钮 ${(Math.min(m.prev.top, m.next.top) - m.capBottom).toFixed(1)}px`);
         await escape();
       }
@@ -2504,14 +2601,16 @@ async function runR3q(chrome, base) {
   // 记下最后一次按键有没有被拦下：挂在 window 上，在大图（document 上）之后才轮到
   const WATCH_KEYS = `window.__agWatch || (window.__agWatch = addEventListener('keydown', (e) => { window.__agKey = e.defaultPrevented; }) || 1)`;
   const CELLS = `[...document.querySelectorAll('[data-lightbox] a[data-cell]')].filter((c) => c.getClientRects().length)`;
-  /** @param {number} i */
+  /** 点开第 i 格（等脚本接管了格子再点），等大图开好、动画做完再量 @param {number} i */
   const openCell = async (i) => {
+    await until(() => ev(LB_READY), Boolean);
     await ev(`${CELLS}[${i}].click()`);
-    await sleep(800);
+    await until(() => ev(LB_IDLE), Boolean);
   };
+  /** 按 Esc 关上大图，等它关好 */
   const close = async () => {
     await press('Escape');
-    await sleep(350);
+    await until(() => ev(LB_SHUT), Boolean);
   };
   const LONG = {
     zh: ['纽约 · 深秋，格林威治村和华盛顿广场的下午', '纽约 · 深秋，格林威治村和华盛顿广场的下午，还有河边的长椅和满地的落叶'],
@@ -2585,7 +2684,9 @@ async function runR3q(chrome, base) {
           if (where === '大图') {
             const t = real[locale].title;
             const want = (touch ? UI[locale].photoOpenedTouch : UI[locale].photoOpened)(1, real[locale].count, t ? UI[locale].titleSep + t : '');
-            expect(`${at} 读屏`, m.live === want, `打开时应该念「${want}」，实际「${m.live}」`);
+            // 播报是打开 60 毫秒后才写进去的：读到这一句为止
+            const live = await until(() => ev(`document.querySelector('[data-lb-live]')?.textContent ?? null`), (x) => x === want);
+            expect(`${at} 读屏`, live === want, `打开时应该念「${want}」，实际「${live}」`);
           }
           const minGap = m.lang ? 12 : 22;
           /** @type {string[]} */
@@ -2669,7 +2770,9 @@ async function runR3q(chrome, base) {
       if (hasFrom) {
         const x = await step('End');
         expect(`${at} 焦点在「来自」上`, x.prevented === false && x.open, `焦点在照片区里时不该拦（浏览器自己滚），实际拦下 ${x.prevented}，开着 ${x.open}`);
-        notes.push(`${at}：焦点在「来自」上按 End，浏览器自己把照片区滚到 ${x.top} / ${x.max}`);
+        // 浏览器自己滚是平滑滚动：读到滚到底为止再记（原来按完 150 毫秒就读，有时还差 1px）
+        const y = (await until(() => ev(SCROLL), (v) => v.top >= v.max - 0.5)) ?? x;
+        notes.push(`${at}：焦点在「来自」上按 End，浏览器自己把照片区滚到 ${y.top} / ${y.max}`);
       } else problems.push(`${at}：这张照片没有「来自」链接，测不了焦点在照片区里`);
       await close();
     }
@@ -2682,8 +2785,9 @@ async function runR3q(chrome, base) {
       await ev(`scrollTo(0, 300)`);
       await ev(WATCH_KEYS);
       const y0 = await ev('scrollY');
+      await until(() => ev(LB_READY), Boolean);
       await ev(`${CELLS}.find((c) => c.getBoundingClientRect().top > 0).click()`);
-      await sleep(800);
+      await until(() => ev(LB_IDLE), Boolean);
       for (const key of ['ArrowDown', 'End', 'PageDown']) await press(key);
       const x = await ev(`(() => { const m = document.querySelector('[data-lb] .lb-main'); return { top: m.scrollTop, max: m.scrollHeight - m.clientHeight, open: !document.querySelector('[data-lb]').hidden }; })()`);
       expect(at, x.top === 0 && x.max <= 0 && x.open, `照片区不该能滚、不滚，大图不关；实际 scrollTop ${x.top}，能滚 ${x.max}px，开着 ${x.open}`);
@@ -2741,8 +2845,9 @@ async function main() {
     console.log(`等高行：量了 ${rows.checked} 个（${series.length} 个系列页、首页、全部照片、英文页、60 张的长等高行 × 4 种宽度，窗口变宽变窄，慢网、刷新、后退，出错的路径），${rows.problems.length ? `${rows.problems.length} 个问题` : '都对'}`);
     problems.push(...rows.problems.map((p) => `等高行 · ${p}`));
     notes = [...new Set(rows.notes)];
-    const shanghai = catalog.series.find((/** @type {any} */ s) => s.photos.length) ?? catalog.series[0];
-    const fade = await runFade(chrome, server.url, { series: shanghai.id, photo: shanghai.photos[0] });
+    // 淡入用第一个有照片的系列的第一张（哪个系列都行）
+    const fadeSeries = catalog.series.find((/** @type {any} */ s) => s.photos.length) ?? catalog.series[0];
+    const fade = await runFade(chrome, server.url, { series: fadeSeries.id, photo: fadeSeries.photos[0] });
     console.log(`淡入：6 秒才下载完的照片、淡入脚本下载失败，${fade.length ? `${fade.length} 个问题` : '都对'}`);
     problems.push(...fade);
     const names = await runNames(chrome, server.url, catalog);
