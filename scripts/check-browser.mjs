@@ -143,6 +143,22 @@ async function until(read, ok, ms = WAIT_MS) {
 const progress = { step: '启动', at: Date.now() };
 /** 已经在退出了（超时、Ctrl+C、结束信号）：之后那一步再冒出来的错误、再来的信号都不再处理 */
 let exiting = false;
+/**
+ * 各段查出的错误，一产生就看得到：每段一开头把自己的错误列表、控制台错误列表登记在这里，前缀和 main 最后合起来时一样。
+ * 超时、中途停下、出错退出时，main 等不到这一段做完，就从这里把已经攒下的打出来
+ * @type {{ label: string, list: string[] }[]}
+ */
+const found = [];
+/** 登记一段的错误列表，返回这个列表 @param {string} label @param {string[]} [list] */
+function track(label, list = []) {
+  found.push({ label, list });
+  return list;
+}
+/** 提前退出时打出已经攒下的错误（同一条只打一次：做完的那几段已经把控制台错误合进了自己的列表） */
+function printFound() {
+  const all = [...new Set(found.flatMap(({ label, list }) => list.map((p) => (label ? `${label} · ${p}` : p))))];
+  console.error(all.length ? `\n到这时已经查出 ${all.length} 个错误（还没查到的不算）：\n${all.map((p) => `  - ${p}`).join('\n')}` : '\n到这时还没查出错误（还没查到的不算）');
+}
 
 /**
  * 提前退出：等 Chrome 都退出、临时资料夹都删掉（M2 质检问题 7），再用这个退出码退出。只做一次
@@ -152,6 +168,7 @@ function quit(message, code) {
   if (exiting) return;
   exiting = true;
   console.error(message);
+  printFound();
   closeAllBrowsers().finally(() => process.exit(code));
 }
 
@@ -266,6 +283,7 @@ async function runConsole(chrome, base, { noFrames }) {
   begin(section, '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames });
   const { errors, state, ev, click, doStep, open } = await page(b, base, { noFrames, section });
+  track(noFrames ? '不画帧（像浏览器面板藏起来时）' : '正常显示', errors);
   const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'));
   try {
     await open(`${BASE_PATH}/en/series/`);
@@ -468,9 +486,10 @@ async function runRows(chrome, base, series) {
   begin('等高行', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false, section: '等高行' });
+  track('等高行 · 控制台', errors);
   await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FLASH_WATCH });
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('等高行');
   /** @type {string[]} */
   const notes = [];
   let checked = 0;
@@ -594,7 +613,7 @@ async function runRows(chrome, base, series) {
  */
 async function runFade(chrome, base, target) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('');
   begin('淡入', '打开 Chrome、开启网络功能');
   const b = await openBrowser(chrome, { noFrames: false });
   // 这一段故意让下载失败，控制台的错误不算
@@ -663,7 +682,7 @@ const squashName = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').replace(/
  */
 async function runNames(chrome, base, raw) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('读屏名字');
   const make = (/** @type {any} */ c) => createSite(parseCatalog(c), { basePath: BASE_PATH, resolveImage: () => ({}) });
   const variants = [
     { label: '', query: '', site: make(raw) },
@@ -675,6 +694,7 @@ async function runNames(chrome, base, raw) {
   begin('读屏名字', '打开 Chrome、开启无障碍功能');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, open } = await page(b, base, { noFrames: false, section: '读屏名字' });
+  track('读屏名字 · 控制台', errors);
   await b.send('DOM.enable');
   await b.send('Accessibility.enable');
   let checked = 0;
@@ -729,10 +749,11 @@ async function runNames(chrome, base, raw) {
  */
 async function runSharpness(chrome, base, paths) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('清晰度');
   begin('清晰度', '打开 Chrome、开启网络功能');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, open } = await page(b, base, { noFrames: false, section: '清晰度' });
+  track('清晰度 · 控制台', errors);
   await b.send('Network.enable');
   await b.send('Network.setCacheDisabled', { cacheDisabled: true });
   let checked = 0;
@@ -777,13 +798,14 @@ const slideText = (/** @type {any} */ h) => (h ? `.on=${h.on.join() || '无'}，
  */
 async function runHome(chrome, base, raw) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('首页');
   const site = createSite(parseCatalog(raw), { basePath: BASE_PATH, resolveImage: () => ({}) });
   const heroCount = views.homePages(site, 'zh')[0].hero.slides.length;
   const pages = { featured: views.homePages(site, 'zh').length, all: views.allPhotosPages(site, 'zh').length };
   begin('首页', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false, section: '首页' });
+  track('首页 · 控制台', errors);
   await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FIRST_FRAME });
   const hero = async () => /** @type {any} */ (await ev(HERO_STATE));
   /**
@@ -1171,7 +1193,7 @@ const DRAWER_IDLE = `!!document.querySelector('.drawer.is-open') && !document.ge
  */
 async function runLightbox(chrome, base, raw) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('单张大图');
   /** @type {string[]} */
   const notes = [];
   let checked = 0;
@@ -1179,6 +1201,7 @@ async function runLightbox(chrome, base, raw) {
   begin('单张大图', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, open, viewport } = await page(b, base, { noFrames: false, section: '单张大图' });
+  track('单张大图 · 控制台', errors);
   const lb = async () => /** @type {any} */ (await ev(LB_STATE));
   /** 反复读大图，读到 ok 为止（最多 WAIT_MS），返回最后一次读到的 @param {(s: any) => unknown} ok */
   const lbUntil = (ok) => until(lb, (s) => !!s && ok(s));
@@ -1945,7 +1968,7 @@ const PILL_STATE = `(() => {
  */
 async function runR2(chrome, base, longest) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('首页第 2 轮');
   /** @type {string[]} */
   const notes = [];
   let checked = 0;
@@ -1958,6 +1981,7 @@ async function runR2(chrome, base, longest) {
   begin('首页第 2 轮', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, click, doStep, open, viewport } = await page(b, base, { noFrames: false, section: '首页第 2 轮' });
+  track('首页第 2 轮 · 控制台', errors);
   // 胶囊有没有跑过渡（它没有过渡，切换语言到达时也应该一到就在）
   await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `addEventListener('transitionrun', (e) => { if (e.target instanceof Element && e.target.closest('.back-pill')) (window.__agPillRuns ||= []).push(e.propertyName); }, true);` });
   /** @param {string} key @param {number} vk @param {number} [modifiers] */
@@ -2379,7 +2403,7 @@ async function runR2(chrome, base, longest) {
  */
 async function runM3q(chrome, base) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('单张大图第 2 轮');
   /** @type {string[]} */
   const notes = [];
   let checked = 0;
@@ -2392,6 +2416,7 @@ async function runM3q(chrome, base) {
   begin('单张大图第 2 轮', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, open } = await page(b, base, { noFrames: false, section: '单张大图第 2 轮' });
+  track('单张大图第 2 轮 · 控制台', errors);
   /** 手机（触屏），横着还是竖着看宽高 @param {number} width @param {number} height */
   const phone = async (width, height) => {
     await b.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
@@ -2631,7 +2656,7 @@ async function runM3q(chrome, base) {
  */
 async function runR3q(chrome, base) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = track('r2 质检的 3 条小调整');
   /** @type {string[]} */
   const notes = [];
   let checked = 0;
@@ -2644,6 +2669,7 @@ async function runR3q(chrome, base) {
   begin('r2 质检的 3 条小调整', '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames: false });
   const { errors, state, ev, open } = await page(b, base, { noFrames: false, section: 'r2 质检的 3 条小调整' });
+  track('r2 质检的 3 条小调整 · 控制台', errors);
   /** 屏幕：touch 是手机（触屏、hover: none），不是就是电脑窗口（hover: hover） @param {number} width @param {number} height @param {boolean} touch */
   const screen = async (width, height, touch) => {
     await b.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -2963,6 +2989,7 @@ main().then(
     console.error(`\n${describeFailure(error)}`);
     // Chrome 不回应（每条命令最多等 30 秒）这类错误也要说出卡在哪一步
     console.error(`\n出错时在做：「${progress.step}」`);
+    printFound();
     // 出错时还开着的 Chrome 也关掉、删掉临时资料夹，不然 Node 不退出、资料夹留在临时目录里
     await closeAllBrowsers();
   },
