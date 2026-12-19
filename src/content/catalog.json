@@ -98,7 +98,6 @@
       "photos": [
         "18-norway-yellow-jacket",
         "19-norway-bay-wide",
-        "20-norway-village-under-mountain",
         "21-norway-pink-mountain",
         "22-norway-ten-red-cabins",
         "23-norway-cloud-on-summit",
@@ -549,36 +548,6 @@
       "height": 1350,
       "placeholder": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoQAAkAAoBCJQBOgCHhBvqC2AAA/vYaS9CwOn0ElGg7aHfWVWRc9u7PTyYl8NGTwhqyB5PgWBwSm8vAAAA=",
       "color": "#888e9c",
-      "possiblyDamaged": false,
-      "pipeline": "v1;edge=2400;q=85;ph=16"
-    },
-    {
-      "id": "20-norway-village-under-mountain",
-      "sourceHash": "sha256:4fd41cf0aadf9c481c70c5353268d9d290fb0cb4345631777f2a7a1f95934053",
-      "title": {
-        "zh": "山脚下的村子",
-        "en": "Village under the Mountain"
-      },
-      "alt": {
-        "zh": "被阳光照成粉色的雪山下，一个积雪的海边村子，红色和白色的小房子散在礁石之间",
-        "en": "A snowy seaside village beneath a pink-lit mountain, small red and white houses scattered among the rocks"
-      },
-      "exif": {
-        "camera": "DJI Air 3",
-        "lens": "24.0 mm f/1.7",
-        "focalLength": 24,
-        "aperture": 1.7,
-        "shutter": "1/250",
-        "iso": 100,
-        "takenAt": "2026-02-23T15:05:06"
-      },
-      "date": "2026-02",
-      "mainSeries": "norway-winter",
-      "file": "20-norway-village-under-mountain.ac662536.jpg",
-      "width": 2400,
-      "height": 1350,
-      "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAkAAoBCJYwCdAEPEIStOIgA/u/8WZz4FRpMc99Bd772sf+33eGWQz7HOfwOQmCbIHn0IFhf3/ehVslEcQAA",
-      "color": "#82818e",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
