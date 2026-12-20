@@ -1304,7 +1304,8 @@
         "aperture": 1.7,
         "shutter": "1/1000",
         "iso": 210,
-        "takenAt": "2026-02-23T14:58:12"
+        "takenAt": "2026-02-23T14:58:12",
+        "lens": "24.0 mm f/1.7"
       },
       "date": "2026-02",
       "mainSeries": "norway-winter",
@@ -1333,7 +1334,8 @@
         "aperture": 2.8,
         "shutter": "1/40",
         "iso": 110,
-        "takenAt": "2026-02-23T23:48:33"
+        "takenAt": "2026-02-23T23:48:33",
+        "lens": "70.0 mm f/2.8"
       },
       "date": "2026-02",
       "mainSeries": "norway-winter",
@@ -1422,7 +1424,8 @@
         "aperture": 2.8,
         "shutter": "1/400",
         "iso": 100,
-        "takenAt": "2026-02-24T22:34:26"
+        "takenAt": "2026-02-24T22:34:26",
+        "lens": "70.0 mm f/2.8"
       },
       "date": "2026-02",
       "mainSeries": "norway-winter",
@@ -1451,7 +1454,8 @@
         "aperture": 1.7,
         "shutter": "1/1250",
         "iso": 140,
-        "takenAt": "2026-02-24T22:34:44"
+        "takenAt": "2026-02-24T22:34:44",
+        "lens": "24.0 mm f/1.7"
       },
       "date": "2026-02",
       "mainSeries": "norway-winter",
@@ -1480,7 +1484,8 @@
         "aperture": 1.7,
         "shutter": "1/2000",
         "iso": 160,
-        "takenAt": "2026-02-24T22:34:58"
+        "takenAt": "2026-02-24T22:34:58",
+        "lens": "24.0 mm f/1.7"
       },
       "date": "2026-02",
       "mainSeries": "norway-winter",
