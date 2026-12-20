@@ -15,10 +15,10 @@
     },
     "intro": {
       "zh": [
-        "旧金山湾区的黄昏，纽约的深秋，上海的夏夜，罗弗敦的冬天。"
+        "旧金山湾区的黄昏，纽约的深秋，上海的夏夜，罗弗敦的冬天，还有日本的慢车。"
       ],
       "en": [
-        "Dusk in the San Francisco Bay Area, late autumn in New York, summer nights in Shanghai, winter in Lofoten."
+        "Dusk in the San Francisco Bay Area, late autumn in New York, summer nights in Shanghai, winter in Lofoten, and slow trains in Japan."
       ]
     }
   },
@@ -48,6 +48,7 @@
     ],
     "series": [
       "norway-winter",
+      "japan-trains",
       "bay-area-dusk",
       "new-york-autumn",
       "shanghai-summer"
@@ -88,10 +89,10 @@
       },
       "intro": {
         "zh": [
-          "二月的挪威罗弗敦群岛，太阳一整天都低低的，正午的光也像黄昏。雪山、海湾，还有亮着灯的木房子。"
+          "二月的挪威罗弗敦群岛，太阳一整天都低低的，正午的光也像黄昏。雪山、海湾、亮着灯的木房子，还有夜里的极光。"
         ],
         "en": [
-          "The Lofoten Islands of Norway in February: the sun stays low all day, and even the noon light looks like dusk. Snowy peaks, bays, and wooden houses with their lights on."
+          "The Lofoten Islands of Norway in February: the sun stays low all day, and even the noon light looks like dusk. Snowy peaks, bays, wooden houses with their lights on, and the aurora at night."
         ]
       },
       "cover": "24-norway-crescent-moon",
@@ -103,7 +104,52 @@
         "23-norway-cloud-on-summit",
         "24-norway-crescent-moon",
         "25-norway-porch-light",
-        "26-norway-streetlights"
+        "26-norway-streetlights",
+        "27-norway-bus-window",
+        "28-norway-bridge",
+        "29-norway-red-fishing-boat",
+        "30-norway-snow-squall",
+        "31-norway-fjord-dusk",
+        "32-norway-house-before-dawn",
+        "33-norway-sunrise-at-sea",
+        "34-norway-town-at-dusk",
+        "35-norway-village-lights",
+        "36-norway-yellow-kiosk",
+        "37-norway-ship",
+        "38-norway-skerry",
+        "39-norway-mountains-clouds",
+        "40-norway-fishing-village-evening",
+        "41-norway-red-cabins-lights",
+        "42-norway-aurora"
+      ]
+    },
+    {
+      "id": "japan-trains",
+      "title": {
+        "zh": "日本电车",
+        "en": "Trains in Japan"
+      },
+      "intro": {
+        "zh": [
+          "2025 年 1 月，在日本坐了一路慢车：长野山里的小站，函馆街上的有轨电车，北海道雪地里只有一节车厢的柴油车。"
+        ],
+        "en": [
+          "Slow trains across Japan in January 2025: small stations in the Nagano mountains, streetcars on the streets of Hakodate, and single-car diesel trains in the Hokkaido snow."
+        ]
+      },
+      "cover": "53-hokkaido-waiting",
+      "photos": [
+        "43-japan-train-at-railing",
+        "44-japan-oncoming-train",
+        "45-japan-bound-for-okaya",
+        "46-japan-platform-2",
+        "47-hakodate-two-streetcars",
+        "48-hakodate-painted-streetcar",
+        "49-hakodate-dark-streetcar",
+        "50-hokkaido-early-train",
+        "51-hokkaido-single-car",
+        "52-hokkaido-green-express",
+        "53-hokkaido-waiting"
       ]
     },
     {
@@ -375,6 +421,336 @@
       "height": 1333,
       "placeholder": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoQAAsAAoBCJbACdAEOu1XSAAD+3q/6MYPea++sG+dXi9M//Er42/wn7tsqvWLSPZuWS8SgAAA=",
       "color": "#906540",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "43-japan-train-at-railing",
+      "sourceHash": "sha256:7b2ca5bf3f0dbda16915528b35234fa2a0264aa97563eec406488e597f98e232",
+      "title": {
+        "zh": "栏杆外的电车",
+        "en": "Beyond the Railing"
+      },
+      "alt": {
+        "zh": "一列白底、橙绿条纹的 JR 电车停在小站的站台边，前面是白色的栏杆和信号灯",
+        "en": "A white JR train with orange and green stripes waits at a small station, behind a white railing and signals"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 110,
+        "aperture": 4.5,
+        "shutter": "1/320",
+        "iso": 100,
+        "takenAt": "2025-01-16T14:08:25"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "43-japan-train-at-railing.92aa3d19.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAABQAgCdASoQAAsAAoBCJYgCdAYulbNEQdk27TAA/u5upD4isuH943iG97OigN5UbIHK2/5HZ/nz/ItHfF7baApTYNEV5wbhE1wjFMK14dJ406c96YPGx3jO5WeVqQw3puDcW0yfv7I1yppNnqhPjViQAAA=",
+      "color": "#808d94",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "44-japan-oncoming-train",
+      "sourceHash": "sha256:6022f75139a01645045578d89a5528a11c7147b18b84a391b456b11993bd892c",
+      "title": {
+        "zh": "对面来车",
+        "en": "Oncoming"
+      },
+      "alt": {
+        "zh": "隔着列车驾驶室的前窗，对面一列亮着车灯的电车正开过来",
+        "en": "Through the front window of a driver's cab, an oncoming train approaches with its headlights on"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 120,
+        "aperture": 4,
+        "shutter": "1/250",
+        "iso": 100,
+        "takenAt": "2025-01-16T14:52:45"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "44-japan-oncoming-train.ce493e90.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAAAQAgCdASoQAAsAAoBCJZwCsADp9O3wCteAAP7zZrNQeHwfs/kRdBNu5DR8JIWM1fWfshHhlNnbiHEtuX0ue+M6Qt17Da/OJnY4NSff/qB8v+qYOMAk8xYa1keB8xAJO7/AAA==",
+      "color": "#343836",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "45-japan-bound-for-okaya",
+      "sourceHash": "sha256:e414e07ed64e102ce38b9afd87b9a0348cda7fbb31824fd07a99ebbb66e40c16",
+      "title": {
+        "zh": "开往冈谷",
+        "en": "Bound for Okaya"
+      },
+      "alt": {
+        "zh": "傍晚的站台边停着一列白色电车，车头的牌子写着「普通」「冈谷」，红灯亮着",
+        "en": "A white train stands at a platform in the late afternoon, its signs reading “Local” and “Okaya”, red lights glowing"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 90,
+        "aperture": 4,
+        "shutter": "1/250",
+        "iso": 3200,
+        "takenAt": "2025-01-16T16:04:41"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "45-japan-bound-for-okaya.1159c2c0.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAAAwAgCdASoQAAsAAoBCJQBOgCLKSUfzTJS4AAD+9540CMmaceIdfKItnW11/muk/h+8HjlNaYcBSVg6vAtNFaLPI9tZijeL/9uSOhqTlE6z94FxAuVLOoSfHLFhCQtbLZqLmq6hilcUAA==",
+      "color": "#444b5b",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "46-japan-platform-2",
+      "sourceHash": "sha256:159b83868511a4a694b10e05a4610b5066d0591956852025a890e18f85c8339a",
+      "title": {
+        "zh": "二号站台",
+        "en": "Platform 2"
+      },
+      "alt": {
+        "zh": "黄昏的车站，一列蓝绿条纹的 JR 电车停在二号站台的雨棚下",
+        "en": "At dusk, a JR train with blue and green stripes stands under the canopy at platform 2"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 60,
+        "aperture": 4,
+        "shutter": "1/250",
+        "iso": 4000,
+        "takenAt": "2025-01-16T16:05:17"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "46-japan-platform-2.f74ac7ba.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADwAQCdASoQAAsAAoBCJZQCdAEOiHSGNQAA+X1zd8HJnH2LFvgVR9yUvV+pxCbIwdpD+eh6zUq/Z5W6OrnzNmNyI8nE9UEFJpFEzVOld0NtrZkt8rkoKYciWNYigcAA",
+      "color": "#50555f",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "47-hakodate-two-streetcars",
+      "sourceHash": "sha256:f4eca3d4fe11ad45f83023c1274c39e82f6336e435451a8ff2a249ca1aaae841",
+      "title": {
+        "zh": "两辆电车",
+        "en": "Two Streetcars"
+      },
+      "alt": {
+        "zh": "函馆街头，两辆有轨电车一前一后在路口转弯，一辆开往汤之川，一辆开往谷地头",
+        "en": "On a Hakodate street, two streetcars turn at an intersection, one bound for Yunokawa and the other for Yachigashira"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 50,
+        "aperture": 5,
+        "shutter": "1/100",
+        "iso": 100,
+        "takenAt": "2025-01-20T09:24:20"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "47-hakodate-two-streetcars.fb36f928.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAQAgCdASoQAAsAAoBCJQBOgMXh4FXBSIvYAP64S3k4xAlPJwl6M10S7b2N3C0HX3PenNQsSIVHSxa2/GPDwL1/2IJrzD9FWP9lB/CBmOg1FlEEU96JnmuQli4ZgAAA",
+      "color": "#919aa7",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "48-hakodate-painted-streetcar",
+      "sourceHash": "sha256:b8d79d8a72dee81728a963bd02bcd405be9d4ed373578c10d9e071934e72ecd5",
+      "title": {
+        "zh": "彩色电车",
+        "en": "The Painted Streetcar"
+      },
+      "alt": {
+        "zh": "一辆画满彩虹和卡通图案的有轨电车，编号 8002，开往汤之川",
+        "en": "A streetcar covered in rainbows and cartoon characters, number 8002, bound for Yunokawa"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 62,
+        "aperture": 11,
+        "shutter": "1/60",
+        "iso": 100,
+        "takenAt": "2025-01-20T11:51:23"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "48-hakodate-painted-streetcar.756f40fe.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAABwAgCdASoQAAsAAoBCJZwC7AYsP25j9RXT/v4AAM4+jQc+8IZvGlB0ZqqwIavfo9gqt6mN/d7BuzF5e9C51xt/fWSSyZcAJYwqHyDA918XdrQ/unpC9ruUotx5468k258FHFyeAAA=",
+      "color": "#6e6f70",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "49-hakodate-dark-streetcar",
+      "sourceHash": "sha256:d9b4a76bd5cc39a25799d72af1cbe1b490617504b728caf46d1a1df80f81632c",
+      "title": {
+        "zh": "深灰色电车",
+        "en": "The Dark Streetcar"
+      },
+      "alt": {
+        "zh": "一辆深灰色、老式造型的有轨电车，编号 8004，开过路口，开往汤之川",
+        "en": "A dark grey, retro-styled streetcar, number 8004, crosses an intersection bound for Yunokawa"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 82,
+        "aperture": 5,
+        "shutter": "1/400",
+        "iso": 100,
+        "takenAt": "2025-01-20T12:42:00"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "49-hakodate-dark-streetcar.7ea60a74.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAwAgCdASoQAAsAAoBCJZQCdAELZYQTuhsLAAD+9nTiAr4VSutIxb833qbbc40/JWoNY0LJFwkgrkjg5cAvXfRWnXDpvDBLkPyTfX8gY4oFJab1pPBr+ZKgNNT/ZwAA",
+      "color": "#6c7279",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "50-hokkaido-early-train",
+      "sourceHash": "sha256:7c95e482c0658ffaacac968d2656238da681231e10616d5eabcdc6ec881b168c",
+      "title": {
+        "zh": "早班车",
+        "en": "The Early Train"
+      },
+      "alt": {
+        "zh": "清早积雪的站台边，停着一节白色柴油车，车身有绿蓝两道条纹，编号 107",
+        "en": "Early morning at a snowy platform: a single white diesel railcar with green and blue stripes, number 107"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 95,
+        "aperture": 4,
+        "shutter": "1/160",
+        "iso": 100,
+        "takenAt": "2025-01-21T07:59:59"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "50-hokkaido-early-train.d13c64e8.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAABQAgCdASoQAAsAAoBCJbACdAfwBbwOcLE3fCwA/vX+EyYbCMXX+k31ji3Od8H9BwqVUd8HtZnUHV23IuPX6WoVksL24x/y0LHXWv/Auf0BLeQ1YwTwHr1OLCn0VaWnz7LQTq2a8+Vg2x5QGbXXVl54hP32LuUBaYxcYyHdqVz2AAAA",
+      "color": "#7291aa",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "51-hokkaido-single-car",
+      "sourceHash": "sha256:1f56258a0beb380885a2a37011acddb52155010eca9b5fa5c87a61b396d41931",
+      "title": {
+        "zh": "一节车厢",
+        "en": "A Single Car"
+      },
+      "alt": {
+        "zh": "晴天的雪地车站，一节白色柴油车停在站台边，车头挂着橙色的软管",
+        "en": "A sunny, snowy station: a single white diesel railcar at the platform, an orange hose hanging from its front"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 27,
+        "aperture": 4,
+        "shutter": "1/1600",
+        "iso": 280,
+        "takenAt": "2025-01-21T13:52:33"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "51-hokkaido-single-car.568bb470.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAABQAgCdASoQAAsAAoBCJQBWAMXmwP6++p5IeAAA/vsHJD3Mw/6bGeJWTd5yFK6gsYM3nrKMKNNYStudZyn6TOncjfgRy9ribS+fHcQmHqztNy48Y84fKNITp6SU+3WVtMZxpVap7A/FVY5UtPrLhd7nuAIa9vm/1l/WGAAA",
+      "color": "#66686b",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "52-hokkaido-green-express",
+      "sourceHash": "sha256:f4b6cc5740120225f4fa3c6487e1a5c58b4763c243dc5264bb46f6f26e5e3d50",
+      "title": {
+        "zh": "绿色车头",
+        "en": "The Green Nose"
+      },
+      "alt": {
+        "zh": "雪地车站的对面，一列银色车身、绿色车头的特急列车停在站台边",
+        "en": "Across a snowy station, a silver express train with a green nose waits at the platform"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 120,
+        "aperture": 4.5,
+        "shutter": "1/320",
+        "iso": 100,
+        "takenAt": "2025-01-21T13:54:31"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "52-hokkaido-green-express.bf9b0646.jpg",
+      "width": 2400,
+      "height": 1599,
+      "placeholder": "data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAAAwAgCdASoQAAsAAoBCJYwCsAEfnGRrEGjcDAD+7imgLh3MOnuPdE7dCAa9Y0KYypr0Z9edWolm9wk+FysDMPh+GZ4cMahVzRW23Zx0FTF94WuKYeKudDAmCjXfUHwAAAA=",
+      "color": "#6a6f74",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "53-hokkaido-waiting",
+      "sourceHash": "sha256:c5283f1c92e9f08beed6d4833c49d9ed57389c34b6974c8ccc8597000dfce7cf",
+      "title": {
+        "zh": "等车",
+        "en": "Waiting for the Train"
+      },
+      "alt": {
+        "zh": "早上的车站，一个戴口罩的人站在柱子边等车，一列银色电车正开进来，铁轨边是积雪",
+        "en": "Morning at a station: a man in a mask waits by a pillar as a silver train pulls in, snow along the tracks"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 53,
+        "aperture": 4,
+        "shutter": "1/500",
+        "iso": 720,
+        "takenAt": "2025-01-22T07:40:32"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "53-hokkaido-waiting.00eaae67.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAABQAgCdASoQAAsAAoBCJZQAD4/OL0kCaJbOMIAA/vTFiPpPEFDcX7VX63KQcxTitH57DhTD9swKYJJliY96VNN0/jUIwkcUDjF/lYqMcyi2NSffc/fnDu9NZV0plNKbQevpMSiH8A27ZAC/bUAAAA==",
+      "color": "#6c6b6d",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
@@ -728,6 +1104,486 @@
       "height": 1597,
       "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAsAAoBCJagCdAEPDRnMQaAA/vhqsOlFlyEQcd+MBa3v0vgKrgm+5SkJjBe9aNPW5b7o1v83n37LTO6pIAAA",
       "color": "#324a68",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "27-norway-bus-window",
+      "sourceHash": "sha256:5fa6505e14afbd564a1440db7171a0986ec68d05e5568dba5f376b2fbc804112",
+      "title": {
+        "zh": "车窗外",
+        "en": "Out the Bus Window"
+      },
+      "alt": {
+        "zh": "大巴车厢里很暗，前排乘客只剩一个剪影，车窗外是夕阳照着的雪山和村子",
+        "en": "A dim bus interior, the passenger in front just a silhouette; outside the window, snowy mountains and a village in the setting sun"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 24,
+        "aperture": 4,
+        "shutter": "1/250",
+        "iso": 100,
+        "takenAt": "2026-02-21T22:46:26"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "27-norway-bus-window.ac9be8bf.jpg",
+      "width": 2400,
+      "height": 1599,
+      "placeholder": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoQAAsAAoBCJaQAAuQhZo7AAAD+/AJ2lKAo7X4so+02IeizYlj1w+NzZXAJY9pbHGNq+zWgxI9GRB/X9lQaAGwoAAA=",
+      "color": "#1e1d20",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "28-norway-bridge",
+      "sourceHash": "sha256:a538e789bf50700551a98434bdcbf48a962c4f7a9b585db9859b3421646eb409",
+      "title": {
+        "zh": "跨海的桥",
+        "en": "The Bridge over the Sound"
+      },
+      "alt": {
+        "zh": "一座长长的桥跨过海峡，岸边一条积雪的路沿着石头堤岸拐弯，远处是雪山和白云",
+        "en": "A long bridge crosses the sound; a snowy road curves along a stone embankment, with snowy mountains and white clouds beyond"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 24,
+        "aperture": 10,
+        "shutter": "1/400",
+        "iso": 100,
+        "takenAt": "2026-02-22T17:54:47"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "28-norway-bridge.ed5d910f.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoQAAsAAoBCJQBOgCP3209cJUdAAP6yNu4Tt9YoOgvXNqRwM9yd2MqbdIbuf7UvG/mpcLgWjaaT2g1g19C2HfGEG4AAAA==",
+      "color": "#808d9e",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "29-norway-red-fishing-boat",
+      "sourceHash": "sha256:5cde27988507ca7280be652bd3895552f836af67e7c50142f5c4996916ad2571",
+      "title": {
+        "zh": "红色渔船",
+        "en": "The Red Fishing Boat"
+      },
+      "alt": {
+        "zh": "一艘红白相间的渔船开过深蓝的峡湾，后面是一排积雪的山",
+        "en": "A red-and-white fishing boat crosses a deep blue fjord beneath a row of snowy mountains"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 100,
+        "aperture": 6.3,
+        "shutter": "1/640",
+        "iso": 100,
+        "takenAt": "2026-02-22T18:44:53"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "29-norway-red-fishing-boat.683facd1.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAACwAQCdASoQAAsAAoBCJYgCdAD0SD4AAP7hmrXSSiVfzFgdXMmQTVOut78HsMexzY6b3KFpvS1f+zz7E2bIAAAA",
+      "color": "#8594ac",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "30-norway-snow-squall",
+      "sourceHash": "sha256:e95627097269f042215d4a1375c5406123bc4d29c703da6fb29308c240c0f149",
+      "title": {
+        "zh": "风雪过境",
+        "en": "The Squall Passes"
+      },
+      "alt": {
+        "zh": "乌云压在海峡上，一阵风雪从山那边扫过来，云缝里漏下几道光，远处隐约是一座桥",
+        "en": "Dark clouds hang over the sound as a snow squall sweeps in from the mountains, light breaking through the gaps and a bridge faint in the distance"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 85,
+        "aperture": 7.1,
+        "shutter": "1/800",
+        "iso": 100,
+        "takenAt": "2026-02-22T18:53:49"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "30-norway-snow-squall.3bf5636d.jpg",
+      "width": 2400,
+      "height": 1599,
+      "placeholder": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoQAAsAAoBCJaQAAerJhkVAAP7vZEs3HYlOkpAEIiEZ8FsZ+tDoXkIr0uEFBaGQne9eLkAA",
+      "color": "#606365",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "31-norway-fjord-dusk",
+      "sourceHash": "sha256:06176400e8104dd1cc31f9a2253123846543219d5d8c2b30e39c3340110d8c3b",
+      "title": {
+        "zh": "傍晚的峡湾",
+        "en": "Fjord at Dusk"
+      },
+      "alt": {
+        "zh": "粉色的晚霞里，一团灰紫色的云压在雪山顶上，山下是平静的峡湾",
+        "en": "In a pink evening sky, a grey-violet cloud rests on a snowy peak above a calm fjord"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 120,
+        "aperture": 4,
+        "shutter": "1/200",
+        "iso": 100,
+        "takenAt": "2026-02-22T23:34:30"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "31-norway-fjord-dusk.2284ac4b.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAsAAoBCJYwCdADbVCIQXQAA/mqq49CzMZwaRo2/Gdm02Arsql/PZUPXgfYucEIkRIDYjeMn1HUgAI3GgAAA",
+      "color": "#9d9eb0",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "32-norway-house-before-dawn",
+      "sourceHash": "sha256:f997340a7bc2620def34c6ea821d2a894d159481b782c8693820bb58c64f0404",
+      "title": {
+        "zh": "天亮以前",
+        "en": "Before Daybreak"
+      },
+      "alt": {
+        "zh": "天亮前的蓝色里，雪山下一栋深蓝色的木房子，车库亮着暖黄的灯，门前是压满车辙的雪路",
+        "en": "In the blue before daybreak, a dark blue wooden house sits under snowy mountains, its garage glowing warm yellow and a rutted snowy road in front"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 45,
+        "aperture": 4,
+        "shutter": "1/50",
+        "iso": 2000,
+        "takenAt": "2026-02-23T13:55:38"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "32-norway-house-before-dawn.04c05e07.jpg",
+      "width": 1597,
+      "height": 2400,
+      "placeholder": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAAAwBACdASoQABgAPrVInkmnJCKhMAgA4BaJbACdMoR3ACHH1p8D3fGnTxgA/p7FmXTPd+pDGlYcw8VcBru8DsFfgMZ/QydivevyAUxDVBdoEB9W+1ItM2waU7L8/YQgTMTagcODbIw7iKIDEveb+Fghg8DFxNzdZ5nIAA==",
+      "color": "#6171ad",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "33-norway-sunrise-at-sea",
+      "sourceHash": "sha256:4d03774216647b64219fc9cd5f90b702e122e1168a07d677f788b4d220c9f0ae",
+      "title": {
+        "zh": "海上日出",
+        "en": "Sunrise at Sea"
+      },
+      "alt": {
+        "zh": "俯瞰海面：太阳刚从海平线上升起，金色的光铺在水上，前面是积雪的小岛和礁石",
+        "en": "Looking down on the sea: the sun just above the horizon, golden light spread across the water, snowy islets and rocks in front"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/1000",
+        "iso": 210,
+        "takenAt": "2026-02-23T14:58:12",
+        "lens": "24.0 mm f/1.7"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "33-norway-sunrise-at-sea.87684bbe.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAwAgCdASoQAAkAAoBCJZgCdEf/geh8C1cQAAD+yP/ue2uQWpS2F54kNRrsJBB3bj2hDdp7exiM8Ov/QGnhF6wIAaIyWueyCg6V/HabUAA=",
+      "color": "#7e7f8a",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "34-norway-town-at-dusk",
+      "sourceHash": "sha256:766068bd229c72a3da1e42a241b57562d25b2fbda3c7170677b4953c6baa4887",
+      "title": {
+        "zh": "黄昏的小镇",
+        "en": "A Town at Dusk"
+      },
+      "alt": {
+        "zh": "俯瞰一座积雪的海边小镇，房子挤在山坡上，海对面是一排雪山，天边是粉色的",
+        "en": "Looking down on a snowy seaside town, houses crowded on the hillside, a row of snowy mountains across the water under a pink sky"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "focalLength": 70,
+        "aperture": 2.8,
+        "shutter": "1/40",
+        "iso": 110,
+        "takenAt": "2026-02-23T23:48:33",
+        "lens": "70.0 mm f/2.8"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "34-norway-town-at-dusk.f5a9e2ab.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAkAAoBCJYwCdAEOegVmiQAAzfN1CRm0m+gbIfuSyP4vxifAYqtswgIorqqmbcLLtyG7gHeNCB8oWeDMVk+E8Qd9UbynwAA=",
+      "color": "#75757e",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "35-norway-village-lights",
+      "sourceHash": "sha256:194226fc107d91c6256d541b82d19d37c5c0427d779b82b54103a8c73d419069",
+      "title": {
+        "zh": "村子亮灯了",
+        "en": "The Village Lights Up"
+      },
+      "alt": {
+        "zh": "俯瞰蓝调时刻的雪地村子，房子和路都亮起了暖黄的灯，远处海对面是一排雪山",
+        "en": "Looking down on a snowy village at blue hour, its houses and roads lit warm yellow, a row of snowy mountains across the water"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/15",
+        "iso": 270,
+        "takenAt": "2026-02-24T00:30:37"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "35-norway-village-lights.6c81d444.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAABQAgCdASoQAAkAAoBCJbACdLoBJgALNcMVkkAA/s3EcGaUPNEYLcyYawRMyI8VFMSZcbGHaTbFtBu2dRnRf9BZbxoDUkI7/2DddibOT4XOAAAA",
+      "color": "#265a97",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "36-norway-yellow-kiosk",
+      "sourceHash": "sha256:9f50e31feca989dba0d32ca130d28063840a22cbb270b791e2fa8b839b00b4e1",
+      "title": {
+        "zh": "雪地里的黄房子",
+        "en": "Yellow in the Snow"
+      },
+      "alt": {
+        "zh": "雪地里一座方方正正的亮黄色小房子，挂着 Uno-X 的招牌，背后是灰色的天和低矮的楼房",
+        "en": "A boxy bright-yellow building with an Uno-X sign stands in the snow, under a grey sky with low buildings behind"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 83,
+        "aperture": 5.6,
+        "shutter": "1/250",
+        "iso": 110,
+        "takenAt": "2026-02-24T16:25:18"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "36-norway-yellow-kiosk.22ff286f.jpg",
+      "width": 2400,
+      "height": 1599,
+      "placeholder": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoQAAsAAoBCJQBOj+ADAz6ZCwAA/fzBPyCfhYJPvObbMfvNAn8+BQMiV9ghfoFab6QDAGeNhjTE9w+plRQGJDBylHdhgiGhNkRoAAAA",
+      "color": "#938f87",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "37-norway-ship",
+      "sourceHash": "sha256:014f07b7eeae9bbbf13c022e2545a0b649dedecd2551063786be289970243ac9",
+      "title": {
+        "zh": "海上的船",
+        "en": "A Ship at Sea"
+      },
+      "alt": {
+        "zh": "一艘白色的客轮在深蓝的海上开过，身后拖着一道白浪，远处是一线雪山",
+        "en": "A white passenger ship crosses a deep blue sea trailing a white wake, a thin line of snowy mountains far behind"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "focalLength": 70,
+        "aperture": 2.8,
+        "shutter": "1/400",
+        "iso": 100,
+        "takenAt": "2026-02-24T22:34:26",
+        "lens": "70.0 mm f/2.8"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "37-norway-ship.c02c52f5.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADwAQCdASoQAAkAAoBCJZgCdAEPDboMcAAA/vAb+AVEiLQ3T193AGdQ+QA79n3K6kXrsLrJxcjAAA==",
+      "color": "#6883a9",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "38-norway-skerry",
+      "sourceHash": "sha256:ef5ac2d556502f94bce417073a0ef19ec36fc3e442aabf31456519427fbd69ff",
+      "title": {
+        "zh": "海中的礁石",
+        "en": "The Skerry"
+      },
+      "alt": {
+        "zh": "俯瞰海湾：海浪围着一块积雪的礁石，后面是港口边的村子和一座座雪山",
+        "en": "Looking down on a bay: waves wash around a snowy skerry, with a harbour village and snowy mountains behind"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/1250",
+        "iso": 140,
+        "takenAt": "2026-02-24T22:34:44",
+        "lens": "24.0 mm f/1.7"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "38-norway-skerry.2e09f08d.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoQAAkAAoBCJYgCdAEOLxUgAOJ4grjyG8lWkdlo2fhA/C0W4xXxTFPyhz/+KvWW14y3vfjcvzc4uYdc7IUA9D7PsXJMNn/0AAA=",
+      "color": "#697a90",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "39-norway-mountains-clouds",
+      "sourceHash": "sha256:8e130ae55818242c4ec5898228cdea333b9ad4c191625f7cf6211f3ce98538fc",
+      "title": {
+        "zh": "云下的群山",
+        "en": "Mountains under the Clouds"
+      },
+      "alt": {
+        "zh": "陡峭的雪山围着一片海湾，山脚是积雪的小岛，天上飘着白云",
+        "en": "Steep snowy mountains ring a bay, snowy islets at their feet and white clouds overhead"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/2000",
+        "iso": 160,
+        "takenAt": "2026-02-24T22:34:58",
+        "lens": "24.0 mm f/1.7"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "39-norway-mountains-clouds.70c3ef41.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAkAAoBCJZgCdADcfmvktQAA/vKGdSdDAfLUqfsII2Js3gyhD5olXBfbyAF5GCZwylg2b3qALMZ7dcEe5iupV2zzfE1AAAA=",
+      "color": "#6b7f98",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "40-norway-fishing-village-evening",
+      "sourceHash": "sha256:91cce971334ec9477c39ce381ac4522d64da03df29edb36f2db7941ac31b25f1",
+      "title": {
+        "zh": "渔村的傍晚",
+        "en": "Evening in a Fishing Village"
+      },
+      "alt": {
+        "zh": "积雪的岸边有一块大石头，一条窄窄的水道通向几栋红色和黄色的木房子，后面是被夕阳照着的雪山",
+        "en": "A boulder on a snowy shore beside a narrow channel that leads to red and yellow wooden houses, with sunlit snowy mountains behind"
+      },
+      "exif": {
+        "camera": "Sony α7R IV",
+        "lens": "FE 12-24mm F2.8 GM",
+        "focalLength": 16,
+        "aperture": 5,
+        "shutter": "1/160",
+        "iso": 200,
+        "takenAt": "2026-02-24T23:45:28"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "40-norway-fishing-village-evening.fc093c68.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAABQAgCdASoQAAsAAoBCJagCdAEREcdxGvS3jHAA/vOvI1PvKQr4zP+Bmgra4Kumx0jZJFplHigt+oO20woF6NcajX6PB7+liNBNoJzdcYg4VS/NDfq9/nnleZFss3jmQAA=",
+      "color": "#6d7d98",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "41-norway-red-cabins-lights",
+      "sourceHash": "sha256:0d30ed2c8c8d1f01d538f5a7dafe4ed9385db091316841b67a71cededcaeeddb",
+      "title": {
+        "zh": "亮灯的红木屋",
+        "en": "Red Cabins, Lights On"
+      },
+      "alt": {
+        "zh": "蓝调时刻，一座黑色的尖山下，几栋红色木屋亮着暖黄的灯，立在积雪的礁石上",
+        "en": "At blue hour, a few red wooden cabins with warm lights stand on snowy rocks beneath a dark, jagged mountain"
+      },
+      "exif": {
+        "camera": "Sony α7R IV",
+        "lens": "FE 12-24mm F2.8 GM",
+        "focalLength": 17,
+        "aperture": 2.8,
+        "shutter": "1/30",
+        "iso": 16000,
+        "takenAt": "2026-02-25T01:03:58"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "41-norway-red-cabins-lights.b9f89b4d.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoQAAsAAoBCJbACdADayC/QXgAAAP7OBDnwrMlzK01PpT1sGmI46ZpHE7Gs/X2UXbETmPSc/KVchvj1f//GXv/EMK+xbBedc5QAAA==",
+      "color": "#253863",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "42-norway-aurora",
+      "sourceHash": "sha256:d4501f0d9dd1c503dd952cc6a3a4f688c9c2afd61f53f4c2ef23a0c819ae7ab7",
+      "title": {
+        "zh": "极光",
+        "en": "Aurora"
+      },
+      "alt": {
+        "zh": "一道绿色的极光从夜空里垂下来，下面是一条积雪的路和一间车库",
+        "en": "A green aurora pours down the night sky over a snowy road and a garage"
+      },
+      "exif": {
+        "camera": "Sony α7R IV",
+        "lens": "FE 12-24mm F2.8 GM",
+        "focalLength": 15,
+        "aperture": 2.8,
+        "shutter": "1",
+        "iso": 3200,
+        "takenAt": "2026-02-25T02:37:39"
+      },
+      "date": "2026-02",
+      "mainSeries": "norway-winter",
+      "file": "42-norway-aurora.0c92e4ae.jpg",
+      "width": 1600,
+      "height": 2400,
+      "placeholder": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAADwAwCdASoQABgAPrVKnkmnJCKhMAgA4BaJQBWABDvl8P0HWOji318AAP7zKDIpRlouDRB4fA4120d8ZkiI/ilBP3SfdwR/y0EKn/rThBTVgPBJW9EeTE6QVuj9HwJ7gXg9JGEs1V0RgRKtMe7paFI/c27Z0aI56mAAAA==",
+      "color": "#172924",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
