@@ -11,6 +11,7 @@
  * - 404：打开不存在的网址，语言按钮原地换块，来回两次；
  * - 「浏览器放弃的过渡」那种拒绝不进控制台，别的拒绝照常报（守卫只认过渡的）；
  * - 慢网、不用缓存、CPU 慢 4 倍时切换语言，每次都要有淡入（质检 M1 问题 1：开关在外部样式里时，这样每次都没有淡入）。
+ * - 每次换页都核对到了该到的网址，404 换块核对语言真的变了、网址没变：点了没反应也要报出来（质检 2026-12-21）。
  * 跑两遍：正常显示；不给画帧（像应用内浏览器面板藏起来时，pagereveal 不触发）。不给画帧那一遍开头、结尾各数一次帧，不是 0 就报错：
  * 停画帧的办法可能悄悄失效（原来用的那个就是），失效了这一遍就等于没测（组长 2026-12-21）。
  * 收集每一页的未处理异常、console.error、浏览器报的错误；只放过故意打开的 404 网址的「404」。
@@ -200,6 +201,13 @@ function begin(section, what) {
   sections.push({ section, at: progress.at });
 }
 
+/** 英文页的网址前缀；中文页没有前缀 */
+const EN_PATH = `${BASE_PATH}/en`;
+/** 同一页的另一种语言 @param {string} p */
+const otherLang = (p) => (p.startsWith(`${EN_PATH}/`) ? `${BASE_PATH}${p.slice(EN_PATH.length)}` : `${EN_PATH}${p.slice(BASE_PATH.length)}`);
+/** 404 页现在是哪种语言：<html lang>、露出来的块是哪种语言的（同一种只记一次）、网址 */
+const NF_NOW = `({ lang: document.documentElement.lang, shown: [...new Set([...document.querySelectorAll('[data-nf-block]')].filter((e) => e.getClientRects().length).map((e) => e.lang))].join('、'), path: location.pathname })`;
+
 /**
  * 接上一个标签页：收集控制台错误，给出打开、点击、执行脚本这些小工具
  * @param {import('./lib/browser/chrome.js').Browser} b @param {string} base
@@ -265,12 +273,27 @@ async function page(b, base, { noFrames, section }) {
     const [x, y] = await ev(`(() => { const e = [...document.querySelectorAll(${sel})].find((e) => e.getClientRects().length); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };
-  /** @param {string} label @param {() => Promise<void>} fn */
-  const doStep = async (label, fn) => {
+  /**
+   * 核对到了该到的网址，等到了为止（最多 WAIT_MS）；没到就记一条错误
+   * @param {string} label 哪一步 @param {string} to 该到哪里 @param {string} [from] 从哪里出发的
+   */
+  const arrived = async (label, to, from) => {
+    const at = await until(where, (p) => p === to);
+    if (at !== to) errors.push(`${label}：应该到 ${to}，实际${at === undefined ? '读不到网址' : `${at === from ? '还' : ''}在 ${at}`}`);
+  };
+  /**
+   * 做一步，等跳转完成。给了 to 就核对到了该到的网址：点了没反应、去错地方，页面上不会有控制台错误，不核对就看不出来
+   * @param {string} label @param {() => Promise<void>} fn @param {(from: string) => string} [to] 从 from 出发该到哪里
+   */
+  const doStep = async (label, fn, to) => {
     state.step = label;
     const from = await where();
     await fn();
     await settle(from);
+    if (!to) return;
+    // 出发时就在要去的地方（前一步没到）：点了没反应也会像是到了，所以算错
+    if (to(from) === from) errors.push(`${label}：出发时已经在 ${from}，没法核对换没换页（前一步没到该到的地方？）`);
+    else await arrived(label, to(from), from);
   };
   /**
    * 打开一个网址：等 load，再等字体、图片。
@@ -287,7 +310,7 @@ async function page(b, base, { noFrames, section }) {
     await sleep(wait);
     if (!/：(准备（|打开 )/.test(doing)) state.step = doing;
   };
-  return { errors, state, ev, click, doStep, open, viewport };
+  return { errors, state, ev, click, doStep, arrived, open, viewport };
 }
 
 /** 数 FRAMES_MS 里画了几帧 */
@@ -304,9 +327,14 @@ async function runConsole(chrome, base, { noFrames }) {
   const section = `控制台${noFrames ? '（不画帧）' : ''}`;
   begin(section, '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames });
-  const { errors, state, ev, click, doStep, open } = await page(b, base, { noFrames, section });
+  const { errors, state, ev, click, doStep, arrived, open } = await page(b, base, { noFrames, section });
   track(noFrames ? '不画帧（像浏览器面板藏起来时）' : '正常显示', errors);
-  const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'));
+  const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'), otherLang);
+  /** 打开一个网址，核对真的到了 @param {string} p */
+  const go = async (p) => {
+    await open(p);
+    await arrived(`打开 ${p}`, p);
+  };
   /** 不画帧那一遍：真的一帧都没画才算测到了 @param {string} when */
   const still = async (when) => {
     if (!noFrames) return;
@@ -315,7 +343,7 @@ async function runConsole(chrome, base, { noFrames }) {
     if (n !== 0) errors.push(`${state.step}：这一遍应该一帧都不画，${FRAMES_MS} 毫秒里却画了 ${n} 帧。停画帧的办法失效了，这一遍没有测到「不画帧」（见 scripts/lib/browser/chrome.js 的 openBrowser）`);
   };
   try {
-    await open(`${BASE_PATH}/en/series/`);
+    await go(`${BASE_PATH}/en/series/`);
     await still('开头');
     // 照片淡入的脚本从布局引入（质检 M1 问题 4）：加载完的图片都淡入了（有 .on）
     state.step = '全部系列：照片淡入';
@@ -325,36 +353,44 @@ async function runConsole(chrome, base, { noFrames }) {
     for (let i = 1; i <= 3; i++) await switchLang(`全部系列：切换语言第 ${i} 次`);
     await ev('scrollTo(0, 400)');
     await switchLang('全部系列：滚到中间再切换');
-    await open(`${BASE_PATH}/about/`);
+    await go(`${BASE_PATH}/about/`);
     for (let i = 1; i <= 2; i++) await switchLang(`关于：切换语言第 ${i} 次`);
-    await open(`${BASE_PATH}/`);
+    await go(`${BASE_PATH}/`);
     for (let i = 1; i <= 2; i++) await switchLang(`首页：切换语言第 ${i} 次`);
-    await open(`${BASE_PATH}/bay-area-dusk/`);
+    await go(`${BASE_PATH}/bay-area-dusk/`);
     await switchLang('系列页：切换语言');
     // 键盘：焦点放在语言按钮上按回车
     await doStep('系列页：用键盘切换语言', async () => {
       await ev(`document.querySelector('a.lang').focus()`);
       for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-    });
+    }, otherLang);
     // 普通链接：不做跨页过渡（脚本跳过），也不能报错
+    /** 去全部照片以前在哪一页：「返回」要回到这里 */
+    let came = '';
     await doStep('普通链接：目录 → 全部照片', async () => {
+      came = await ev('location.pathname');
       await click('.menu-btn');
       // 等目录滑出来、停稳了再点里面的链接（不画帧时动画不往前走，点的是 click()，不用等位置，最多等原来的 600 毫秒）
       await until(() => ev(DRAWER_IDLE), Boolean, noFrames ? 600 : WAIT_MS);
       await click(`.drawer a[href$="/all/"]`);
-    });
+    }, (from) => `${from.startsWith(`${EN_PATH}/`) ? EN_PATH : BASE_PATH}/all/`);
     // 「返回」一直浮在左下角（DESIGN 3.8）：直接点
-    await doStep('普通链接：左下角的「返回」', () => click('.back-pill a'));
+    await doStep('普通链接：左下角的「返回」', () => click('.back-pill a'), () => came);
     // 404：语言按钮原地换块
-    await open(MISSING);
+    await go(MISSING);
     for (let i = 1; i <= 2; i++) {
       state.step = `404：原地换块第 ${i} 次`;
+      const want = (await ev(NF_NOW)).lang === 'en' ? 'zh-CN' : 'en';
       await click('a[data-nf-swap]');
       await sleep(1200);
+      const now = await until(() => ev(NF_NOW), (v) => v?.lang === want && v.shown === want && v.path === MISSING);
+      if (now?.lang !== want || now.shown !== want || now.path !== MISSING) {
+        errors.push(`${state.step}：应该在 ${MISSING} 原地换成 ${want}，实际${now ? `在 ${now.path}，<html lang> 是 ${now.lang}，${now.shown ? `露出来的是 ${now.shown} 的内容` : '两种语言的内容都没有'}` : '读不到页面'}`);
+      }
     }
     // 守卫只认浏览器放弃的过渡：这种拒绝不进控制台，普通的拒绝照常报
     state.step = '守卫自查';
-    await open(`${BASE_PATH}/`);
+    await go(`${BASE_PATH}/`);
     const before = errors.length;
     await ev(`Promise.reject(new DOMException('Transition was aborted because of invalid state. Page already revealed', 'InvalidStateError')); 1`);
     await ev(`Promise.reject(new Error('${PLANTED}: 普通的拒绝')); 1`);
@@ -372,7 +408,7 @@ async function runConsole(chrome, base, { noFrames }) {
       await b.send('Network.setCacheDisabled', { cacheDisabled: true });
       await b.send('Network.emulateNetworkConditions', { offline: false, latency: 80, downloadThroughput: -1, uploadThroughput: -1 });
       await b.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      await open(`${BASE_PATH}/all/`);
+      await go(`${BASE_PATH}/all/`);
       for (let i = 1; i <= 4; i++) {
         await switchLang(`慢网：切换语言第 ${i} 次`);
         if ((await ev('window.__agVT')) !== true) errors.push(`慢网：切换语言第 ${i} 次没有淡入（新页面的 pagereveal 里没有过渡）`);
