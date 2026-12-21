@@ -15,10 +15,10 @@
     },
     "intro": {
       "zh": [
-        "旧金山湾区的黄昏，纽约的深秋，上海的夏夜，罗弗敦的冬天，还有日本的慢车。"
+        "旧金山湾区的黄昏，纽约的深秋，上海的夏夜，丰宁的草原，罗弗敦的冬天，还有日本的慢车。"
       ],
       "en": [
-        "Dusk in the San Francisco Bay Area, late autumn in New York, summer nights in Shanghai, winter in Lofoten, and slow trains in Japan."
+        "Dusk in the San Francisco Bay Area, late autumn in New York, summer nights in Shanghai, grassland in Fengning, winter in Lofoten, and slow trains in Japan."
       ]
     }
   },
@@ -51,7 +51,8 @@
       "japan-trains",
       "bay-area-dusk",
       "new-york-autumn",
-      "shanghai-summer"
+      "shanghai-summer",
+      "fengning-summer"
     ],
     "hero": [
       {
@@ -221,6 +222,28 @@
         "15-shanghai-nanjing-road-blue-hour",
         "16-shanghai-bund-night-panorama",
         "17-shanghai-candy-store-night"
+      ]
+    },
+    {
+      "id": "fengning-summer",
+      "title": {
+        "zh": "坝上的夏天",
+        "en": "Summer on the Grassland"
+      },
+      "intro": {
+        "zh": [
+          "八月的河北丰宁，坝上草原。傍晚的农田和公路，日落时飘着薄烟的小镇，第二天早上又是蓝天。"
+        ],
+        "en": [
+          "Fengning, Hebei, on the Bashang grassland in August: fields and roads in the late afternoon, a town under thin smoke at sunset, and blue sky again the next morning."
+        ]
+      },
+      "cover": "56-fengning-ferris-wheel",
+      "photos": [
+        "54-fengning-fields-and-roads",
+        "55-fengning-town-sunset",
+        "56-fengning-ferris-wheel",
+        "57-fengning-town-morning"
       ]
     },
     {
@@ -421,6 +444,126 @@
       "height": 1333,
       "placeholder": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoQAAsAAoBCJbACdAEOu1XSAAD+3q/6MYPea++sG+dXi9M//Er42/wn7tsqvWLSPZuWS8SgAAA=",
       "color": "#906540",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "54-fengning-fields-and-roads",
+      "sourceHash": "sha256:0da395dff13405da546848667f47f48bdca96ecb5cc33f27c5bdb73294094367",
+      "title": {
+        "zh": "田野和公路",
+        "en": "Fields and Roads"
+      },
+      "alt": {
+        "zh": "傍晚俯瞰坝上：两条公路从一块块深浅不同的绿色农田中间穿过，路边有村子和红顶的楼房，远处是平缓的山丘和风力发电机",
+        "en": "The Bashang plateau from above in late-afternoon light: two roads run between fields in different shades of green, past a village and red-roofed buildings, with gentle hills and wind turbines beyond"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/2000",
+        "iso": 170,
+        "takenAt": "2025-08-09T18:43:10"
+      },
+      "date": "2025-08",
+      "mainSeries": "fengning-summer",
+      "file": "54-fengning-fields-and-roads.3d5c2219.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoQAAkAAoBCJQBOj+ADA0J3E8eQAP7wTHOOj0JYjjnLMrVB7a7J/R926+MCyZrJWVUVm1ffuBuJHMdpBgAAAA==",
+      "color": "#7e8472",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "55-fengning-town-sunset",
+      "sourceHash": "sha256:c7c4f943d2296ef9308441596c7e1a03cf14b8cc0f294a54d780bbeddefd9b7d",
+      "title": {
+        "zh": "小镇日落",
+        "en": "Sunset over the Town"
+      },
+      "alt": {
+        "zh": "太阳正落到山丘后面，天空一片橙黄，草原上的小镇飘着一层薄烟，路口的车排着队",
+        "en": "The sun drops behind the hills under an orange sky; thin smoke drifts over a grassland town, and cars queue at the junction"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/1000",
+        "iso": 210,
+        "takenAt": "2025-08-09T19:18:06"
+      },
+      "date": "2025-08",
+      "mainSeries": "fengning-summer",
+      "file": "55-fengning-town-sunset.e8074253.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoQAAkAAoBCJZQCdEf/gehx/WvgAP6Rv4AiAmhRUwSTstH4gPnSNjXyLGLT+9VLKwPz/BVCVKf3YZRUnb6o/JHAAAA=",
+      "color": "#6f6257",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "56-fengning-ferris-wheel",
+      "sourceHash": "sha256:5b23f6ca0936493721fb6752ea2992e6167478240adce0cdba94946519a9d52a",
+      "title": {
+        "zh": "草原上的摩天轮",
+        "en": "A Ferris Wheel on the Grassland"
+      },
+      "alt": {
+        "zh": "日落以后的草原，弯弯的小河映着天光，草地上有一座摩天轮、一个白色的蒙古包和几排长长的平房",
+        "en": "The grassland just after sunset: winding streams reflect the sky, with a Ferris wheel, a white yurt and a few long, low buildings on the grass"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/500",
+        "iso": 200,
+        "takenAt": "2025-08-09T19:23:57"
+      },
+      "date": "2025-08",
+      "mainSeries": "fengning-summer",
+      "file": "56-fengning-ferris-wheel.5bb7c890.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoQAAkAAoBCJYwCdAEPS8fMIKkoAP73QxCoyvHD2/mXLMpXCjkNyz7y32S34TJL2K1tZR7tkDftrYghq+tdcb+QAAA=",
+      "color": "#6c6259",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "57-fengning-town-morning",
+      "sourceHash": "sha256:f27c2240382fe3171eb3c53d1cb483637dc1fec9f63fe0daa742f903433ac7ba",
+      "title": {
+        "zh": "早上的小镇",
+        "en": "The Town in the Morning"
+      },
+      "alt": {
+        "zh": "早晨俯瞰小镇：前面是红顶的平房和旧楼，中间是一排排新建的住宅楼，后面是绿色的山丘和一线风力发电机",
+        "en": "The town from above in the morning: red-roofed houses and older buildings in front, rows of new apartment blocks in the middle, green hills and a line of wind turbines behind"
+      },
+      "exif": {
+        "camera": "DJI Air 3",
+        "lens": "24.0 mm f/1.7",
+        "focalLength": 24,
+        "aperture": 1.7,
+        "shutter": "1/4000",
+        "iso": 120,
+        "takenAt": "2025-08-10T08:42:27"
+      },
+      "date": "2025-08",
+      "mainSeries": "fengning-summer",
+      "file": "57-fengning-town-morning.4f371158.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAwAgCdASoQAAkAAoBCJYwCdICXGBtLf/cusAD+W/lT43ZgaFjmIKP38cGi/KL5fMiA9Vlo/Gj65QeXJXQ9OkWpAru8eFifAAA=",
+      "color": "#777c82",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
