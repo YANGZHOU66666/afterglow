@@ -165,14 +165,14 @@ export function serveDist(dist) {
 /**
  * 起一个无界面 Chrome，接上一个新标签页
  * @param {string} chrome
- * @param {{ noFrames: boolean }} o noFrames：不给画帧（像应用内浏览器面板藏起来时）
+ * @param {{ noFrames: boolean }} o noFrames：不给画帧（像应用内浏览器面板藏起来时）：再开一个空白标签页盖在前面，这个标签页就看不见了，一帧都不画。
+ *   以前用的 --enable-begin-frame-control 在 Chrome 159 里不起作用，照样画帧（2026-12-21 查出来）；用到的地方要自己数一遍帧
  */
 export async function openBrowser(chrome, { noFrames }) {
   const profile = mkdtempSync(path.join(os.tmpdir(), 'afterglow-chrome-'));
   // --disable-component-update：不在后台下载组件。下载器每次在系统临时目录建一个 com.google.Chrome.chrome_chrome_url_fetcher_.* 目录，
   // 下完不删，留下空目录（r2 质检）；检查用不到这些组件
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-component-update'];
-  if (noFrames) args.push('--enable-begin-frame-control');
   const proc = spawn(chrome, [...args, 'about:blank'], { stdio: 'ignore' });
   const entry = { profile, singleton: /** @type {string | null} */ (null) };
   running.set(proc, entry);
@@ -235,9 +235,13 @@ async function connect(proc, profile, noFrames) {
       });
       ws.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
-  const created = await sendTo(null, 'Target.createTarget', { url: 'about:blank', ...(noFrames ? { enableBeginFrameControl: true } : {}) });
+  const created = await sendTo(null, 'Target.createTarget', { url: 'about:blank' });
   const attached = await sendTo(null, 'Target.attachToTarget', { targetId: created.result.targetId, flatten: true });
   const sessionId = attached.result.sessionId;
+  if (noFrames) {
+    const cover = await sendTo(null, 'Target.createTarget', { url: 'about:blank' });
+    await sendTo(null, 'Target.activateTarget', { targetId: cover.result.targetId });
+  }
   return {
     /** @param {string} method @param {object} [params] @param {{ timeout?: number }} [o] timeout：这一条最多等多久（默认 30 秒） */
     send: (method, params, o) => sendTo(sessionId, method, params, o?.timeout),
