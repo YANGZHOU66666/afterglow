@@ -15,10 +15,10 @@
     },
     "intro": {
       "zh": [
-        "旧金山湾区的黄昏，纽约的深秋，上海的夏夜，丰宁的草原，罗弗敦的冬天，还有日本的慢车。"
+        "按下快门的时候，光正要离开。"
       ],
       "en": [
-        "Dusk in the San Francisco Bay Area, late autumn in New York, summer nights in Shanghai, grassland in Fengning, winter in Lofoten, and slow trains in Japan."
+        "The light was just leaving when I pressed the shutter."
       ]
     }
   },
@@ -48,11 +48,8 @@
     ],
     "series": [
       "norway-winter",
-      "japan-trains",
-      "bay-area-dusk",
       "new-york-autumn",
-      "shanghai-summer",
-      "fengning-summer"
+      "bay-area-dusk"
     ],
     "hero": [
       {
@@ -228,7 +225,7 @@
       "id": "fengning-summer",
       "title": {
         "zh": "坝上的夏天",
-        "en": "Summer on the Grassland"
+        "en": "Grassland Summer"
       },
       "intro": {
         "zh": [

@@ -11,7 +11,9 @@
  * - 404：打开不存在的网址，语言按钮原地换块，来回两次；
  * - 「浏览器放弃的过渡」那种拒绝不进控制台，别的拒绝照常报（守卫只认过渡的）；
  * - 慢网、不用缓存、CPU 慢 4 倍时切换语言，每次都要有淡入（质检 M1 问题 1：开关在外部样式里时，这样每次都没有淡入）。
- * 跑两遍：正常显示；不给画帧（像应用内浏览器面板藏起来时，pagereveal 不触发）。
+ * - 每次换页都核对到了该到的网址，404 换块核对语言真的变了、网址没变：点了没反应也要报出来（质检 2026-12-21）。
+ * 跑两遍：正常显示；不给画帧（像应用内浏览器面板藏起来时，pagereveal 不触发）。不给画帧那一遍开头、结尾各数一次帧，不是 0 就报错：
+ * 停画帧的办法可能悄悄失效（原来用的那个就是），失效了这一遍就等于没测（组长 2026-12-21）。
  * 收集每一页的未处理异常、console.error、浏览器报的错误；只放过故意打开的 404 网址的「404」。
  * 浏览器要了 /afterglow/ 以外的地址（例如根目录的 /favicon.ico，那是根站的）也算错（DESIGN 3.17）。
  *
@@ -83,6 +85,8 @@
  * 刚滑过的点击）和「什么也不该发生」的（短的、偏竖的滑动，点变灰的按钮）照旧到点就读：那里时间本身就是要测的，或者没有可等的结果。
  * 其中轮播 7 秒自动换、保险后的「出现了」各只多给 1 秒（质检 2026-12-18：给满 4 秒时，换张间隔改成 10 秒、保险改成 8 秒也查不出来）。
  * 关大图时网站哪里坏了（没关上、地址没回到列表），不在每次关的时候白等到上限，见 lbCloser。
+ * 大图没打开时，报错后面带上页面当时的样子（时间、等了多久、可见性、焦点、画了几帧、大图的层），分清是网站还是 Chrome 的问题，见 lbWhy；
+ * 最后（提前退出时也一样）打出每一段开始的时间，和 pmset -g log 里的屏幕开关、睡眠对照（组长 2026-12-21）。
  * 每一步最多 90 秒、整个检查最多 15 分钟，发给 Chrome 的每条命令最多 30 秒；超时就报出卡在哪一步，退出码 1（M2 质检问题 5）。
  * 每一段一开始就换上这一段的步名，打开 Chrome 这些准备工作卡住时也报得对（问题 6）。
  * 正常结束、出错、超时三种退出，都关掉 Chrome、删掉它的临时资料夹（系统临时目录里的 afterglow-chrome-*，问题 7）。
@@ -141,6 +145,14 @@ async function until(read, ok, ms = WAIT_MS) {
 
 /** 现在在哪一步：page() 的 state.step、begin() 一改就记下来，看门的计时器和出错时读它 */
 const progress = { step: '启动', at: Date.now() };
+/** 这台电脑的时间，和 pmset -g log（屏幕开关、睡眠的记录）里的写法一样 @param {number} [at] */
+const clock = (at = Date.now()) => new Date(at).toTimeString().slice(0, 8);
+/** 每一段什么时候开始的，begin() 记：每段一开始就打开自己的 Chrome，所以也是那个 Chrome 打开的时间 @type {{ section: string, at: number }[]} */
+const sections = [];
+/** 打出每一段开始的时间：出了说不清的错时，和系统记录里的屏幕开关、睡眠对得上（组长 2026-12-21） */
+function printSections() {
+  if (sections.length) console.log(`\n每一段开始（打开 Chrome）的时间：${sections.map((x) => `${x.section} ${clock(x.at)}`).join('、')}，结束 ${clock()}`);
+}
 /** 已经在退出了（超时、Ctrl+C、结束信号）：之后那一步再冒出来的错误、再来的信号都不再处理 */
 let exiting = false;
 /**
@@ -154,9 +166,10 @@ function track(label, list = []) {
   found.push({ label, list });
   return list;
 }
-/** 提前退出时打出已经攒下的错误（同一条只打一次：做完的那几段已经把控制台错误合进了自己的列表） */
+/** 提前退出时打出每一段开始的时间、已经攒下的错误（同一条只打一次：做完的那几段已经把控制台错误合进了自己的列表） */
 function printFound() {
   const all = [...new Set(found.flatMap(({ label, list }) => list.map((p) => (label ? `${label} · ${p}` : p))))];
+  printSections();
   console.error(all.length ? `\n到这时已经查出 ${all.length} 个错误（还没查到的不算）：\n${all.map((p) => `  - ${p}`).join('\n')}` : '\n到这时还没查出错误（还没查到的不算）');
 }
 
@@ -185,7 +198,15 @@ for (const [signal, code, how] of /** @type {const} */ ([['SIGINT', 130, '按了
 function begin(section, what) {
   progress.step = `${section}：准备（${what}）`;
   progress.at = Date.now();
+  sections.push({ section, at: progress.at });
 }
+
+/** 英文页的网址前缀；中文页没有前缀 */
+const EN_PATH = `${BASE_PATH}/en`;
+/** 同一页的另一种语言 @param {string} p */
+const otherLang = (p) => (p.startsWith(`${EN_PATH}/`) ? `${BASE_PATH}${p.slice(EN_PATH.length)}` : `${EN_PATH}${p.slice(BASE_PATH.length)}`);
+/** 404 页现在是哪种语言：<html lang>、露出来的块是哪种语言的（同一种只记一次）、网址 */
+const NF_NOW = `({ lang: document.documentElement.lang, shown: [...new Set([...document.querySelectorAll('[data-nf-block]')].filter((e) => e.getClientRects().length).map((e) => e.lang))].join('、'), path: location.pathname })`;
 
 /**
  * 接上一个标签页：收集控制台错误，给出打开、点击、执行脚本这些小工具
@@ -252,12 +273,27 @@ async function page(b, base, { noFrames, section }) {
     const [x, y] = await ev(`(() => { const e = [...document.querySelectorAll(${sel})].find((e) => e.getClientRects().length); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };
-  /** @param {string} label @param {() => Promise<void>} fn */
-  const doStep = async (label, fn) => {
+  /**
+   * 核对到了该到的网址，等到了为止（最多 WAIT_MS）；没到就记一条错误
+   * @param {string} label 哪一步 @param {string} to 该到哪里 @param {string} [from] 从哪里出发的
+   */
+  const arrived = async (label, to, from) => {
+    const at = await until(where, (p) => p === to);
+    if (at !== to) errors.push(`${label}：应该到 ${to}，实际${at === undefined ? '读不到网址' : `${at === from ? '还' : ''}在 ${at}`}`);
+  };
+  /**
+   * 做一步，等跳转完成。给了 to 就核对到了该到的网址：点了没反应、去错地方，页面上不会有控制台错误，不核对就看不出来
+   * @param {string} label @param {() => Promise<void>} fn @param {(from: string) => string} [to] 从 from 出发该到哪里
+   */
+  const doStep = async (label, fn, to) => {
     state.step = label;
     const from = await where();
     await fn();
     await settle(from);
+    if (!to) return;
+    // 出发时就在要去的地方（前一步没到）：点了没反应也会像是到了，所以算错
+    if (to(from) === from) errors.push(`${label}：出发时已经在 ${from}，没法核对换没换页（前一步没到该到的地方？）`);
+    else await arrived(label, to(from), from);
   };
   /**
    * 打开一个网址：等 load，再等字体、图片。
@@ -274,19 +310,41 @@ async function page(b, base, { noFrames, section }) {
     await sleep(wait);
     if (!/：(准备（|打开 )/.test(doing)) state.step = doing;
   };
-  return { errors, state, ev, click, doStep, open, viewport };
+  return { errors, state, ev, click, doStep, arrived, open, viewport };
 }
+
+/** 数 FRAMES_MS 里画了几帧 */
+const COUNT_FRAMES = () => `new Promise((done) => {
+  let frames = 0;
+  let counting = true;
+  const tick = () => { if (!counting) return; frames++; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setTimeout(() => { counting = false; done(frames); }, ${FRAMES_MS});
+})`;
 
 /** 一、控制台：跑一遍，返回发现的错误 @param {string} chrome @param {string} base @param {{ noFrames: boolean }} o */
 async function runConsole(chrome, base, { noFrames }) {
   const section = `控制台${noFrames ? '（不画帧）' : ''}`;
   begin(section, '打开 Chrome');
   const b = await openBrowser(chrome, { noFrames });
-  const { errors, state, ev, click, doStep, open } = await page(b, base, { noFrames, section });
+  const { errors, state, ev, click, doStep, arrived, open } = await page(b, base, { noFrames, section });
   track(noFrames ? '不画帧（像浏览器面板藏起来时）' : '正常显示', errors);
-  const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'));
+  const switchLang = (/** @type {string} */ label) => doStep(label, () => click('a.lang'), otherLang);
+  /** 打开一个网址，核对真的到了 @param {string} p */
+  const go = async (p) => {
+    await open(p);
+    await arrived(`打开 ${p}`, p);
+  };
+  /** 不画帧那一遍：真的一帧都没画才算测到了 @param {string} when */
+  const still = async (when) => {
+    if (!noFrames) return;
+    state.step = `数画帧（${when}）`;
+    const n = await ev(COUNT_FRAMES());
+    if (n !== 0) errors.push(`${state.step}：这一遍应该一帧都不画，${FRAMES_MS} 毫秒里却画了 ${n} 帧。停画帧的办法失效了，这一遍没有测到「不画帧」（见 scripts/lib/browser/chrome.js 的 openBrowser）`);
+  };
   try {
-    await open(`${BASE_PATH}/en/series/`);
+    await go(`${BASE_PATH}/en/series/`);
+    await still('开头');
     // 照片淡入的脚本从布局引入（质检 M1 问题 4）：加载完的图片都淡入了（有 .on）
     state.step = '全部系列：照片淡入';
     const fade = await ev(`(() => { const done = [...document.querySelectorAll('img[data-fade]')].filter((i) => i.complete && i.naturalWidth); return [done.length, done.filter((i) => !i.classList.contains('on')).length]; })()`);
@@ -295,36 +353,44 @@ async function runConsole(chrome, base, { noFrames }) {
     for (let i = 1; i <= 3; i++) await switchLang(`全部系列：切换语言第 ${i} 次`);
     await ev('scrollTo(0, 400)');
     await switchLang('全部系列：滚到中间再切换');
-    await open(`${BASE_PATH}/about/`);
+    await go(`${BASE_PATH}/about/`);
     for (let i = 1; i <= 2; i++) await switchLang(`关于：切换语言第 ${i} 次`);
-    await open(`${BASE_PATH}/`);
+    await go(`${BASE_PATH}/`);
     for (let i = 1; i <= 2; i++) await switchLang(`首页：切换语言第 ${i} 次`);
-    await open(`${BASE_PATH}/bay-area-dusk/`);
+    await go(`${BASE_PATH}/bay-area-dusk/`);
     await switchLang('系列页：切换语言');
     // 键盘：焦点放在语言按钮上按回车
     await doStep('系列页：用键盘切换语言', async () => {
       await ev(`document.querySelector('a.lang').focus()`);
       for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-    });
+    }, otherLang);
     // 普通链接：不做跨页过渡（脚本跳过），也不能报错
+    /** 去全部照片以前在哪一页：「返回」要回到这里 */
+    let came = '';
     await doStep('普通链接：目录 → 全部照片', async () => {
+      came = await ev('location.pathname');
       await click('.menu-btn');
       // 等目录滑出来、停稳了再点里面的链接（不画帧时动画不往前走，点的是 click()，不用等位置，最多等原来的 600 毫秒）
       await until(() => ev(DRAWER_IDLE), Boolean, noFrames ? 600 : WAIT_MS);
       await click(`.drawer a[href$="/all/"]`);
-    });
+    }, (from) => `${from.startsWith(`${EN_PATH}/`) ? EN_PATH : BASE_PATH}/all/`);
     // 「返回」一直浮在左下角（DESIGN 3.8）：直接点
-    await doStep('普通链接：左下角的「返回」', () => click('.back-pill a'));
+    await doStep('普通链接：左下角的「返回」', () => click('.back-pill a'), () => came);
     // 404：语言按钮原地换块
-    await open(MISSING);
+    await go(MISSING);
     for (let i = 1; i <= 2; i++) {
       state.step = `404：原地换块第 ${i} 次`;
+      const want = (await ev(NF_NOW)).lang === 'en' ? 'zh-CN' : 'en';
       await click('a[data-nf-swap]');
       await sleep(1200);
+      const now = await until(() => ev(NF_NOW), (v) => v?.lang === want && v.shown === want && v.path === MISSING);
+      if (now?.lang !== want || now.shown !== want || now.path !== MISSING) {
+        errors.push(`${state.step}：应该在 ${MISSING} 原地换成 ${want}，实际${now ? `在 ${now.path}，<html lang> 是 ${now.lang}，${now.shown ? `露出来的是 ${now.shown} 的内容` : '两种语言的内容都没有'}` : '读不到页面'}`);
+      }
     }
     // 守卫只认浏览器放弃的过渡：这种拒绝不进控制台，普通的拒绝照常报
     state.step = '守卫自查';
-    await open(`${BASE_PATH}/`);
+    await go(`${BASE_PATH}/`);
     const before = errors.length;
     await ev(`Promise.reject(new DOMException('Transition was aborted because of invalid state. Page already revealed', 'InvalidStateError')); 1`);
     await ev(`Promise.reject(new Error('${PLANTED}: 普通的拒绝')); 1`);
@@ -333,6 +399,8 @@ async function runConsole(chrome, base, { noFrames }) {
     if (caught.some((e) => e.includes('Transition was aborted'))) errors.push('守卫自查：过渡被放弃的拒绝进了控制台');
     if (!caught.some((e) => e.includes(PLANTED))) errors.push('守卫自查：普通的拒绝没报出来（守卫拦得太宽）');
 
+    await still('结尾');
+
     // 慢网切换语言也要有淡入：每个新页面打开前装一个 pagereveal 监听，看新页面拿没拿到过渡（不画帧时本来就没有过渡）
     if (!noFrames) {
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `addEventListener('pagereveal', (e) => { window.__agVT = !!e.viewTransition; }, { once: true });` });
@@ -340,7 +408,7 @@ async function runConsole(chrome, base, { noFrames }) {
       await b.send('Network.setCacheDisabled', { cacheDisabled: true });
       await b.send('Network.emulateNetworkConditions', { offline: false, latency: 80, downloadThroughput: -1, uploadThroughput: -1 });
       await b.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      await open(`${BASE_PATH}/all/`);
+      await go(`${BASE_PATH}/all/`);
       for (let i = 1; i <= 4; i++) {
         await switchLang(`慢网：切换语言第 ${i} 次`);
         if ((await ev('window.__agVT')) !== true) errors.push(`慢网：切换语言第 ${i} 次没有淡入（新页面的 pagereveal 里没有过渡）`);
@@ -1121,6 +1189,44 @@ const LB_FULLY_OPEN = `(() => { const lb = document.querySelector('[data-lb]'); 
 const LB_HIDDEN = `(() => { const lb = document.querySelector('[data-lb]'); return !lb || lb.hidden; })()`;
 /** 大图的层已经藏起来了，地址却还在照片的网址上：关上了，但没回到列表 */
 const LB_HIDDEN_AT_PHOTO = `(() => { const lb = document.querySelector('[data-lb]'); return !!lb && lb.hidden && location.pathname.includes('/p/'); })()`;
+/** 数画了几帧时，数这么久（毫秒） */
+const FRAMES_MS = 500;
+/** 数 FRAMES_MS 里画了几帧，前后各看一眼大图的层（见 lbWhy） */
+const LB_WHY = `new Promise((done) => {
+  const look = () => { const lb = document.querySelector('[data-lb]'); return { layer: !!lb, shown: !!lb && !lb.hidden, isOpen: !!lb && lb.classList.contains('is-open'), pos: lb?.querySelector('[data-lb-pos]')?.textContent ?? '' }; };
+  const before = look();
+  const from = performance.now();
+  let frames = 0;
+  let counting = true;
+  const tick = () => { if (!counting) return; frames++; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setTimeout(() => { counting = false; done({
+    before, after: look(), frames, ms: Math.round(performance.now() - from), visibility: document.visibilityState, focus: document.hasFocus(),
+    ready: document.readyState, taken: document.querySelectorAll('[data-lightbox] a[data-cell][aria-haspopup="dialog"]').length, path: location.pathname,
+  }); }, ${FRAMES_MS});
+})`;
+/**
+ * 大图没打开时页面是什么样子，接在「大图没有打开」后面，用来分清是网站没去开，还是 Chrome 停了画面
+ * （2026-12-21 有一次从某一处开始每次都打不开，原样重跑又都对，当时的输出看不出原因）。
+ * 网站点了格子当场把层露出来（去掉 hidden），画两帧以后才加 is-open（src/client/lightbox.js 的 open），所以：
+ * - 层露出来了、没有 is-open、画了 0 帧：Chrome 停了画面；
+ * - 层还藏着、帧数正常：网站没去开。
+ * 对错在读这些以前就定了（没打开就是没打开，读的时候才打开的也算错），不重试；只有报错时才多花 FRAMES_MS
+ * @param {(expr: string) => Promise<any>} ev @param {number} since 点格子（按键）的时刻
+ */
+async function lbWhy(ev, since) {
+  const mine = sections.at(-1);
+  const waited = `${clock()}${mine ? `，这一段的 Chrome 是 ${clock(mine.at)} 打开的` : ''}；等了 ${((Date.now() - since) / 1000).toFixed(1)} 秒`;
+  /** @param {{ layer: boolean, shown: boolean, isOpen: boolean, pos: string }} x */
+  const layer = (x) => (x.layer ? `${x.shown ? '露出来了' : '藏着'}、${x.isOpen ? '有' : '没有'} is-open${x.pos ? `、位置「${x.pos}」` : ''}` : '页面上没有');
+  try {
+    const x = await ev(LB_WHY);
+    const [before, after] = [layer(x.before), layer(x.after)];
+    return `（${waited}；页面 ${x.visibility}、${x.focus ? '有' : '没有'}焦点、${x.ready}；${x.ms} 毫秒画了 ${x.frames} 帧；大图的层：${before}${after === before ? '' : `，数完帧再看：${after}`}；脚本接管了 ${x.taken} 格；地址 ${x.path}）`;
+  } catch (error) {
+    return `（${waited}；页面状态读不到：${/** @type {Error} */ (error)?.message ?? error}）`;
+  }
+}
 /**
  * 关大图（按了 Esc、点了照片）以后用：等它关好再往下走，下一次打开以前要等。网站哪里坏了也不在这里每次白等到上限
  * （不然一段里关一两百次大图，每次 4 秒，整个检查会超时，攒下的错误也打不出来）：
@@ -1216,9 +1322,12 @@ async function runLightbox(chrome, base, raw) {
   const lbClose = lbCloser(ev, problems);
   /** 等这一页的大图脚本接管了格子 */
   const lbReady = () => until(() => ev(LB_READY), Boolean);
+  /** 最近一次点格子、按键的时刻：大图没打开时报等了多久 */
+  let asked = Date.now();
   /** 点开第 n 格（等脚本接管了再点），等大图开好 @param {number} n */
   const openAt = async (n) => {
     await lbReady();
+    asked = Date.now();
     await tap(CELL(n));
     return lbIdle();
   };
@@ -1300,9 +1409,9 @@ async function runLightbox(chrome, base, raw) {
    * 打开以后对照视图：范围名、位置、标题、说明、「来自」、拍摄年月、拍摄参数
    * @param {string} label @param {any} s 大图的样子 @param {{ scope: string, n: number, total: number, cell: import('../src/views/cells.js').PhotoCellView, locale: 'zh' | 'en' }} want
    */
-  const sameAsView = (label, s, { scope, n, total, cell, locale }) => {
+  const sameAsView = async (label, s, { scope, n, total, cell, locale }) => {
     const ui = UI[locale];
-    expect(label, s?.open === true, '大图没有打开');
+    expect(label, s?.open === true, `大图没有打开${s?.open ? '' : await lbWhy(ev, asked)}`);
     if (!s?.open) return;
     expect(label, s.path === cell.href, `地址应该是 ${cell.href}，实际 ${s.path}`);
     expect(label, s.scope === scope, `范围名应该是「${scope}」，实际「${s.scope}」`);
@@ -1351,10 +1460,11 @@ async function runLightbox(chrome, base, raw) {
         const before = await ev('({ y: Math.round(scrollY), hist: history.length })');
         const title = list.cells[k].title?.text;
         const opened = UI[locale].photoOpened(k + 1, list.cells.length, title ? UI[locale].titleSep + title : '');
+        asked = Date.now();
         await tap(CELL(k));
         // 播报是打开 60 毫秒后才写进去的：读到这一句为止
         let s = await lbUntil((x) => x.open && x.live === opened);
-        sameAsView(`${label} 打开第 ${k + 1} 张`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
+        await sameAsView(`${label} 打开第 ${k + 1} 张`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
         expect(label, s?.hist === before.hist + 1, `打开应该多一条历史（${before.hist} → ${before.hist + 1}），实际 ${s?.hist}`);
         expect(label, s?.onLb === true, '打开后焦点应该在大图上');
         expect(label, s?.locked === true && s?.mainInert === true, '打开后页面应该锁住、后面的内容 inert');
@@ -1365,15 +1475,17 @@ async function runLightbox(chrome, base, raw) {
         if (list.cells.length > k + 1) {
           const t2 = list.cells[k + 1].title?.text;
           const switched = UI[locale].photoOf(k + 2, list.cells.length, t2 ? UI[locale].titleSep + t2 : '');
+          asked = Date.now();
           await press('ArrowRight', 39);
           s = await lbUntil((x) => x.pos === `${k + 2} / ${list.cells.length}` && x.live === switched);
-          sameAsView(`${label} 按 →`, s, { scope: list.scope, n: k + 2, total: list.cells.length, cell: list.cells[k + 1], locale });
+          await sameAsView(`${label} 按 →`, s, { scope: list.scope, n: k + 2, total: list.cells.length, cell: list.cells[k + 1], locale });
           expect(label, s?.hist === before.hist + 1, `切换不该加历史，实际 ${s?.hist}`);
           expect(label, s?.live === switched, `切换后应该播报「${switched}」，实际「${s?.live}」`);
           await lbIdle();
+          asked = Date.now();
           await tap(`document.querySelector('[data-lb] [data-lb-step="-1"]')`);
           s = await lbUntil((x) => x.pos === `${k + 1} / ${list.cells.length}`);
-          sameAsView(`${label} 点「上一张」`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
+          await sameAsView(`${label} 点「上一张」`, s, { scope: list.scope, n: k + 1, total: list.cells.length, cell: list.cells[k], locale });
         }
         await press('ArrowLeft', 37);
         await press('ArrowLeft', 37);
@@ -1392,9 +1504,10 @@ async function runLightbox(chrome, base, raw) {
         expect(label, s?.activeKey === list.cells[k].key, `关上后焦点应该回到点开的那一格（${list.cells[k].key}），实际 ${s?.activeKey}`);
         expect(label, s?.locked === false && s?.mainInert === false, '关上后页面应该解锁、不再 inert');
         // 前进键：又打开那一张（关上前停在第 1 张）
+        asked = Date.now();
         await go('forward');
         s = await lbUntil((x) => x.open && x.path === list.cells[0].href);
-        expect(label, s?.open === true && s.path === list.cells[0].href, `关上后按前进应该又打开 ${list.cells[0].href}，实际 ${s?.open ? s.path : '没打开'}`);
+        expect(label, s?.open === true && s.path === list.cells[0].href, `关上后按前进应该又打开 ${list.cells[0].href}，实际 ${s?.open ? s.path : `没打开${await lbWhy(ev, asked)}`}`);
         await go('back');
         await lbShut();
         // 点左右按钮不关（换到第 2 张时还开着）；点照片关上；「关闭」关上
@@ -1744,11 +1857,12 @@ async function runLightbox(chrome, base, raw) {
             const label = `拍摄参数「${name}」（${locale}，${width} 宽，第 ${i + 1} 张${list.cells[i].ratio < 1 ? '竖图' : '横图'}）`;
             const shot = make(UI[locale].shutterUnit);
             await ev(`(() => { const c = ${CELL(i)}; const s = ${JSON.stringify(shot)}; for (const k of ['exposure', 'gear']) { if (s[k]) c.dataset[k] = JSON.stringify(s[k]); else delete c.dataset[k]; } })()`);
+            asked = Date.now();
             await ev(`${CELL(i)}.click()`);
             await lbUntil((x) => x.open && x.pos === `${i + 1} / ${list.cells.length}`);
             const s = await lbIdle();
             const cell = { ...list.cells[i], shot: Object.keys(shot).length ? shot : undefined };
-            sameAsView(label, s, { scope: list.scope, n: i + 1, total: list.cells.length, cell, locale });
+            await sameAsView(label, s, { scope: list.scope, n: i + 1, total: list.cells.length, cell, locale });
             if (s?.open) {
               for (const [j, l] of s.lines.entries()) if (l.shown) expect(label, l.clipped && !l.over && l.outside === 0, `第 ${j + 1} 行有项超出了这一行（或者没有裁掉行首的「·」）`);
               expect(label, s.cap.left >= -0.5 && s.cap.right <= s.vw + 0.5 && s.lbWidth <= s.vw, `说明超出了屏幕（${Math.round(s.cap.left)}–${Math.round(s.cap.right)}，屏幕宽 ${s.vw}）`);
@@ -1783,10 +1897,11 @@ async function runLightbox(chrome, base, raw) {
         for (const [name, head] of Object.entries(HEADS)) {
           const label = `标题行「${name}」（${locale}，${width} 宽）`;
           await ev(`(() => { const c = ${CELL(0)}; const h = ${JSON.stringify(head)}; for (const k of ['title', 'date']) { if (h[k]) c.dataset[k] = h[k]; else delete c.dataset[k]; } delete c.dataset.titleLang; })()`);
+          asked = Date.now();
           await ev(`${CELL(0)}.click()`);
           await lbUntil((x) => x.open);
           const s = await lbIdle();
-          expect(label, s?.open === true, '大图没有打开');
+          expect(label, s?.open === true, `大图没有打开${s?.open ? '' : await lbWhy(ev, asked)}`);
           if (!s?.open) continue;
           const t = /** @type {{ title?: string, date?: string }} */ (head);
           expect(label, s.title === (t.title ?? null) && s.date === (t.date ?? null) && s.head === Boolean(t.title || t.date), `标题「${s.title}」、年月「${s.date}」、标题行${s.head ? '有' : '没有'}，应该是「${t.title ?? '没有'}」「${t.date ?? '没有'}」`);
@@ -2438,9 +2553,12 @@ async function runM3q(chrome, base) {
   const CELLS = `[...document.querySelectorAll('[data-lightbox] a[data-cell]')]`;
   /** 全部照片里的格子：第几个、宽高比 */
   const ratios = async () => /** @type {number[]} */ (await ev(`${CELLS}.map((a) => parseFloat(a.style.getPropertyValue('--r')))`));
+  /** 最近一次点格子的时刻：大图没打开时报等了多久 */
+  let asked = Date.now();
   /** 点开第 i 格（等脚本接管了格子再点），等大图开好、动画做完再量 @param {number} i */
   const openCell = async (i) => {
     await until(() => ev(LB_READY), Boolean);
+    asked = Date.now();
     await ev(`${CELLS}[${i}].click()`);
     await until(() => ev(LB_IDLE), Boolean);
   };
@@ -2479,7 +2597,7 @@ async function runM3q(chrome, base) {
         await openCell(i);
         const m = await ev(LB);
         if (!m) {
-          problems.push(`${at}：大图没有打开`);
+          problems.push(`${at}：大图没有打开${await lbWhy(ev, asked)}`);
           continue;
         }
         const r = rs[i];
@@ -2543,7 +2661,7 @@ async function runM3q(chrome, base) {
         await openCell(i);
         const m = await ev(LB);
         if (!m) {
-          problems.push(`${at}：大图没有打开`);
+          problems.push(`${at}：大图没有打开${await lbWhy(ev, asked)}`);
           continue;
         }
         expect(`${at} 按钮`, m.prev.w === 48 && near(m.prev.bottom, 40) && near(m.next.bottom, 40) && near(m.prev.left, pad) && near(m.next.right, pad),
@@ -2688,9 +2806,12 @@ async function runR3q(chrome, base) {
   // 记下最后一次按键有没有被拦下：挂在 window 上，在大图（document 上）之后才轮到
   const WATCH_KEYS = `window.__agWatch || (window.__agWatch = addEventListener('keydown', (e) => { window.__agKey = e.defaultPrevented; }) || 1)`;
   const CELLS = `[...document.querySelectorAll('[data-lightbox] a[data-cell]')].filter((c) => c.getClientRects().length)`;
+  /** 最近一次点格子的时刻：大图没打开时报等了多久 */
+  let asked = Date.now();
   /** 点开第 i 格（等脚本接管了格子再点），等大图开好、动画做完再量 @param {number} i */
   const openCell = async (i) => {
     await until(() => ev(LB_READY), Boolean);
+    asked = Date.now();
     await ev(`${CELLS}[${i}].click()`);
     await until(() => ev(LB_IDLE), Boolean);
   };
@@ -2762,7 +2883,7 @@ async function runR3q(chrome, base) {
           const names = [...real[locale].names, ...LONG[locale]];
           const m = await ev(TOP(names));
           if (!m) {
-            problems.push(`${at}：大图没有打开`);
+            problems.push(`${at}：大图没有打开${await lbWhy(ev, asked)}`);
             continue;
           }
           const words = touch ? [UI[locale].browseHintSwipe, UI[locale].browseHintTap] : [UI[locale].browseHintKeys, UI[locale].browseHintClick];
@@ -2969,6 +3090,7 @@ async function main() {
     server.close();
   }
   for (const p of server.outside) problems.push(`浏览器要了 ${BASE_PATH}/ 以外的地址 ${p}（图标、样式、脚本都要在 ${BASE_PATH}/ 下面）`);
+  printSections();
   if (notes.length) console.log(`\n备注（不算错）：\n${notes.map((n) => `  - ${n}`).join('\n')}`);
   if (problems.length) {
     console.error(`\n✗ 有 ${problems.length} 个错误：\n${problems.map((p) => `  - ${p}`).join('\n')}`);
