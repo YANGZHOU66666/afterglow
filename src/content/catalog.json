@@ -282,19 +282,26 @@
       },
       "intro": {
         "zh": [
-          "日落之后、天黑之前，天空会蓝上一小会儿。旧金山、纽约、上海，还有罗弗敦的雪地里，都是同一种蓝。"
+          "日落之后、天黑之前，天空会蓝上一小会儿，天亮之前也会。旧金山、纽约、上海、东京、函馆，还有罗弗敦和北海道的雪地里，都是同一种蓝。"
         ],
         "en": [
-          "The short while after sunset and before dark, when the sky turns blue. The same blue over San Francisco, New York and Shanghai, and over the snow in Lofoten."
+          "The short while after sunset and before dark, and again before sunrise, when the sky turns blue. The same blue over San Francisco, New York, Shanghai, Tokyo and Hakodate, and over the snow in Lofoten and Hokkaido."
         ]
       },
       "cover": "15-shanghai-nanjing-road-blue-hour",
       "photos": [
         "02-sf-skyline-lavender-dusk",
-        "15-shanghai-nanjing-road-blue-hour",
         "08-nyc-brooklyn-bridge-blue-hour",
+        "15-shanghai-nanjing-road-blue-hour",
+        "66-tokyo-tower-dusk",
+        "67-tokyo-lights-on",
+        "68-hakodate-night",
+        "41-norway-red-cabins-lights",
         "25-norway-porch-light",
-        "26-norway-streetlights"
+        "26-norway-streetlights",
+        "35-norway-village-lights",
+        "32-norway-house-before-dawn",
+        "69-hokkaido-toyohoro-station"
       ]
     }
   ],
