@@ -144,10 +144,41 @@
         "47-hakodate-two-streetcars",
         "48-hakodate-painted-streetcar",
         "49-hakodate-dark-streetcar",
+        "70-hokkaido-snow-express",
         "50-hokkaido-early-train",
         "51-hokkaido-single-car",
         "52-hokkaido-green-express",
         "53-hokkaido-waiting"
+      ]
+    },
+    {
+      "id": "japan-winter",
+      "title": {
+        "zh": "雪国",
+        "en": "Snow Country"
+      },
+      "intro": {
+        "zh": [
+          "2025 年 1 月的日本。先是长野的雪山和诹访湖，再到富士山和东京，最后是函馆的夜景和北海道的雪。"
+        ],
+        "en": [
+          "Japan in January 2025: the snowy mountains of Nagano and Lake Suwa, then Mount Fuji and Tokyo, and finally the lights of Hakodate and the snow of Hokkaido."
+        ]
+      },
+      "cover": "60-japan-three-hikers",
+      "photos": [
+        "58-japan-snow-peak",
+        "59-japan-line-of-climbers",
+        "60-japan-three-hikers",
+        "61-suwa-station-front",
+        "62-suwa-lake-night",
+        "63-fuji-over-the-lake",
+        "64-fuji-train-window",
+        "65-tokyo-rainbow-bridge",
+        "66-tokyo-tower-dusk",
+        "67-tokyo-lights-on",
+        "68-hakodate-night",
+        "69-hokkaido-toyohoro-station"
       ]
     },
     {
@@ -891,6 +922,396 @@
       "height": 1597,
       "placeholder": "data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAABQAgCdASoQAAsAAoBCJZQAD4/OL0kCaJbOMIAA/vTFiPpPEFDcX7VX63KQcxTitH57DhTD9swKYJJliY96VNN0/jUIwkcUDjF/lYqMcyi2NSffc/fnDu9NZV0plNKbQevpMSiH8A27ZAC/bUAAAA==",
       "color": "#6c6b6d",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "70-hokkaido-snow-express",
+      "sourceHash": "sha256:5b31bbe6237a5b5ca096fa6adabd93adf149ddaa0b609e61e2d2ec623ebea246",
+      "title": {
+        "zh": "雪里的特急",
+        "en": "Express in the Snow"
+      },
+      "alt": {
+        "zh": "一列银色的特急列车亮着车灯，从积雪的铁轨上开过来，头上是密密的电线和架子",
+        "en": "A silver express train with its headlights on comes down snowy tracks under a web of overhead wires and gantries"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 120,
+        "aperture": 4.5,
+        "shutter": "1/200",
+        "iso": 100,
+        "takenAt": "2025-01-21T06:47:10"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-trains",
+      "file": "70-hokkaido-snow-express.9f8e4b8c.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAADwAQCdASoQAAsAAoBCJbACdAELKM4agAAA/uAK2zlOfA0YPrF4sBhPTBjXfFuSNSdmaGN0vCHmq9011km9oYPJPub//9m/fAcRj6gLZJIB5TzIYh9mqIVaMjrcXLf1SAAAAA==",
+      "color": "#8da1c3",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "58-japan-snow-peak",
+      "sourceHash": "sha256:712af8d5b8ae111f32836da346e69ee875a397d1f344b85c8acd4ff4b566e886",
+      "title": {
+        "zh": "山顶",
+        "en": "The Summit"
+      },
+      "alt": {
+        "zh": "蓝天下的一座雪山，积雪里露出灰色的岩石，近处的雪地上有一条两边立着绳桩的小路",
+        "en": "A snow-covered peak under a clear blue sky, grey rock showing through, with a roped path across the snow in the foreground"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 56,
+        "aperture": 6.3,
+        "shutter": "1/640",
+        "iso": 100,
+        "takenAt": "2025-01-16T10:59:07"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "58-japan-snow-peak.a869e734.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAsAAoBCJbACdAEOvDX4raAA99yRq/9mrlUM+EiisSz+6NkLviREnFCQF90q5dDWkrMWy/TPv+g/AD1mO/HfZ7pF5TcYAAA=",
+      "color": "#95b9e3",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "59-japan-line-of-climbers",
+      "sourceHash": "sha256:431d6f3aa654d572eb6b121eaa5a37330ac019068c621439d0adb26c09373bfa",
+      "title": {
+        "zh": "一队人",
+        "en": "A Line of Climbers"
+      },
+      "alt": {
+        "zh": "深蓝的天空下，登山的人在雪坡上排成一条线，有的往上，有的往下，两边是挂着雪的岩峰",
+        "en": "Under a deep blue sky, climbers string out in a line up and down a steep snow slope between two rocky, snow-covered peaks"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 48,
+        "aperture": 9,
+        "shutter": "1/320",
+        "iso": 100,
+        "takenAt": "2025-01-16T11:44:29"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "59-japan-line-of-climbers.3047307c.jpg",
+      "width": 1597,
+      "height": 2400,
+      "placeholder": "data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAABwBACdASoQABgAPrVInkmnJCKhMAgA4BaJbACdMoADTs0rtlN0BIxY16CwsAD+6/Sj54Pgno8BKYpEYS01fhAhcVNFYaVPpFicV6XQhfxaQMneDLCfP7Va+2feVLA/Qx4QjW2GnlqMJz7dy6riLF2VfS8AAA==",
+      "color": "#92abc6",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "60-japan-three-hikers",
+      "sourceHash": "sha256:be9c5a4480a6ad0019a581c644c10e843e4efe8dbc7d060755efe3c9c97d422c",
+      "title": {
+        "zh": "三个人",
+        "en": "Three Hikers"
+      },
+      "alt": {
+        "zh": "三个背着包的人走在大片雪坡的边上，雪里露出几丛光秃的灌木，远处是云和连绵的山",
+        "en": "Three hikers with backpacks walk along the edge of a wide snow slope dotted with bare shrubs, with clouds and mountain ranges beyond"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 120,
+        "aperture": 7.1,
+        "shutter": "1/800",
+        "iso": 100,
+        "takenAt": "2025-01-16T12:03:29"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "60-japan-three-hikers.1b9f4cf8.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoQAAsAAoBCJYgCdAEN82V/mQAA/phN1IydoHSzM2po/X+5o+fi1q1IbkRe7nGS8q/G/MYYUi8+ydTIJQCAAA==",
+      "color": "#a9c5e1",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "61-suwa-station-front",
+      "sourceHash": "sha256:a87ed1b901890d22e5e6722ef934c74c31e0cc07ebed3fde58e2d95ab3d87683",
+      "title": {
+        "zh": "上诹访站前",
+        "en": "Outside Kami-Suwa Station"
+      },
+      "alt": {
+        "zh": "天刚黑的车站前，一排小店亮着灯，屋顶上立着三块发亮的日文广告牌，几个人从门口走过",
+        "en": "Just after dark outside a station: a row of lit shops under three glowing Japanese billboards, with a few people walking past"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 59,
+        "aperture": 4,
+        "shutter": "1/160",
+        "iso": 3200,
+        "takenAt": "2025-01-16T16:34:18"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "61-suwa-station-front.2751ea20.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAAAQAgCdASoQAAsAAoBCJQBOgB6XGj9cvouEAP73197mVR0uvXxdrgaaaXaxv5G5CxmNHN4/ivzNc1aIGKBfAwvFrSOA+yOR3U5AtB29E7kNJ4pJl3VnZVh3Gk25PsyNMLJ6rKf8AAA=",
+      "color": "#4a4846",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "62-suwa-lake-night",
+      "sourceHash": "sha256:201693d2b86e983c740fb8135457252e8340e3f0a5fce8c4cd0369b95e593a59",
+      "title": {
+        "zh": "诹访湖的夜",
+        "en": "Lake Suwa at Night"
+      },
+      "alt": {
+        "zh": "从山坡上的公园往下看，城市的灯光围着一片湖，天边还有一点紫色，天上有星星",
+        "en": "From a hillside park, city lights ring a dark lake, with a last band of violet on the horizon and stars above"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "Viltrox AF 16/1.8 Z",
+        "focalLength": 16,
+        "aperture": 2,
+        "shutter": "25",
+        "iso": 100,
+        "takenAt": "2025-01-16T16:57:03"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "62-suwa-lake-night.82390f85.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoQAAsAAoBCJQBOgMVz3vkIsabQAP74lQeSO/7/Sy9M5eL6XbHlJBYSFG1W0XLnSD810fRnT0y4W4DpYi+zJtzpbsnfRfMIuIZlOaYA",
+      "color": "#3b3a47",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "63-fuji-over-the-lake",
+      "sourceHash": "sha256:71abab81c79ac50ad997d9c4a2687c055003f3ecfc0bc5f6e3a73684fdccbfa8",
+      "title": {
+        "zh": "湖边的富士山",
+        "en": "Mount Fuji over the Lake"
+      },
+      "alt": {
+        "zh": "清早的富士山，朝着太阳的那面雪被照成粉色，前面是一片起着波纹的湖水",
+        "en": "Mount Fuji in the early morning, the snow on its sunlit side turned pink, above a rippling lake"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 50,
+        "aperture": 16,
+        "shutter": "1/50",
+        "iso": 1000,
+        "takenAt": "2025-01-17T05:58:09"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "63-fuji-over-the-lake.d2299c35.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoQAAsAAoBCJYgCdAC2h7iQAAD++NDh5+xiMuRyTCbSXkzX5e8Jft5+2xzsW1ccXlF5wj8vEFgbM6Ey10rsLSMF1S9IAA==",
+      "color": "#6e8ca5",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "64-fuji-train-window",
+      "sourceHash": "sha256:c23ba36ef603d82af03ac6d0d2b73f8774cc219c9cf68a0a79fdef3765608508",
+      "title": {
+        "zh": "车窗里的富士山",
+        "en": "Mount Fuji from the Train"
+      },
+      "alt": {
+        "zh": "从列车一头的窗户看出去，铁轨和电线伸向远处的富士山，窗框四周是黑的",
+        "en": "Through the end window of a train, tracks and wires lead toward Mount Fuji, framed by the dark interior"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 46,
+        "aperture": 4,
+        "shutter": "1/1000",
+        "iso": 280,
+        "takenAt": "2025-01-17T09:39:24"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "64-fuji-train-window.6be3a847.jpg",
+      "width": 1597,
+      "height": 2400,
+      "placeholder": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4IJoAAABQBACdASoQABgAPrVKnkmnJCKhMAgA4BaJQBOgBEP43VJ62rFVMUEapagAAP74XgKrfwqVM3lVMjo/bbqmt7VFFbFMVZ2mS45ZysCmskntWmkInpDZoy3m9DSC+bvbMJOLUjGZdknBpSL4UxIXmmJXobJbhDCp1vdakegXcFFEAjMB/LAELcYN/7I3lvJwyCapBatJD/xTQAAA",
+      "color": "#37474f",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "65-tokyo-rainbow-bridge",
+      "sourceHash": "sha256:91e7307574dd3d275b37c4c119620e07da1f8d333c341eebe16a3e490ee7c02f",
+      "title": {
+        "zh": "彩虹大桥",
+        "en": "Rainbow Bridge"
+      },
+      "alt": {
+        "zh": "粉紫色的傍晚，彩虹大桥横在东京湾上，后面是亮起来的东京塔和高楼",
+        "en": "At a pink and violet dusk, Rainbow Bridge spans Tokyo Bay, with the lit Tokyo Tower and high-rises behind it"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 120,
+        "aperture": 4,
+        "shutter": "1/125",
+        "iso": 11400,
+        "takenAt": "2025-01-17T16:11:07"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "65-tokyo-rainbow-bridge.3d4ff337.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoQAAsAAoBCJQBOgCKek8cCyaAA/uI9OZF+OY4JQZLHiiQYX0GLrwsr0AGTqZ7xFSjO00QOrWL+5eJayE23JocZH4a19DqCJiNi0Z4AAAA=",
+      "color": "#605e79",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "66-tokyo-tower-dusk",
+      "sourceHash": "sha256:39b2cc8b0c8b1191fcf62c63046b1346c9bb0eb6243a999cab2a30eb3fd32783",
+      "title": {
+        "zh": "黄昏的东京塔",
+        "en": "Tokyo Tower at Dusk"
+      },
+      "alt": {
+        "zh": "天快黑时从高处看东京，密密的楼房铺到天边，红色的东京塔立在一群高楼右边",
+        "en": "Tokyo from above as night falls: dense buildings stretch to the horizon, with the red Tokyo Tower to the right of a cluster of high-rises"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 62,
+        "aperture": 4,
+        "shutter": "1/60",
+        "iso": 400,
+        "takenAt": "2025-01-18T16:02:09"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "66-tokyo-tower-dusk.f986284f.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoQAAsAAoBCJYgCdAEOlnLY2McAAP4979V9Xo7MjfpxGQ8GGVPXHhHSxuDtfOEX/NbcQRM71VvJzdhYj1hB506wgFIAAA==",
+      "color": "#465471",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "67-tokyo-lights-on",
+      "sourceHash": "sha256:2a03a9d1a049a66a6fc7e42466894247fc88b1af7c15c97246f5dc5614aa4132",
+      "title": {
+        "zh": "亮灯的时候",
+        "en": "When the Lights Come On"
+      },
+      "alt": {
+        "zh": "天快黑时从高处看涩谷，街上的灯都亮了，后面是一大片树林，再远是新宿的高楼",
+        "en": "Shibuya from above at dusk, its streets all lit up, with a large dark wood behind and the towers of Shinjuku beyond"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 24,
+        "aperture": 4,
+        "shutter": "1/25",
+        "iso": 1250,
+        "takenAt": "2025-01-18T16:11:54"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "67-tokyo-lights-on.d2cc07af.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAAAQAgCdASoQAAsAAoBCJagCdAEQMPLMFIAAAP7gCfajGZQNEGgcjStLL7Vn3HAMlBGTx1Dnz/pZZY7vKGRmhGqvEmT+R/1Bf3+6ipBcO66146RCrnr31NosYwAAAA==",
+      "color": "#4c5e80",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "68-hakodate-night",
+      "sourceHash": "sha256:59640ba6d17b2d9b1069e7ed60144d1dba446366e1fc82d262960b0e23ce76b5",
+      "title": {
+        "zh": "函馆夜景",
+        "en": "Hakodate at Night"
+      },
+      "alt": {
+        "zh": "从山上看函馆的夜景，城市夹在两边的海中间，灯火通明，山脚下还有积雪",
+        "en": "Hakodate at night from the mountain: the city glows between two stretches of sea, with snow still lying at the foot of the slope"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 33,
+        "aperture": 4,
+        "shutter": "1/40",
+        "iso": 7200,
+        "takenAt": "2025-01-20T16:04:56"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "68-hakodate-night.e93883a8.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAsAAoBCJaACdAEO3+vrSAAA/uVjLSw3Jk+TbkediFv/CzproF45MvBpNWbt3oXq/x+2/JbqalFOaBMNoAAA",
+      "color": "#3c3f6c",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "69-hokkaido-toyohoro-station",
+      "sourceHash": "sha256:85ed833c423ed3d6bfb12e7124811d5f6be830cfdda330c0ea8d1088f22cd9d4",
+      "title": {
+        "zh": "天亮前的丰幌站",
+        "en": "Toyohoro Station before Dawn"
+      },
+      "alt": {
+        "zh": "天亮前的北海道小站，两间候车室亮着灯，屋顶和地上都是厚厚的雪，中间立着写有「とよほろ」的站牌",
+        "en": "A small Hokkaido station before dawn: two lit waiting rooms under thick snow, with a sign reading “Toyohoro” between them"
+      },
+      "exif": {
+        "camera": "Nikon Z 6II",
+        "lens": "NIKKOR Z 24-120mm f/4 S",
+        "focalLength": 75,
+        "aperture": 4,
+        "shutter": "1/200",
+        "iso": 3200,
+        "takenAt": "2025-01-21T05:39:52"
+      },
+      "date": "2025-01",
+      "mainSeries": "japan-winter",
+      "file": "69-hokkaido-toyohoro-station.f95a863b.jpg",
+      "width": 2400,
+      "height": 1597,
+      "placeholder": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAAAwAgCdASoQAAsAAoBCJbACdAEQFW5kRXwbcAD+8ahXRdgnIr4FryDwe6s/MOX31ovAAePmisPoDOQlj4imjJYzDiWN9gqXI+SxLj/je7uBBFeepMQLibaNebxgAA==",
+      "color": "#475789",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
