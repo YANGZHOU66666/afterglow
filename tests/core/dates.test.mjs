@@ -2,7 +2,7 @@
 /** 拍摄时间（M0 问题 18 的用例搬过来，加上只写年、年月的写法）。 */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parsePhotoDate } from '../../src/core/dates.js';
+import { parsePhotoDate, photoSortTime } from '../../src/core/dates.js';
 
 const err = (/** @type {string} */ s) => {
   const r = parsePhotoDate(s);
@@ -55,5 +55,30 @@ describe('parsePhotoDate', () => {
 
   it('看不懂的写法', () => {
     for (const s of ['去年秋天', '', '25-10-12', '2025-10-12 18', '2025 18:30', '2025-08 18:30']) assert.ok('error' in parsePhotoDate(s), s);
+  });
+});
+
+describe('photoSortTime：排先后用的时间', () => {
+  it('照片自带的时间以 date 开头（date 只是写得粗一些）：用照片自带的，精确到秒', () => {
+    for (const date of ['2025', '2025-01', '2025-01-16', '2025-01-16T14:08']) {
+      assert.equal(photoSortTime(date, '2025-01-16T14:08:25'), '2025-01-16T14:08:25', date);
+    }
+  });
+
+  it('对不上：用 date（配置里写的是用户定的）', () => {
+    for (const date of ['2024', '2025-02', '2025-01-17', '2025-01-16T14:09']) {
+      assert.equal(photoSortTime(date, '2025-01-16T14:08:25'), date, date);
+    }
+  });
+
+  it('照片没有自带时间：用 date；没有 date 就没有', () => {
+    assert.equal(photoSortTime('2025-01', undefined), '2025-01');
+    assert.equal(photoSortTime(undefined, undefined), undefined);
+    assert.equal(photoSortTime(undefined, '2025-01-16T14:08:25'), undefined);
+  });
+
+  it('按字符串比大小就是比先后：写得粗的比同一段时间里写得细的小', () => {
+    const newestFirst = ['2025-02', '2025-01-16T14:08:25', '2025-01-16T14:08:24', '2025-01-16T14:08', '2025-01-16', '2025-01-15T23:59:59', '2025-01', '2025', '2024-12-31T23:59:59'];
+    assert.deepEqual([...newestFirst].sort().reverse(), newestFirst);
   });
 });
