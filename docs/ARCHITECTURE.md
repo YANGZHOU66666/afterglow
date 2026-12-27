@@ -105,7 +105,7 @@
 | 什么算缺英文（不含汉字的文字两种语言通用） | `src/model/localized.js` 的 `toLocalized` | 组装（缺英文清单）、发布数据 |
 | 内容缺英文时怎么退回 | `src/views/text.js` | 所有视图 |
 | 文件名怎么变成照片 id | `src/core/ids.js` | 扫描、配置校验、组装 |
-| 拍摄时间的写法、是否真实存在 | `src/core/dates.js` | 配置校验、全部照片的年份 |
+| 拍摄时间的写法、是否真实存在、排先后用哪个时间 | `src/core/dates.js` | 配置校验、全部照片的年份和顺序 |
 | 每页几张；最后一页不到三分之一并入前一页 | `src/core/paginate.js` 的 `mergeShortTail` | 精选、全部照片（按年份分页最后也调用它） |
 | 等高行怎么换行 | `src/core/justify.js` | 页面里内联的等高行脚本（第一次排版和窗口变化都用它，只下发一次） |
 | 配置里每个字段：类型、默认值、范围、中文名、说明 | `scripts/lib/config/config-schema.js`（显示设置和文字的形状在 `src/model/`） | 校验、默认值、JSON Schema、中文报错 |
@@ -220,7 +220,7 @@ flowchart LR
 | 模块 | 职责 | 公开接口 | 依赖 | 不能知道 | 怎么测 |
 |---|---|---|---|---|---|
 | `ids.js` | 文件名 → 照片 id；系列 id 的格式 | `photoIdFromFilename`、`SLUG_RE` | 无 | 文件在哪、配置长什么样 | 单元测试：中文文件名、大写、空格、HEIC |
-| `dates.js` | 拍摄时间的校验、规范化、拆出年月日 | `parsePhotoDate` | 无 | 配置字段名、显示成什么样 | 单元测试：闰年、月底、不存在的日期（沿用 M0 问题 18 的用例） |
+| `dates.js` | 拍摄时间的校验、规范化、拆出年月日；排先后用哪个时间 | `parsePhotoDate`、`photoSortTime` | 无 | 配置字段名、显示成什么样 | 单元测试：闰年、月底、不存在的日期（沿用 M0 问题 18 的用例）；粗细不同的时间比先后 |
 | `paginate.js` | 分页规则 | `pageSizes`、`mergeShortTail`、`paginateByYear` | 无 | 照片、页面 | 单元测试 + 性质测试：总数不变、顺序不变、除最后一页外每页正好 N 张、最后一页 ≥ N/3、一年不被切出一小截 |
 | `justify.js` | 等高行的换行（动态规划，算法参考原型 v6） | `justifyRows` | 无。**不能有 import，顶层只有 `export function`**：构建时剥掉 `export` 内联进页面（8.3） | DOM、屏幕 | 单元测试：每行高度在 0.7–1.45 倍之间、顺序不变、全景照片、只有 1 张 |
 | `routes.js` | 所有网址，含语言前缀；网站占用的顶层网址段和静态文件夹；网站图标的文件和 `<link>` 写法 | `createRoutes(basePath, locale, pathPrefix)`、`toPathParam`、`localeOfPath`、`TOP_SEGMENTS`、`ASSET_DIRS`、`SITE_ICONS` | 无（语言前缀由调用方传入） | 前缀写死成什么 | 单元测试：都以前缀开头、都以 `/` 结尾、第 1 页没有 `/1/`、中英一一对应、第一段都在 `TOP_SEGMENTS` 里 |
@@ -381,7 +381,7 @@ flowchart LR
 |---|---|---|
 | **首图轮播** | 配置写了 `home.hero`：按顺序取前 `heroCount` 张，没写 `photo` 的用那个系列的封面。没写 `home.hero`：从首页系列里依次取封面，跳过全景（宽高比 > 2），取到 `heroCount` 张为止。写了全景时给提醒（F1：建议只放普通横图）。**精选的每一页都有**，第 2 页起结构和第 1 页相同 | F1，DESIGN 第 9 节第 8 条 |
 | **精选分页** | 按 `home.featured` 的顺序；`pageSizes(总数, featuredPerPage)` 分页；翻页链接带 `#featured`，打开后停在精选开头 | F1，DESIGN 第 9 节第 8 条 |
-| **全部照片** | 所有要发布的照片，按拍摄时间从新到旧，同一时间按全站系列顺序；没有时间的放在最后一组「时间未知」；`paginateByYear(…, allPhotosPerPage)` 分页；翻页链接带 `#by-date` | F12 |
+| **全部照片** | 所有要发布的照片，**严格按拍摄时间从新到旧，精确到秒**，不同系列的穿插着排（用户 2026-12-26 定）。每张照片用哪个时间比（`core/dates.js` 的 `photoSortTime`）：<br>• 照片自带的时间（`exif.takenAt`）以 `date` 开头，也就是 `date` 只是写得粗一些：用照片自带的；<br>• 两者对不上，或者照片没有自带时间：用 `date`，配置里写的是用户定的，优先；<br>• 只有月份的，排在同一个月有准确时间的后面。<br>时间完全一样时按全站系列顺序，只在精选里的排在后面；没有 `date` 的放在最后一组「时间未知」。显示的年月、按年份分段都只看 `date`。这一页的顺序不为行高调整。<br>`paginateByYear(…, allPhotosPerPage)` 分页；翻页链接带 `#by-date` | F12 |
 | **目录里的系列** | 全站顺序的前 `drawerSeries` 个；系列总数更多时加「查看全部 N 个系列」；当前所在的系列标「正在看」 | F7 |
 | **首页系列卡片** | `home.series`，不写就是全部系列；总数多于展示数时，最后一张是「查看全部」 | F1、F11 |
 | **全部系列** | 所有系列，全站顺序 | F11 |

@@ -3,6 +3,7 @@
  * 每种页面的视图（ARCHITECTURE.md 2.4、3.5）和全站网址表 allPages。
  * 每个函数形如 (site, locale) → 视图；语言只是参数。
  */
+import { photoSortTime } from '../core/dates.js';
 import { toPathParam } from '../core/routes.js';
 import { pageSizes, paginateByYear } from '../core/paginate.js';
 import { EAGER_COUNT } from '../model/image-presets.js';
@@ -212,7 +213,8 @@ export function seriesPages(site, locale) {
 }
 
 /**
- * 全部照片的顺序：拍摄时间从新到旧；同一时间按全站系列顺序（系列、系列里的位置），只在精选里的排在后面；
+ * 全部照片的顺序：严格按拍摄时间从新到旧，精确到秒（用什么时间比见 core/dates.js 的 photoSortTime；用户 2026-12-26 定）；
+ * 只有月份的排在同一个月有准确时间的后面。时间完全一样时按全站系列顺序（系列、系列里的位置），只在精选里的排在后面；
  * 没有时间的放在最后一组「时间未知」。
  * @param {Site} site
  * @returns {string[]}
@@ -224,12 +226,13 @@ export function allPhotosOrder(site) {
   series.forEach((s, i) => s.photos.forEach((id, j) => rank.has(id) || rank.set(id, [i, j])));
   home.featured.forEach((id, j) => rank.has(id) || rank.set(id, [series.length, j]));
   const r = (/** @type {string} */ id) => rank.get(id) ?? [Infinity, Infinity];
-  return [...photos]
+  return photos
+    .map((p) => ({ id: p.id, time: photoSortTime(p.date, p.exif?.takenAt) }))
     .sort((a, b) => {
-      if (a.date !== b.date) {
-        if (!a.date) return 1;
-        if (!b.date) return -1;
-        return a.date < b.date ? 1 : -1;
+      if (a.time !== b.time) {
+        if (!a.time) return 1;
+        if (!b.time) return -1;
+        return a.time < b.time ? 1 : -1;
       }
       const [ra, rb] = [r(a.id), r(b.id)];
       return ra[0] - rb[0] || ra[1] - rb[1];

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 拍摄时间的校验、规范化、拆分（ARCHITECTURE.md 2.1）。显示成什么样由界面文字表 formatDate 决定。
+ * 拍摄时间的校验、规范化、拆分，和排先后用的时间（ARCHITECTURE.md 2.1）。显示成什么样由界面文字表 formatDate 决定。
  * L0 纯算法：不能有任何 import。
  */
 
@@ -45,4 +45,17 @@ export function parsePhotoDate(text) {
   if (minute > 59) return { error: '分钟写错了（分钟写 00–59）' };
   if (m[8] !== undefined && Number(m[8]) > 59) return { error: '秒写错了（秒写 00–59）' };
   return { value: `${ymd}T${pad(hour)}:${pad(minute)}`, year, month, day };
+}
+
+/**
+ * 排先后用的时间（「全部照片」，ARCHITECTURE.md 3.5）：直接按字符串比大小，就是比先后。
+ * - 照片自带的时间以 date 开头（date 只是写得粗一些）：用照片自带的，精确到秒；
+ * - 对不上，或者照片没有自带时间：用 date。配置里写的是用户定的，优先。
+ * 写得粗的比同一段时间里写得细的小（"2025-08" < "2025-08-12T18:30:05"），所以从新到旧排时，只有月份的在同一个月有准确时间的后面。
+ * @param {string | undefined} date 规范化过的拍摄时间（parsePhotoDate 的 value）
+ * @param {string | undefined} takenAt 照片自带的拍摄时间，例如 "2025-08-12T18:30:05"
+ * @returns {string | undefined} 没有 date 就没有
+ */
+export function photoSortTime(date, takenAt) {
+  return date && takenAt?.startsWith(date) ? takenAt : date;
 }

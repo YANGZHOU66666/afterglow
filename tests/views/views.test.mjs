@@ -15,7 +15,8 @@ import { PAGER_FULL, pageNumbers, pagerView } from '../../src/views/pager.js';
 import { UI } from '../../src/i18n/ui.js';
 
 const UI_EN = UI.en;
-import { FEATURED_ONLY, MISSING_EN_ALT, exampleSite } from './fixture.mjs';
+import { createSite } from '../../src/views/site.js';
+import { FEATURED_ONLY, MISSING_EN_ALT, exampleCatalog, exampleSite } from './fixture.mjs';
 
 const site = exampleSite();
 /** @type {('zh' | 'en')[]} */
@@ -567,6 +568,106 @@ describe('全部照片', () => {
     assert.deepEqual(dated, [...dated].sort().reverse());
     assert.equal(order.at(-1), FEATURED_ONLY, '没有时间的放最后');
     assert.equal(order.length, site.catalog.photos.length);
+  });
+
+  describe('严格按拍摄时间，精确到秒（用户 2026-12-26 定）', () => {
+    /**
+     * 只给写到的照片时间，其他照片都没有时间。照片用编号写（"01"、"99"）：
+     * 01–05 湾区、06–10 纽约、11–17 上海，按这个系列顺序；99 只在精选里。
+     * @param {Record<string, { date?: string, takenAt?: string }>} times
+     */
+    const timed = (times) => {
+      const catalog = exampleCatalog();
+      for (const p of catalog.photos) {
+        const t = times[p.id.slice(0, 2)];
+        delete p.date;
+        delete p.exif;
+        if (t?.date) p.date = t.date;
+        if (t?.takenAt) p.exif = { takenAt: t.takenAt };
+      }
+      return createSite(catalog, { basePath: '/afterglow', resolveImage: (file) => ({ placeholder: file }) });
+    };
+    /** 全部照片的顺序（编号） @param {Record<string, { date?: string, takenAt?: string }>} times */
+    const all = (times) => allPhotosOrder(timed(times)).map((id) => id.slice(0, 2));
+    /** 只看写到的那几张 @param {Record<string, { date?: string, takenAt?: string }>} times */
+    const order = (times) => all(times).slice(0, Object.keys(times).length);
+
+    it('同一个月、同一天里也从新到旧，不同系列的穿插着排', () => {
+      assert.deepEqual(
+        order({
+          '01': { date: '2025-01', takenAt: '2025-01-16T10:59:07' },
+          '02': { date: '2025-01', takenAt: '2025-01-20T09:24:20' },
+          '06': { date: '2025-01', takenAt: '2025-01-16T14:08:25' },
+          '07': { date: '2025-01', takenAt: '2025-01-21T05:39:52' },
+          11: { date: '2025-01', takenAt: '2025-01-16T14:08:26' },
+          12: { date: '2025-02', takenAt: '2025-02-01T00:00:00' },
+        }),
+        ['12', '07', '02', '11', '06', '01'],
+      );
+    });
+
+    it('只有月份的排在同一个月有准确时间的后面，前一个月的前面；只有月份的之间按系列顺序', () => {
+      assert.deepEqual(
+        order({
+          '01': { date: '2025-01' },
+          '06': { date: '2025-01' },
+          '07': { date: '2025-01', takenAt: '2025-01-01T00:00:01' },
+          11: { date: '2024-12', takenAt: '2024-12-31T23:59:59' },
+          12: { date: '2025-01', takenAt: '2025-01-31T08:00:00' },
+        }),
+        ['12', '07', '01', '06', '11'],
+      );
+    });
+
+    it('配置里写到日、写到分的，和照片自带时间的一起比', () => {
+      assert.deepEqual(
+        order({
+          '01': { date: '2025-01-16T14:30' },
+          '02': { date: '2025-01-16' },
+          '06': { date: '2025-01', takenAt: '2025-01-16T14:29:59' },
+          '07': { date: '2025-01', takenAt: '2025-01-16T14:30:01' },
+          11: { date: '2025-01', takenAt: '2025-01-15T20:00:00' },
+        }),
+        ['07', '01', '06', '02', '11'],
+      );
+    });
+
+    it('date 和照片自带的时间对不上：按 date 排', () => {
+      assert.deepEqual(
+        order({
+          '01': { date: '2024-11', takenAt: '2026-06-01T12:00:00' },
+          '06': { date: '2025-01', takenAt: '2025-01-16T14:08:25' },
+          '07': { date: '2025-03', takenAt: '2023-01-01T00:00:00' },
+        }),
+        ['07', '06', '01'],
+      );
+    });
+
+    it('时间完全一样：按系列顺序，只在精选里的排在后面', () => {
+      const same = { date: '2025-01', takenAt: '2025-01-16T14:08:25' };
+      assert.deepEqual(order({ 99: same, 11: same, '06': same, '02': same, '01': same }), ['01', '02', '06', '11', '99']);
+    });
+
+    it('没有时间的在最后，按系列顺序；没有 date 就算没有时间', () => {
+      const got = all({ '05': { takenAt: '2026-01-01T00:00:00' }, 17: { date: '2020' } });
+      assert.equal(got[0], '17');
+      assert.deepEqual(got.slice(1), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '99']);
+    });
+
+    it('同一年的照片总是连在一起：每一年只出现一段', () => {
+      const pages = views.allPhotosPages(
+        timed({
+          '01': { date: '2025' },
+          '02': { date: '2024-11', takenAt: '2026-06-01T12:00:00' },
+          '06': { date: '2025-12', takenAt: '2025-12-31T23:59:59' },
+          '07': { date: '2024-12', takenAt: '2024-12-31T23:59:59' },
+          11: { date: '2025-01', takenAt: '2025-01-01T00:00:00' },
+        }),
+        'zh',
+      );
+      const years = pages.flatMap((p) => p.years.filter((y) => !y.continued).map((y) => y.key));
+      assert.deepEqual(years, ['y:2025', 'y:2024', 'y:unknown']);
+    });
   });
 
   for (const locale of BOTH) {
