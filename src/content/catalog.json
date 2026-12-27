@@ -26,7 +26,7 @@
     "heroCount": 6,
     "featuredPerPage": 24,
     "allPhotosPerPage": 24,
-    "drawerSeries": 8
+    "drawerSeries": 9
   },
   "home": {
     "featured": [
@@ -211,6 +211,33 @@
         "03-sf-bay-crepuscular-rays",
         "04-pacific-sunset-purple",
         "05-sf-skyline-golden-hour"
+      ]
+    },
+    {
+      "id": "los-angeles-winter",
+      "title": {
+        "zh": "日落大道",
+        "en": "Sunset Boulevard"
+      },
+      "intro": {
+        "zh": [
+          "圣诞前后的加州。沿一号公路开过大苏尔的海岸，再到洛杉矶：在山上等城市亮灯，在圣莫尼卡的沙滩上看摩天轮亮起来。"
+        ],
+        "en": [
+          "California around Christmas. Down Highway 1 along the Big Sur coast, then on to Los Angeles: waiting in the hills for the city lights, and watching the Ferris wheel light up from the sand at Santa Monica."
+        ]
+      },
+      "cover": "86-la-santa-monica-ferris-wheel",
+      "photos": [
+        "78-bigsur-bixby-bridge",
+        "79-bigsur-pink-coast",
+        "80-bigsur-mcway-falls",
+        "81-la-skyline-before-sunset",
+        "82-la-skyline-lights",
+        "83-la-beverly-hills-wreath",
+        "84-la-lifeguard-tower-18",
+        "85-la-beach-last-light",
+        "86-la-santa-monica-ferris-wheel"
       ]
     },
     {
@@ -1377,6 +1404,276 @@
       "height": 1597,
       "placeholder": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAAAwAgCdASoQAAsAAoBCJbACdAEQFW5kRXwbcAD+8ahXRdgnIr4FryDwe6s/MOX31ovAAePmisPoDOQlj4imjJYzDiWN9gqXI+SxLj/je7uBBFeepMQLibaNebxgAA==",
       "color": "#475789",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "78-bigsur-bixby-bridge",
+      "sourceHash": "sha256:88467352e7fff9e7db39b7b12653899cb4d793e45fc8dc491deece1d99da10b1",
+      "title": {
+        "zh": "比克斯比大桥",
+        "en": "Bixby Bridge"
+      },
+      "alt": {
+        "zh": "日落前的阳光照着大苏尔的海岸峭壁，比克斯比大桥跨过山谷，下面是海湾和礁石",
+        "en": "Late sun on the cliffs of the Big Sur coast, with Bixby Bridge spanning a canyon above a cove and sea rocks"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 72,
+        "aperture": 5,
+        "shutter": "1/250",
+        "iso": 100,
+        "takenAt": "2026-12-24T08:21:51"
+      },
+      "date": "2026-12-23T16:21",
+      "mainSeries": "los-angeles-winter",
+      "file": "78-bigsur-bixby-bridge.8e47563e.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoQAAsAAoBCJbACsAELgpOdkgAA/u/7425yeNsno0hcw9t/igxzm5gcwYWI1NMzHSbClLbdn4boWGcTsCW7DlyB5XztFpKjAgehyXaAAAA=",
+      "color": "#82766b",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "79-bigsur-pink-coast",
+      "sourceHash": "sha256:12886bfc4669ed1a0ba2cd4264f1553ab858d909e375b11c2ae11c9b439e3228",
+      "title": {
+        "zh": "粉色的海岸",
+        "en": "The Pink Coast"
+      },
+      "alt": {
+        "zh": "日落后的大苏尔，山坡一路斜到海边，天上是粉色的云，海面泛着淡紫色",
+        "en": "Big Sur after sunset, hillsides sloping down to the sea under pink clouds, the water tinged with violet"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 26,
+        "aperture": 4,
+        "shutter": "1/60",
+        "iso": 640,
+        "takenAt": "2026-12-24T09:10:04"
+      },
+      "date": "2026-12-23T17:10",
+      "mainSeries": "los-angeles-winter",
+      "file": "79-bigsur-pink-coast.51bac02f.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAsAAoBCJQBOgB9S+xTingAA4mhc4137QnSuWkV6nnzXfaycwUjZvtCHUhEP54udhyF8k/CVzkdlHFGw/NNsoIEzad4AAAA=",
+      "color": "#80676c",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "80-bigsur-mcway-falls",
+      "sourceHash": "sha256:cd71ef65d18f139255312e2b86708877ec397f6eef26a42695874e205f9609e0",
+      "title": {
+        "zh": "落在沙滩上的瀑布",
+        "en": "A Waterfall on the Beach"
+      },
+      "alt": {
+        "zh": "麦克韦瀑布从岩壁上细细地落到沙滩上，右边是碧绿的海水和白色浪花",
+        "en": "McWay Falls dropping in a thin stream from the cliff onto the beach, with green water and white surf on the right"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 80,
+        "aperture": 4,
+        "shutter": "1/160",
+        "iso": 12800,
+        "takenAt": "2026-12-24T09:16:01"
+      },
+      "date": "2026-12-23T17:16",
+      "mainSeries": "los-angeles-winter",
+      "file": "80-bigsur-mcway-falls.f85b1835.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAQAgCdASoQAAsAAoBCJQBOgCBj8w4TqfIQAP76/nPbYM4ADg4InuJQiu0ch7i/BxO6z85RbkaWqz0m/pDuxtxKo+I8jz8LWbobzRIZLpWImpD1+7XWoUYAAAA=",
+      "color": "#514246",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "81-la-skyline-before-sunset",
+      "sourceHash": "sha256:3d0bc534058e3a5f7592db29f956de3ca6042b57323b3bb6d76af0c8baecb11a",
+      "title": {
+        "zh": "日落前的洛杉矶",
+        "en": "Los Angeles before Sunset"
+      },
+      "alt": {
+        "zh": "从山上看洛杉矶，低矮的房子铺满平地，市中心的高楼立在橙色的天边",
+        "en": "Los Angeles from the hills, low houses covering the plain and the downtown towers against an orange horizon"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 105,
+        "aperture": 4,
+        "shutter": "1/250",
+        "iso": 100,
+        "takenAt": "2026-12-25T08:37:44"
+      },
+      "date": "2026-12-24T16:37",
+      "mainSeries": "los-angeles-winter",
+      "file": "81-la-skyline-before-sunset.c0520d4d.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoQAAsAAoBCJZQCdAEO4rLVKgAA/u/ISai/2k1v9VDX+YTxd1bugkH3LDkxBfHKY0GoeCf0QAA=",
+      "color": "#847b78",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "82-la-skyline-lights",
+      "sourceHash": "sha256:7291b52fda085a50c52d1662966103d31f59eaee280d67c179c617282b978e1b",
+      "title": {
+        "zh": "洛杉矶亮灯了",
+        "en": "Los Angeles, Lights On"
+      },
+      "alt": {
+        "zh": "同一片城市，天快黑了，市中心的高楼和街道都亮起了灯，天边是淡淡的粉紫色",
+        "en": "The same city as night falls, lights on in the downtown towers and streets, the horizon a soft pink and violet"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 105,
+        "aperture": 4,
+        "shutter": "1/160",
+        "iso": 12800,
+        "takenAt": "2026-12-25T09:17:15"
+      },
+      "date": "2026-12-24T17:17",
+      "mainSeries": "los-angeles-winter",
+      "file": "82-la-skyline-lights.b5049b22.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoQAAsAAoBCJZQCdADwGohtkSAA/khrJkMnVv4cW5/3MvninMLAGnLGwqjaG5Z0gnkSAAAA",
+      "color": "#64585d",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "83-la-beverly-hills-wreath",
+      "sourceHash": "sha256:e9ce59b594f3a22e35a26a1387819347a9eb5dd1baf1e434337d2d367937711d",
+      "title": {
+        "zh": "比弗利山的圣诞",
+        "en": "Christmas in Beverly Hills"
+      },
+      "alt": {
+        "zh": "夜里的罗迪欧大道，写着 BEVERLY HILLS 的红色牌子挂在巨大的圣诞花环中间，下面是绿色的大礼物盒",
+        "en": "Rodeo Drive at night, a red BEVERLY HILLS sign inside a giant Christmas wreath above big green gift boxes"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 50,
+        "aperture": 4.5,
+        "shutter": "1/100",
+        "iso": 3200,
+        "takenAt": "2026-12-25T12:48:35"
+      },
+      "date": "2026-12-24T20:48",
+      "mainSeries": "los-angeles-winter",
+      "file": "83-la-beverly-hills-wreath.d254599f.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAABwAgCdASoQAAsAAoBCJZACdAYr7yJX5RyoO94AAP70woXzMPuVzZy4O4So3SFyenprLMc8Fdi11umASF+0qC0kVL+cGMtHGj9ecTt1T63iOSOz9tgTB+Sg0lF1i9bSeCmOSg1kbsoAAA==",
+      "color": "#4b452e",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "84-la-lifeguard-tower-18",
+      "sourceHash": "sha256:f570351f2d9e986edae0b0e3fa0ee582d79851ec207bdc496d54e957494ecd2b",
+      "title": {
+        "zh": "18 号救生站",
+        "en": "Lifeguard Tower 18"
+      },
+      "alt": {
+        "zh": "傍晚的沙滩上，一座浅蓝色的木头救生站，墙上写着 18，远处有几个人在海边",
+        "en": "A pale blue wooden lifeguard tower marked 18 on the beach at dusk, a few people by the water in the distance"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 105,
+        "aperture": 4,
+        "shutter": "1/250",
+        "iso": 2500,
+        "takenAt": "2026-12-26T09:09:12"
+      },
+      "date": "2026-12-25T17:09",
+      "mainSeries": "los-angeles-winter",
+      "file": "84-la-lifeguard-tower-18.5d0c0795.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoQAAsAAoBCJZQCdADdZ19VvVAA/ug+/3wfmXq7FXmYQF5re2psi1KKpuQhqF7NLGrg8c+mwuxgrcAxSqHciaAA",
+      "color": "#7a7b82",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "85-la-beach-last-light",
+      "sourceHash": "sha256:f0cd5e2cc59474c258176a935ae72c1914c096b0c1120449a8082f93ee069332",
+      "title": {
+        "zh": "沙滩上的余光",
+        "en": "Last Light on the Sand"
+      },
+      "alt": {
+        "zh": "日落后的海边，天空从深蓝过渡到金黄，湿沙滩上映着最后一点光",
+        "en": "The shore after sunset, the sky shifting from deep blue to gold, the last light reflected on the wet sand"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 24,
+        "aperture": 4,
+        "shutter": "1/80",
+        "iso": 400,
+        "takenAt": "2026-12-26T09:12:31"
+      },
+      "date": "2026-12-25T17:12",
+      "mainSeries": "los-angeles-winter",
+      "file": "85-la-beach-last-light.cdeec866.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoQAAsAAoBCJZQCdH8AFbB+AAAA/vGnnMP1y0SSBqZfTUnUjzPgveRmR/akD30520UJQYQMuODus2AA",
+      "color": "#5b5454",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "86-la-santa-monica-ferris-wheel",
+      "sourceHash": "sha256:08f0d1ef3686a61011909d8c642ea276c877949299d823f655612b7fac7204f7",
+      "title": {
+        "zh": "圣莫尼卡的摩天轮",
+        "en": "The Ferris Wheel at Santa Monica"
+      },
+      "alt": {
+        "zh": "天刚黑的圣莫尼卡码头，摩天轮亮着彩灯，天边还是橙色的，海鸥飞过，沙滩上有人散步",
+        "en": "Santa Monica Pier just after sunset, the Ferris wheel lit in color against an orange horizon, gulls overhead and people walking on the sand"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 43,
+        "aperture": 4.5,
+        "shutter": "1/100",
+        "iso": 1000,
+        "takenAt": "2026-12-26T09:15:58"
+      },
+      "date": "2026-12-25T17:15",
+      "mainSeries": "los-angeles-winter",
+      "file": "86-la-santa-monica-ferris-wheel.359bd968.jpg",
+      "width": 2400,
+      "height": 1350,
+      "placeholder": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoQAAkAAoBCJQBOgCHcPU6VIAD33rGV8m1QT30vFb7bkOXhHBLsne3hPsUlo4OHVvEYP0tZqwlsHMAA",
+      "color": "#625b60",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
