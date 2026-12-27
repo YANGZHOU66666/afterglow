@@ -30,20 +30,29 @@
   },
   "home": {
     "featured": [
-      "22-norway-ten-red-cabins",
       "18-norway-yellow-jacket",
-      "26-norway-streetlights",
-      "01-sf-golden-gate-pink-dusk",
-      "06-nyc-f-train-skyline",
-      "11-shanghai-suzhou-creek-overcast",
-      "03-sf-bay-crepuscular-rays",
-      "07-nyc-washington-square-autumn",
-      "14-shanghai-pudong-skyline-night",
-      "04-pacific-sunset-purple",
+      "02-sf-skyline-lavender-dusk",
+      "42-norway-aurora",
+      "71-nyc-statue-of-liberty",
+      "60-japan-three-hikers",
+      "76-nyc-across-the-hudson",
+      "15-shanghai-nanjing-road-blue-hour",
+      "41-norway-red-cabins-lights",
+      "45-japan-bound-for-okaya",
+      "59-japan-line-of-climbers",
       "10-nyc-street-poet",
-      "13-shanghai-nanjing-road-crossing",
-      "05-sf-skyline-golden-hour",
+      "21-norway-pink-mountain",
+      "68-hakodate-night",
+      "54-fengning-fields-and-roads",
+      "06-nyc-f-train-skyline",
+      "64-fuji-train-window",
+      "22-norway-ten-red-cabins",
+      "03-sf-bay-crepuscular-rays",
+      "53-hokkaido-waiting",
       "08-nyc-brooklyn-bridge-blue-hour",
+      "32-norway-house-before-dawn",
+      "55-fengning-town-sunset",
+      "69-hokkaido-toyohoro-station",
       "16-shanghai-bund-night-panorama"
     ],
     "series": [
@@ -57,24 +66,24 @@
         "photo": "24-norway-crescent-moon"
       },
       {
-        "series": "bay-area-dusk",
-        "photo": "01-sf-golden-gate-pink-dusk"
+        "series": "new-york-autumn",
+        "photo": "75-nyc-midtown-dusk"
       },
       {
-        "series": "new-york-autumn",
-        "photo": "07-nyc-washington-square-autumn"
+        "series": "japan-winter",
+        "photo": "63-fuji-over-the-lake"
+      },
+      {
+        "series": "bay-area-dusk",
+        "photo": "01-sf-golden-gate-pink-dusk"
       },
       {
         "series": "shanghai-summer",
         "photo": "14-shanghai-pudong-skyline-night"
       },
       {
-        "series": "norway-winter",
-        "photo": "21-norway-pink-mountain"
-      },
-      {
-        "series": "shanghai-summer",
-        "photo": "13-shanghai-nanjing-road-crossing"
+        "series": "japan-trains",
+        "photo": "70-hokkaido-snow-express"
       }
     ]
   },
