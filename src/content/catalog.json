@@ -212,19 +212,26 @@
       },
       "intro": {
         "zh": [
-          "纽约的十一月，多是阴天。地铁、公园、大桥，还有街头卖诗的人。"
+          "纽约的十一月，多是阴天。从港口的渡轮到布鲁克林大桥，从公园里卖诗的人到时代广场的夜晚，最后在河对岸回头看曼哈顿。"
         ],
         "en": [
-          "November in New York, mostly overcast. Subways, parks, bridges, and someone selling poems on the street."
+          "November in New York, mostly overcast. From a ferry in the harbor to the Brooklyn Bridge, from someone selling poems in the park to Times Square at night, and finally a look back at Manhattan from across the river."
         ]
       },
       "cover": "07-nyc-washington-square-autumn",
       "photos": [
-        "06-nyc-f-train-skyline",
-        "07-nyc-washington-square-autumn",
-        "08-nyc-brooklyn-bridge-blue-hour",
+        "71-nyc-statue-of-liberty",
+        "72-nyc-ferry-window",
         "09-nyc-seagull",
-        "10-nyc-street-poet"
+        "07-nyc-washington-square-autumn",
+        "10-nyc-street-poet",
+        "06-nyc-f-train-skyline",
+        "73-nyc-manhattan-from-bridge",
+        "08-nyc-brooklyn-bridge-blue-hour",
+        "74-nyc-times-square",
+        "75-nyc-midtown-dusk",
+        "76-nyc-across-the-hudson",
+        "77-nyc-pier-christmas-tree"
       ]
     },
     {
@@ -1512,6 +1519,216 @@
       "height": 2000,
       "placeholder": "data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAABwBACdASoQABgAPrVInkmnJCKhMAgA4BaJQBhQtQI/kSf3Gv7LcbZcOXJwYAD2IpTc6KtBBdJ7nqv2RH0IiK4btvZWb4XXH+TcEdUNGaOjrOEKhwuR1VRmplDOvWGH6a4hZ5Kv7G+u6n7bf4NwL8TZH4Jt8U6x5f4YG+707IJeg5O3jM0vqpBJ2aij49nRLwJ4EBt5IErUQtNKlw0G9rFqAAA=",
       "color": "#767371",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "71-nyc-statue-of-liberty",
+      "sourceHash": "sha256:6a72638290851388c599879a1b9d23ec1d7406920a74aa61bbb681119e7217c0",
+      "title": {
+        "zh": "自由女神像",
+        "en": "The Statue of Liberty"
+      },
+      "alt": {
+        "zh": "隔着水面看自由女神像，铜绿色的雕像举着金色火炬，背后是厚厚的灰蓝色云",
+        "en": "The Statue of Liberty seen across the water, green copper with a golden torch, against heavy blue-gray clouds"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF100-500mm F4.5-7.1 L IS USM",
+        "focalLength": 186,
+        "aperture": 7.1,
+        "shutter": "1/500",
+        "iso": 100,
+        "takenAt": "2026-11-27T22:42:19"
+      },
+      "date": "2026-11-27T09:42",
+      "mainSeries": "new-york-autumn",
+      "file": "71-nyc-statue-of-liberty.4c3cd915.jpg",
+      "width": 1600,
+      "height": 2400,
+      "placeholder": "data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAADwAwCdASoQABgAPrVInkmnJCKhMAgA4BaJYwATwAHHxAKxGNPaKIsgAP3inhrKP/xmocn5xF4vhpqBucpZytJiVIfXfLfycjT7Ye39w93A3YdtBDn9ST3BUB5LhvvhdKwWB3QnG4NXmQ2TPBL/wTJiA6JzQelGL58XuXgA",
+      "color": "#75787d",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "72-nyc-ferry-window",
+      "sourceHash": "sha256:dea63c543354e46e7086020cb4c907439de7d1ad2da75684f59cdc59203d8b2c",
+      "title": {
+        "zh": "渡轮窗外",
+        "en": "Out the Ferry Window"
+      },
+      "alt": {
+        "zh": "从渡轮昏暗的船舱里往窗外看，橙色栏杆外是海面、海鸥和曼哈顿下城的高楼",
+        "en": "The view from a dark ferry cabin: an orange railing, the water, gulls and the towers of Lower Manhattan"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF100-500mm F4.5-7.1 L IS USM",
+        "focalLength": 100,
+        "aperture": 4.5,
+        "shutter": "1/500",
+        "iso": 160,
+        "takenAt": "2026-11-27T22:53:40"
+      },
+      "date": "2026-11-27T09:53",
+      "mainSeries": "new-york-autumn",
+      "file": "72-nyc-ferry-window.a974d5c6.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoQAAsAAoBCJaQAAv+/7H6YAAD+/Mjtbqo/9BOaOcQ+dvs+LBZ8DPx+W1fVW+igZW8hzJV47w885+t/JIrY5NMJFduAAA==",
+      "color": "#333230",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "73-nyc-manhattan-from-bridge",
+      "sourceHash": "sha256:28b2fa8108b29f7299e2887fc5342f7b4478d3e99745ca860f54d63d627d1ab5",
+      "title": {
+        "zh": "桥上看曼哈顿",
+        "en": "Manhattan from the Bridge"
+      },
+      "alt": {
+        "zh": "傍晚从布鲁克林大桥的钢梁之间看曼哈顿下城，楼里亮着灯，乌云下的天边还有一线亮光，桥上开过一辆车",
+        "en": "Lower Manhattan at dusk through the steel beams of the Brooklyn Bridge, windows lit, a strip of light under dark clouds and a car crossing the bridge"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 27,
+        "aperture": 4,
+        "shutter": "1/60",
+        "iso": 4000,
+        "takenAt": "2026-11-28T05:44:28"
+      },
+      "date": "2026-11-27T16:44",
+      "mainSeries": "new-york-autumn",
+      "file": "73-nyc-manhattan-from-bridge.a5ccd95a.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoQAAsAAoBCJYwCdAD2NVCsx4cYAP6o5QzIHTYAFPYfLA9CHvX8Rtjc96IFyiuv9J665CA7bVP9l557vhl+JbDjwaQrzfEuaO+nD2ygAAA=",
+      "color": "#544d4f",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "74-nyc-times-square",
+      "sourceHash": "sha256:363512defacbc8bde27524815d9466ea347dfa7d80e82426c9c76bd386efb23e",
+      "title": {
+        "zh": "时代广场，晚上八点",
+        "en": "Times Square, 8 p.m."
+      },
+      "alt": {
+        "zh": "夜里的时代广场，四周全是发亮的广告屏，前面是密密的人群",
+        "en": "Times Square at night, glowing billboards on every side and a dense crowd in front"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 53,
+        "aperture": 4,
+        "shutter": "1/125",
+        "iso": 400,
+        "takenAt": "2026-11-28T09:01:17"
+      },
+      "date": "2026-11-27T20:01",
+      "mainSeries": "new-york-autumn",
+      "file": "74-nyc-times-square.b0ed1b54.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAADQAQCdASoQAAsAAoBCJQBYdsWvgtqJAAD+whfC+p4uOMkD++j++JYjqcOazJ/sKLTea9prp/Fmn1GVkM+ttXqLTdK56LalptXX14a4dcikwcILQA/v5o/BWrlQdmHY2FGjltxZhv7AyzPcECo76wajeMPOfnzgK7e1+73nSdWVL8pgAAA=",
+      "color": "#5c474c",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "75-nyc-midtown-dusk",
+      "sourceHash": "sha256:bc967d5e9ba0b611f02afdb241fa927c49ea96bef2642c708a74850e9ba582dc",
+      "title": {
+        "zh": "帝国大厦，天黑以前",
+        "en": "The Empire State Building, before Dark"
+      },
+      "alt": {
+        "zh": "日落后从高处看曼哈顿中城，帝国大厦在正中间，楼群亮起了灯，天边一线橙红",
+        "en": "Midtown Manhattan from above after sunset, the Empire State Building in the center, lights coming on and a band of orange-red on the horizon"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 24,
+        "aperture": 4.5,
+        "shutter": "1/60",
+        "iso": 2000,
+        "takenAt": "2026-11-29T05:52:33"
+      },
+      "date": "2026-11-28T16:52",
+      "mainSeries": "new-york-autumn",
+      "file": "75-nyc-midtown-dusk.65a13a33.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAABQAgCdASoQAAsAAoBCJZQCdAEfVvDW1ZNCTEAA+XBfReWEsde9e17dbWp16yaEE1i+e3bhuXovJo5c39Z404iUGW2aIzdhQhdVGpyCjdYhkV/jjAA=",
+      "color": "#585560",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "76-nyc-across-the-hudson",
+      "sourceHash": "sha256:450468ea9704b6e98dda8ab5b0656c4463e118a807c92339e3f8c00f0cc9bb70",
+      "title": {
+        "zh": "对岸的曼哈顿",
+        "en": "Manhattan across the Hudson"
+      },
+      "alt": {
+        "zh": "傍晚隔着哈德逊河看曼哈顿下城，天和水都是蓝色的，世贸一号楼最高，一栋楼的金色反光落在水面上",
+        "en": "Lower Manhattan across the Hudson at dusk, sky and water both blue, One World Trade Center rising highest and one building's golden glow reflected on the water"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 31,
+        "aperture": 4,
+        "shutter": "1/60",
+        "iso": 800,
+        "takenAt": "2026-11-30T05:40:27"
+      },
+      "date": "2026-11-29T16:40",
+      "mainSeries": "new-york-autumn",
+      "file": "76-nyc-across-the-hudson.c8876c6c.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoQAAsAAoBCJYgCdACyZ/m4AAD+qFri/HdbBXK7XHrdniKmieE0a7miYw55aWcICfa0Ty98tqrwJNaAAAA=",
+      "color": "#516882",
+      "possiblyDamaged": false,
+      "pipeline": "v1;edge=2400;q=85;ph=16"
+    },
+    {
+      "id": "77-nyc-pier-christmas-tree",
+      "sourceHash": "sha256:8f6bc053f0c8ce04415f9a6bf9b1b051f2c39c7d2b590d70c1c092a179d93ac8",
+      "title": {
+        "zh": "码头上的圣诞树",
+        "en": "A Christmas Tree on the Pier"
+      },
+      "alt": {
+        "zh": "傍晚的河边码头，一棵挂满小灯的圣诞树立在凉棚旁边，有人坐着，有人散步",
+        "en": "A riverside pier at dusk, a Christmas tree covered in small lights beside an open pavilion, people sitting and strolling"
+      },
+      "exif": {
+        "camera": "Canon EOS R5",
+        "lens": "RF24-105mm F4 L IS USM",
+        "focalLength": 72,
+        "aperture": 4.5,
+        "shutter": "1/160",
+        "iso": 2500,
+        "takenAt": "2026-11-30T05:43:24"
+      },
+      "date": "2026-11-29T16:43",
+      "mainSeries": "new-york-autumn",
+      "file": "77-nyc-pier-christmas-tree.3917e0ac.jpg",
+      "width": 2400,
+      "height": 1600,
+      "placeholder": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAADQAQCdASoQAAsAAoBCJYwCdADhPfa6AAD+mAm8H/NZetO1JVLqompGLEWDErWWKzYiYcCtY9A1E4+raJe2K3eMeHOF98AUI+9iq23Mj0RNcrgxastX7VTlB4AAAA==",
+      "color": "#636a73",
       "possiblyDamaged": false,
       "pipeline": "v1;edge=2400;q=85;ph=16"
     },
